@@ -114,8 +114,8 @@ sleep 1
 printf "${GREEN}${BOLD}Statut : SYSTÈME GENIOS PRÊT${RESET}\n"
 printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
 
-if [ -c /dev/tty1 ]; then
-  exec setsid /bin/sh -c 'exec /bin/sh </dev/tty1 >/dev/tty1 2>&1'
+if [ -c /dev/tty1 ] && /bin/busybox setsid true >/dev/null 2>&1; then
+  exec /bin/busybox setsid /bin/sh -c 'exec /bin/sh </dev/tty1 >/dev/tty1 2>&1'
 elif [ -x /bin/sh ]; then
   exec /bin/sh
 else
