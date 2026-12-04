@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import os
 import shutil
+import stat
+import subprocess
 import sys
 import zipfile
 
@@ -62,6 +64,22 @@ def uninstall_mdc(app_name):
     return removed
 
 
+def find_entrypoint(extract_dir):
+    candidates = [
+        "run.sh",
+        "main.sh",
+        "start.sh",
+        "main.py",
+        "app.py",
+        "index.html",
+    ]
+    for root, _, files in os.walk(extract_dir):
+        for cand in candidates:
+            if cand in files:
+                return os.path.join(root, cand)
+    return None
+
+
 def run_mdc(target):
     ensure_dirs()
     if os.path.isfile(target) and target.lower().endswith(".mdc"):
@@ -74,9 +92,28 @@ def run_mdc(target):
         print(f"Archive .MDC introuvable : {mdc_path}")
         return
 
+    app_name = os.path.basename(mdc_path)[:-4]
+    extract_dir = os.path.join(CACHE_DIR, app_name)
+    if os.path.exists(extract_dir):
+        shutil.rmtree(extract_dir, ignore_errors=True)
+    os.makedirs(extract_dir, exist_ok=True)
+
     with zipfile.ZipFile(mdc_path, "r") as zf:
+        zf.extractall(extract_dir)
         entries = [n for n in zf.namelist() if not n.endswith("/")]
-        print(f"Lancement de {os.path.basename(mdc_path)} ({len(entries)} fichiers dans l'archive)")
+
+    print(f"Lancement de {os.path.basename(mdc_path)} ({len(entries)} fichiers extraits)")
+    entry = find_entrypoint(extract_dir)
+
+    if entry and entry.endswith(".sh"):
+        os.chmod(entry, os.stat(entry).st_mode | stat.S_IXUSR)
+        subprocess.run(["/bin/sh", entry], cwd=os.path.dirname(entry), check=False)
+    elif entry and entry.endswith(".py"):
+        subprocess.run(["python3", entry], cwd=os.path.dirname(entry), check=False)
+    elif entry and entry.endswith(".html"):
+        print(f"Application web détectée : {entry}")
+    else:
+        print("Aucun point d'entrée exécutable (.sh / .py) trouvé. Fichiers :")
         for name in entries[:15]:
             print(f"  * {name}")
 
