@@ -2,8 +2,6 @@ name: Build GeniOS ISO
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ "main", "master" ]
 
 concurrency:
   group: genios-iso-build-${{ github.ref }}
@@ -364,7 +362,7 @@ jobs:
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
           JAVA_ROOTFS_HOME="${JAVA_HOME_DIR}"
-          sudo chroot work/rootfs /usr/bin/env "LD_LIBRARY_PATH=${JAVA_ROOTFS_HOME}/lib:${JAVA_ROOTFS_HOME}/lib/server" /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test
+          sudo chroot work/rootfs /bin/sh -c "LD_LIBRARY_PATH=${JAVA_ROOTFS_HOME}/lib:${JAVA_ROOTFS_HOME}/lib/server exec /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test"
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
           sudo chroot work/rootfs /usr/bin/python3 - <<'PY'
           import json, os, subprocess, sys, time, urllib.request
@@ -409,8 +407,8 @@ jobs:
           test -d work/rootfs/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1 || find work/rootfs/usr/lib -name 'WebKitWebProcess' | grep -q .
           # Verify the actual GTK/WebKit runtime payload without importing optional GI namespaces
           # in the minimal chroot; the application-level WebKit test is run separately.
-          find work/rootfs/usr/lib work/rootfs/usr/lib/x86_64-linux-gnu -type f \\
-            \\( -name 'Gtk-3.0.typelib' -o -name 'WebKit2-4.1.typelib' -o -name 'libwebkit2gtk-4.1.so*' \\) \\
+          find work/rootfs/usr/lib work/rootfs/usr/lib/x86_64-linux-gnu -type f \
+            \( -name 'Gtk-3.0.typelib' -o -name 'WebKit2-4.1.typelib' -o -name 'libwebkit2gtk-4.1.so*' \) \
             -print | tee work/webkit-runtime-files.txt
           grep -q 'Gtk-3.0.typelib' work/webkit-runtime-files.txt
           grep -q 'WebKit2-4.1.typelib' work/webkit-runtime-files.txt
@@ -498,7 +496,7 @@ jobs:
                   except socket.timeout:
                       pass
               raise RuntimeError("Délai dépassé en attendant " + repr(token) +
-                                 "\\nSortie série :\\n" + output.decode(errors="replace"))
+                                 "\nSortie série :\n" + output.decode(errors="replace"))
           try:
               for attempt in range(100):
                   try:
@@ -512,21 +510,21 @@ jobs:
                   raise RuntimeError("Impossible de se connecter à la console série QEMU.")
               sock.settimeout(0.5)
               wait_for(b"GeniOS > ", 60)
-              sock.sendall(b"8\\n")
+              sock.sendall(b"8\n")
               time.sleep(2)
-              sock.sendall(b"test -t 0 && echo GENIOS_TTY_OK\\n")
+              sock.sendall(b"test -t 0 && echo GENIOS_TTY_OK\n")
               wait_for(b"GENIOS_TTY_OK")
-              sock.sendall(b"sleep 5 &\\n")
+              sock.sendall(b"sleep 5 &\n")
               time.sleep(1)
-              sock.sendall(b"jobs\\n")
+              sock.sendall(b"jobs\n")
               time.sleep(1)
-              sock.sendall(b"echo GENIOS_JOB_CONTROL_OK\\n")
+              sock.sendall(b"echo GENIOS_JOB_CONTROL_OK\n")
               wait_for(b"GENIOS_JOB_CONTROL_OK")
               text = output.decode(errors="replace")
               if "job control turned off" in text.lower():
-                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\\n" + text)
+                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\n" + text)
               if "GENIOS_TTY_OK" not in text or "GENIOS_JOB_CONTROL_OK" not in text:
-                  raise RuntimeError("Les marqueurs du test terminal sont absents.\\n" + text)
+                  raise RuntimeError("Les marqueurs du test terminal sont absents.\n" + text)
               print("Test terminal interactif réussi : TTY actif et commandes shell exécutées.")
           finally:
               try:
