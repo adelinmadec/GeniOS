@@ -450,8 +450,11 @@ def autoboot():
     log_path = os.path.join(CACHE_DIR, "startup.log")
     try:
         with open(log_path, "ab") as log:
+            webview = "/usr/local/bin/genios_mdc_webview.py"
+            if not os.path.isfile(webview):
+                raise OSError("Moteur de lancement .MDC introuvable.")
             process = subprocess.Popen(
-                [sys.executable, os.path.realpath(__file__), "run", startup],
+                [sys.executable, webview, os.path.join(APPS_DIR, startup)],
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
