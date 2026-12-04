@@ -218,8 +218,7 @@ jobs:
           chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
 
           # Select the installed OpenJDK 21 explicitly; runner defaults may point to Java 17.
-          JAVA_COMPILER="$(readlink -f "$(command -v javac)")"
-          JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_COMPILER")")"
+          JAVA_HOME_DIR="/usr/lib/jvm/java-21-openjdk-amd64"
           JAVA_BIN="$JAVA_HOME_DIR/bin/java"
           if [ ! -x "$JAVA_BIN" ] || [ ! -x "$JAVA_HOME_DIR/bin/javac" ] || [ ! -d "$JAVA_HOME_DIR/lib" ]; then
             echo "Erreur : JDK 21 introuvable dans $JAVA_HOME_DIR"
