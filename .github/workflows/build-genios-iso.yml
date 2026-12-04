@@ -193,6 +193,18 @@ jobs:
             genios/mdc-engine/genios_fs_api.py \
             genios/mdc-engine/genios_ui_server.py \
             genios/shell/genios_shell.py
+          python3 -m unittest discover -s tests -v
+          sh -n genios/init/genios-init.sh
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("genios/ui/geni.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
+          if not scripts:
+              raise SystemExit("Aucun script JavaScript trouvé dans l'interface.")
+          Path("work/genios-ui.js").write_text(scripts[-1], encoding="utf-8")
+          PY
+          node --check work/genios-ui.js
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
           test -f work/rootfs/init
