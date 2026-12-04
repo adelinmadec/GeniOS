@@ -14,6 +14,26 @@ webview = importlib.import_module("genios_mdc_webview")
 
 
 class MDCWebViewTests(unittest.TestCase):
+    def test_manifest_txt_selects_html_entrypoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "sample.MDC"
+            with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.txt", "NAME=Sample\nENTRY=web/home.html\n")
+                archive.writestr("manifest.json", '{"entrypoint":"wrong.html"}')
+                archive.writestr("web/home.html", "<h1>TXT manifest</h1>")
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                self.assertEqual(webview.get_entrypoint(archive), "web/home.html")
+
+    def test_manifest_txt_rejects_invalid_entrypoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "sample.MDC"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("manifest.txt", "ENTRY=../outside.html\n")
+                archive.writestr("index.html", "fallback must not hide invalid manifest")
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                with self.assertRaises(ValueError):
+                    webview.get_entrypoint(archive)
+
     def test_html_entrypoint_and_resources_are_served_from_archive(self):
         with tempfile.TemporaryDirectory() as temp:
             archive_path = Path(temp) / "sample.MDC"
