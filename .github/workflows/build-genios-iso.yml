@@ -85,7 +85,7 @@ jobs:
           for cmd in sh ash mount umount mountpoint mkdir ls cat cp rm mv echo ln chmod sleep \
                       grep sed awk head tail wc tr find xargs readlink basename dirname stat \
                       ps df free uname dmesg clear date env pwd id touch sync reboot poweroff \
-                      cttyhack setsid mdev modprobe insmod rmmod lsmod kill killall chown; do
+                      cttyhack setsid mdev modprobe insmod rmmod lsmod kill killall chown su; do
             if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
               ln -sf /bin/busybox "work/rootfs/bin/$cmd"
             fi
@@ -204,6 +204,12 @@ jobs:
             exit 1
           fi
 
+          # Install the graphical desktop host and its boot/session launcher.
+          mkdir -p work/rootfs/usr/local/bin
+          cp genios/desktop/genios-nebula.py work/rootfs/usr/local/bin/genios-nebula.py
+          cp genios/desktop/genios-graphical-session.sh work/rootfs/usr/local/bin/genios-graphical-session.sh
+          chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
+
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
           chmod 755 work/rootfs/init work/rootfs/usr/local/bin/genios-init.sh
@@ -276,6 +282,8 @@ jobs:
           python3 -m unittest discover -s tests -v
           sh -n genios/init/genios-init.sh
           sh -n genios/hardware/genios-hardware-init.sh
+          sh -n genios/desktop/genios-graphical-session.sh
+          python3 -m py_compile genios/desktop/genios-nebula.py
           python3 - <<'PY'
           import re
           from pathlib import Path
