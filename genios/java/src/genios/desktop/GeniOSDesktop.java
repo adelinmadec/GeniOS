@@ -40,6 +40,11 @@ public final class GeniOSDesktop {
     private boolean clipboardCut;
 
     public static void main(String[] args) {
+        if (args.length > 0 && "--self-test".equals(args[0])) {
+            try { Class.forName("javax.swing.JDesktopPane"); Class.forName("java.nio.file.Files");
+                System.out.println("GeniOS Java desktop runtime: OK"); return;
+            } catch (ClassNotFoundException ex) { ex.printStackTrace(); System.exit(1); }
+        }
         SwingUtilities.invokeLater(() -> new GeniOSDesktop().start());
     }
 
