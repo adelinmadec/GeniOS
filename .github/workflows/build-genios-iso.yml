@@ -36,6 +36,10 @@ jobs:
                    work/rootfs/usr/share/genios \
                    work/rootfs/bin \
                    work/rootfs/sbin \
+                   work/rootfs/lib \
+                   work/rootfs/lib64 \
+                   work/rootfs/lib/x86_64-linux-gnu \
+                   work/rootfs/usr/lib/x86_64-linux-gnu \
                    work/rootfs/proc \
                    work/rootfs/sys \
                    work/rootfs/dev \
@@ -60,14 +64,16 @@ jobs:
             ldd "$REAL_MKFS" 2>/dev/null | awk '
               /=> \// { print $3 }
               /^\// { print $1 }
-            ' | while read -r lib; do
+            ' | sort -u | while read -r lib; do
               if [ -e "$lib" ]; then
-                mkdir -p "work/rootfs$(dirname "$lib")"
-                cp -L "$lib" "work/rootfs$lib"
+                REAL_LIB="$(readlink -f "$lib")"
+                mkdir -p "work/rootfs$(dirname "$lib")" "work/rootfs$(dirname "$REAL_LIB")"
+                cp -L "$REAL_LIB" "work/rootfs$lib"
+                cp -L "$REAL_LIB" "work/rootfs$REAL_LIB"
               fi
             done
           fi
-          ls -la work/rootfs/sbin/mkfs.ext4 work/rootfs/lib* 2>/dev/null || true
+          ls -la work/rootfs/sbin/mkfs.ext4 work/rootfs/lib/x86_64-linux-gnu/ld-linux* 2>/dev/null || true
 
           if [ ! -f genios/init/genios-init.sh ]; then
             echo "Erreur : genios/init/genios-init.sh introuvable"
