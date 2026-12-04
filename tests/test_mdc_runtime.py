@@ -29,6 +29,31 @@ class MdcRuntimeTests(unittest.TestCase):
             for name, data in files.items():
                 archive.writestr(name, data)
 
+    def test_manifest_txt_is_preferred_and_original_is_preserved(self):
+        self.make_archive(self.source, {
+            "manifest.txt": "NAME=Hello\nVERSION=1.0\nTYPE=APP\nENTRY=web/index.html\n",
+            "manifest.json": '{"name":"Old","entrypoint":"wrong.html"}',
+            "web/index.html": "<h1>Hello</h1>",
+        })
+        with zipfile.ZipFile(self.source, "r") as archive:
+            manifest = MDC.read_archive_manifest(archive)
+        self.assertEqual(MDC.manifest_entrypoint(manifest), "web/index.html")
+        self.assertTrue(MDC.install_mdc(self.source))
+        self.assertTrue(os.path.isfile(os.path.join(MDC.APPS_DIR, "Hello.MDC")))
+
+    def test_manifest_txt_rejects_duplicate_keys(self):
+        with self.assertRaises(ValueError):
+            MDC.parse_manifest_txt("NAME=One\nNAME=Two\n")
+
+    def test_manifest_json_remains_supported(self):
+        self.make_archive(self.source, {
+            "manifest.json": '{"name":"Hello","entrypoint":"run.sh"}',
+            "run.sh": "#!/bin/sh\necho hello\n",
+        })
+        with zipfile.ZipFile(self.source, "r") as archive:
+            manifest = MDC.read_archive_manifest(archive)
+        self.assertEqual(MDC.manifest_entrypoint(manifest), "run.sh")
+
     def test_install_keeps_original_and_copies_package(self):
         self.make_archive(self.source, {
             "manifest.json": '{"name":"Hello","version":"1.0","entrypoint":"run.sh"}',
