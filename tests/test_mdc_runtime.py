@@ -89,7 +89,7 @@ class MdcRuntimeTests(unittest.TestCase):
         self.make_archive(self.source, {"run.sh": "#!/bin/sh\necho startup\n"})
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertTrue(MDC.set_startup_app("Hello.MDC"))
-        with patch.object(MDC.subprocess, "Popen") as spawn:
+        with patch.object(MDC.os.path, "isfile", return_value=True), patch.object(MDC.subprocess, "Popen") as spawn:
             spawn.return_value.pid = 4242
             self.assertEqual(MDC.autoboot(), 4242)
         command = spawn.call_args.args[0]
