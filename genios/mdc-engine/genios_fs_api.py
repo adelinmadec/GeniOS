@@ -20,6 +20,8 @@ ALLOWED_ROOTS = [GENIOS_ROOT, os.path.realpath("/mnt"), os.path.realpath("/media
 WRITE_ROOTS = [os.path.join(GENIOS_ROOT, "Users"), "/mnt/storage"]
 ALLOWED_ORIGINS = {"http://127.0.0.1:8081", "http://localhost:8081"}
 MAX_BODY = 1024 * 1024
+FILE_CHUNK = 64 * 1024
+INLINE_TYPES = {".txt":"text/plain; charset=utf-8",".md":"text/plain; charset=utf-8",".log":"text/plain; charset=utf-8",".csv":"text/csv; charset=utf-8",".json":"application/json; charset=utf-8",".pdf":"application/pdf",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".gif":"image/gif",".webp":"image/webp",".bmp":"image/bmp",".mp3":"audio/mpeg",".wav":"audio/wav",".ogg":"audio/ogg",".flac":"audio/flac",".m4a":"audio/mp4",".mp4":"video/mp4",".webm":"video/webm",".ogv":"video/ogg",".mov":"video/quicktime"}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$")
 
 
@@ -98,7 +100,8 @@ class GeniFSHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Range")
+        self.send_header("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range, Content-Length")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -121,9 +124,83 @@ class GeniFSHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._send_json(200, {"ok": True})
 
+    def _send_file(self, target):
+        """Serve supported user media safely, including byte ranges for seeking."""
+        if not os.path.isfile(target) or os.path.islink(target):
+            self._send_json(404, {"ok": False, "error": "Fichier introuvable."})
+            return
+        content_type = INLINE_TYPES.get(os.path.splitext(target)[1].lower())
+        if not content_type:
+            self._send_json(415, {"ok": False, "error": "Format non pris en charge par les lecteurs GeniOS."})
+            return
+        size = os.path.getsize(target)
+        start, end, status = 0, max(0, size - 1), 200
+        value = self.headers.get("Range", "")
+        if value:
+            match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", value.strip())
+            if not match or (not match.group(1) and not match.group(2)):
+                self.send_error(416, "Plage invalide")
+                return
+            if match.group(1):
+                start = int(match.group(1))
+                end = int(match.group(2)) if match.group(2) else end
+            else:
+                start = max(0, size - int(match.group(2)))
+            if start >= size or end < start:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            end = min(end, size - 1)
+            status = 206
+        length = max(0, end - start + 1) if size else 0
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8081")
+        self.send_header("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range, Content-Length")
+        self.send_header("Content-Disposition", "inline")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if self.command == "HEAD" or not length:
+            return
+        try:
+            with open(target, "rb") as source:
+                source.seek(start)
+                remaining = length
+                while remaining:
+                    chunk = source.read(min(FILE_CHUNK, remaining))
+                    if not chunk: break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/file":
+            target = safe_resolve(parse_qs(parsed.query).get("path", [""])[0])
+            if target: self._send_file(target)
+            else: self.send_error(403, "Chemin non autorisé")
+            return
+        self.send_error(404)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
+        if parsed.path == "/api/file":
+            target = safe_resolve(params.get("path", [""])[0])
+            if not target:
+                self._send_json(403, {"ok": False, "error": "Chemin non autorisé ou lien symbolique."})
+                return
+            self._send_file(target)
+            return
+
         if parsed.path == "/api/ping":
             self._send_json(200, {"ok": True, "name": "GeniOS", "version": "1.0",
                                   "defaultRoot": GENIOS_ROOT, "appsRoot": APPS_DIR})
