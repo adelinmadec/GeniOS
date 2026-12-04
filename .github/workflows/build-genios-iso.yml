@@ -53,7 +53,10 @@ jobs:
             dbus-x11 \
             dbus \
             fonts-dejavu-core \
-            xfonts-base
+            xfonts-base \
+            openjdk-21-jdk-headless \
+            openjdk-21-jre \
+            xvfb
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -138,7 +141,7 @@ jobs:
           # Build a self-contained lightweight graphical runtime (Xorg + Openbox + WebKitGTK).
           # apt-rdepends gives the complete Depends/PreDepends closure; copy every package
           # payload so dynamically loaded WebKit, GTK, Mesa, XKB and GIO modules are present.
-          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base"
+          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre"
           apt-rdepends $GUI_PACKAGES |
             awk '/^[^ ]/ && $1 !~ /^(Reading|Building|Package|Reverse|Dependency)/ {print $1}' |
             sort -u > work/gui-packages.txt
@@ -209,6 +212,21 @@ jobs:
           cp genios/desktop/genios-nebula.py work/rootfs/usr/local/bin/genios-nebula.py
           cp genios/desktop/genios-graphical-session.sh work/rootfs/usr/local/bin/genios-graphical-session.sh
           chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
+
+          # Compile the native Java desktop and bundle a minimal Java 21 runtime.
+          mkdir -p work/java-classes work/rootfs/usr/share/genios work/rootfs/usr/lib/jvm
+          javac -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          jar --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
+          JAVA_BIN="$(readlink -f "$(command -v java)")"
+          JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
+          if [ ! -x "$JAVA_HOME_DIR/bin/java" ] || [ ! -d "$JAVA_HOME_DIR/lib" ]; then
+            echo "Erreur : runtime Java 21 introuvable"
+            exit 1
+          fi
+          mkdir -p "work/rootfs$JAVA_HOME_DIR"
+          cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
+          ln -sf "$JAVA_HOME_DIR/bin/java" work/rootfs/usr/bin/java
+          echo "Bureau Java compilé ; runtime embarqué depuis $JAVA_HOME_DIR"
 
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
@@ -294,6 +312,16 @@ jobs:
           Path("work/genios-ui.js").write_text(scripts[-1], encoding="utf-8")
           PY
           node --check work/genios-ui.js
+          javac -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          jar --create --file work/genios-desktop-test.jar -C work/java-test-classes .
+          java -Djava.awt.headless=true -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop --self-test
+          timeout 8s xvfb-run -a java -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop > work/java-gui-test.log 2>&1 || JAVA_GUI_STATUS=$?
+          if [ "${JAVA_GUI_STATUS:-0}" != "124" ]; then
+            cat work/java-gui-test.log
+            echo "Échec du démarrage de l'interface Java sous Xvfb (code ${JAVA_GUI_STATUS:-0})"
+            exit 1
+          fi
+          echo "Démarrage de l'interface Java sous Xvfb : OK"
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
