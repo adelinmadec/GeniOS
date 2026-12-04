@@ -839,6 +839,10 @@
         <button class="run-btn" onclick="refreshMdcApps()">Actualiser</button>
         <span style="color:#94a3b8;font-size:12px;">Applications installées dans /opt/genios/Applications</span>
       </div>
+      <div class="app-row" style="flex-wrap:wrap;gap:8px;">
+        <input id="mdcInstallPath" type="text" placeholder="Chemin du fichier .MDC (ex: /mnt/storage/App.MDC)" style="flex:1;min-width:190px;" />
+        <button class="run-btn" onclick="installMdcFromPath()">Installer .MDC</button>
+      </div>
       <div id="mdcAppsContainer"><div class="app-row">Chargement des applications .MDC...</div></div>
       <div id="mdcLog" role="status" aria-live="polite" style="margin-top:12px;color:#38bdf8;white-space:pre-wrap;"></div>
     </div>
@@ -2017,8 +2021,31 @@
       }
     }
 
+    async function installMdcFromPath() {
+      const input = document.getElementById("mdcInstallPath");
+      const log = document.getElementById("mdcLog");
+      const sourcePath = input.value.trim();
+      if (!sourcePath) {
+        log.textContent = "Indique le chemin du fichier .MDC à installer.";
+        return;
+      }
+      try {
+        const data = await apiPost("/api/apps/install", { path: sourcePath });
+        log.textContent = data.message || "Installation terminée.";
+        input.value = "";
+        await refreshMdcApps();
+      } catch (error) {
+        log.textContent = "Échec de l'installation : " + error.message;
+      }
+    }
+
     async function launchApp(name) {
       const log = document.getElementById("mdcLog");
+      if (!/\.mdc$/i.test(String(name || ""))) {
+        log.textContent = "Ce fichier n'est pas une application .MDC.";
+        openWindow("win-mdc");
+        return;
+      }
       const cleanName = String(name || "").replace(/\.mdc$/i, "");
       if (!cleanName) return;
       try {
