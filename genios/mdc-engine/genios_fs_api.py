@@ -245,6 +245,28 @@ class GeniFSHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"ok": False, "error": str(exc)})
             return
 
+        if route == "/api/cache/clean":
+            cache_root = safe_resolve(os.path.join(CACHE_DIR, "MDC"))
+            if not cache_root or not os.path.isdir(cache_root):
+                self._send_json(503, {"ok": False, "error": "Dossier cache indisponible."})
+                return
+            removed = 0
+            try:
+                for name in os.listdir(cache_root):
+                    target = safe_resolve(os.path.join(cache_root, name))
+                    if not target or target == cache_root:
+                        continue
+                    if os.path.isdir(target):
+                        shutil.rmtree(target)
+                    elif os.path.isfile(target):
+                        os.remove(target)
+                    removed += 1
+                self._send_json(200, {"ok": True, "removed": removed,
+                                      "message": "Cache des applications .MDC nettoyé."})
+            except OSError as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
         if route == "/api/transfer":
             sources = data.get("paths")
             destination = safe_resolve(data.get("destDir", ""))
