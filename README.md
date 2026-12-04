@@ -13,7 +13,7 @@ La migration des applications système HTML vers Java a commencé. Le bureau Jav
 - Bureau Java plein écran avec fenêtres indépendantes, déplacement, réduction, agrandissement, fermeture et barre des applications.
 - Explorateur Java : navigation dans les dossiers utilisateur et supports externes autorisés, création de dossiers/fichiers, ouverture, renommage, suppression, copie, couper et coller.
 - Gestionnaire Java des applications .MDC : installation, liste, lancement et désinstallation.
-- Visionneuse Java pour les fichiers texte, images et PDF (rendu des pages avec Poppler). Lecteur audio Java intégré pour WAV/AIFF/AU ; MP3 et autres formats audio ainsi que les vidéos sont lancés avec mpv.
+- Visionneuse Java pour les fichiers texte, images et PDF (rendu des pages avec Poppler). Lecteur multimédia commun : le bureau Java détecte les types MIME et les extensions audio/vidéo courantes, puis lance MPV avec ses bibliothèques FFmpeg pour décoder un large éventail de formats et codecs.
 - Paramètres Java : informations système, informations de stockage et choix d'un fond d'écran enregistré pour la session.
 - Runtime Java 21 intégré à l'ISO.
 - Runtime HTML/CSS/JavaScript conservé pour les applications Web .MDC.
@@ -70,7 +70,7 @@ La compilation vérifie notamment :
 ## Limites à terminer
 
 - La migration des fonctions HTML n'est pas encore exhaustive : certaines fonctions avancées de l'ancien explorateur et des paramètres restent à réimplémenter en Java.
-- La lecture MP3 et des formats audio/vidéo avancés s'appuie sur mpv appelé par le bureau Java ; le rendu PDF utilise Poppler. Ces moteurs multimédias sont donc encore des composants système externes, même si leurs fenêtres de lancement et de contrôle sont intégrées à GeniOS.
+- La lecture audio/vidéo repose sur MPV et FFmpeg appelés par le bureau Java. Cela couvre de nombreux conteneurs et codecs courants, mais aucun lecteur ne peut garantir absolument tous les formats existants : certains codecs propriétaires, fichiers endommagés ou formats rares peuvent nécessiter des composants supplémentaires. Le rendu PDF utilise Poppler.
 - Le navigateur natif, les paramètres matériels complets (Wi-Fi, Bluetooth, audio, affichage) et la gestion avancée des périphériques doivent encore être intégrés.
 - Le test Xvfb valide le lancement graphique du bureau, mais un essai visuel sur un vrai PC reste nécessaire.
 - La session live est temporaire. Les réglages et fichiers conservés uniquement dans le système live disparaissent à l'arrêt, sauf sauvegarde sur un support persistant.
