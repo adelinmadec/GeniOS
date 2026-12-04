@@ -16,18 +16,12 @@ import genios_mdc as engine
 
 def get_entrypoint(archive):
     names = {item.filename for item in archive.infolist() if not item.is_dir()}
-    if "manifest.json" in names:
-        try:
-            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-            entry = manifest.get("entrypoint", "")
-            if isinstance(entry, str) and entry:
-                clean = PurePosixPath(entry)
-                if not clean.is_absolute() and all(part not in ("", ".", "..") for part in clean.parts):
-                    candidate = clean.as_posix()
-                    if candidate in names:
-                        return candidate
-        except (ValueError, UnicodeError, AttributeError):
-            pass
+    manifest = engine.read_archive_manifest(archive)
+    candidate = engine.manifest_entrypoint(manifest)
+    if candidate:
+        if candidate in names:
+            return candidate
+        raise ValueError("Le point d'entrée déclaré dans le manifeste est absent du paquet.")
     for candidate in ("run.sh", "main.sh", "start.sh", "main.py", "app.py", "index.html"):
         matches = sorted(name for name in names if PurePosixPath(name).name == candidate)
         if matches:
