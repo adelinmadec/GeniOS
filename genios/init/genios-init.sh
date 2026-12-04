@@ -60,6 +60,13 @@ mkdir -p \
     /opt/genios/Settings \
     /mnt/storage
 
+# A dedicated unprivileged account owns user data and extracted app files.
+mkdir -p /etc
+printf 'root:x:0:0:root:/root:/bin/sh\ngenios:x:1000:1000:GeniOS App User:/opt/genios/Users:/bin/sh\n' > /etc/passwd
+printf 'root:x:0:\ngenios:x:1000:\n' > /etc/group
+chown -R 1000:1000 /opt/genios/Users /mnt/storage 2>/dev/null || true
+chmod 755 /opt/genios /opt/genios/Applications /opt/genios/Cache 2>/dev/null || true
+
 # Copy the desktop interface into the writable GeniOS system tree.
 if [ -f /usr/share/genios/geni.html ]; then
     cp -f /usr/share/genios/geni.html /opt/genios/System/UI/geni.html
