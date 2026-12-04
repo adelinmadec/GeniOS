@@ -24,20 +24,15 @@ jobs:
             cpio \
             gzip \
             busybox-static \
+            e2fsprogs \
             python3 \
             linux-image-generic
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
           rm -rf work GeniOS.iso
-          mkdir -p work/rootfs/opt/genios/System/Kernel \
-                   work/rootfs/opt/genios/System/Runtime/MDC-Engine \
-                   work/rootfs/opt/genios/System/Services \
-                   work/rootfs/opt/genios/System/UI \
-                   work/rootfs/opt/genios/Applications \
-                   work/rootfs/opt/genios/Users \
-                   work/rootfs/opt/genios/Cache \
-                   work/rootfs/opt/genios/Settings \
+          mkdir -p work/rootfs/opt/genios \
+                   work/rootfs/usr/share/genios \
                    work/rootfs/bin \
                    work/rootfs/sbin \
                    work/rootfs/proc \
@@ -55,20 +50,15 @@ jobs:
               break
             fi
           done
-          if [ -z "$BUSYBOX_BIN" ]; then
-            echo "Erreur : binaire busybox introuvable"
-            exit 1
-          fi
-
           cp "$BUSYBOX_BIN" work/rootfs/bin/busybox
           chmod 755 work/rootfs/bin/busybox
-          for cmd in sh mount mkdir ls cat cp rm mv echo ln chmod sleep; do
+          for cmd in sh mount umount mkdir ls cat cp rm mv echo ln chmod sleep; do
             ln -sf /bin/busybox "work/rootfs/bin/$cmd"
           done
 
-          if [ ! -f genios/init/genios-init.sh ]; then
-            echo "Erreur : genios/init/genios-init.sh introuvable"
-            exit 1
+          if [ -x /sbin/mkfs.ext4 ]; then
+            cp /sbin/mkfs.ext4 work/rootfs/sbin/mkfs.ext4
+            chmod 755 work/rootfs/sbin/mkfs.ext4
           fi
 
           cp genios/init/genios-init.sh work/rootfs/init
@@ -80,24 +70,24 @@ jobs:
             chmod 755 work/rootfs/usr/local/bin/genios_mdc.py
           fi
 
+          if [ -f genios/mdc-engine/genios_fs_api.py ]; then
+            cp genios/mdc-engine/genios_fs_api.py work/rootfs/usr/local/bin/genios_fs_api.py
+            chmod 755 work/rootfs/usr/local/bin/genios_fs_api.py
+          fi
+
           if [ -f genios/shell/genios_shell.py ]; then
             cp genios/shell/genios_shell.py work/rootfs/usr/local/bin/genios_shell.py
             chmod 755 work/rootfs/usr/local/bin/genios_shell.py
           fi
 
           if [ -f genios/ui/geni.html ]; then
-            cp genios/ui/geni.html work/rootfs/opt/genios/System/UI/geni.html
+            cp genios/ui/geni.html work/rootfs/usr/share/genios/geni.html
             cp genios/ui/geni.html work/iso/genios/ui/geni.html
           fi
 
           (cd work/rootfs && find . -print0 | cpio --null -ov --format=newc | gzip -9 > ../iso/boot/initrd.img)
 
           VMLINUZ=$(ls -t /boot/vmlinuz-* 2>/dev/null | head -n 1 || true)
-          if [ -z "$VMLINUZ" ]; then
-            echo "Erreur : image noyau vmlinuz introuvable dans /boot"
-            exit 1
-          fi
-          echo "Using kernel: $VMLINUZ"
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
           sudo chmod 644 work/iso/boot/vmlinuz
 
