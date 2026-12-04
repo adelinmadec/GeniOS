@@ -68,7 +68,7 @@ public final class GeniOSDesktop {
                 frame.getGraphicsConfiguration().getDevice().setFullScreenWindow(frame);
             }
         });
-        new Timer(1000, e -> updateClock()).start();
+        new javax.swing.Timer(1000, e -> updateClock()).start();
     }
 
     private JPanel buildTaskbar() {
@@ -203,7 +203,7 @@ public final class GeniOSDesktop {
             JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
             JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), paste=button("Coller"), open=button("Ouvrir");
             for(JButton b:List.of(folder,file,rename,delete,copy,paste,open))bottom.add(b);
-            add(bottom,BorderLayout.SOUTH); add(status,BorderLayout.PAGE_END);
+            bottom.add(status); add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));refresh.addActionListener(e->refresh());
             location.addActionListener(e->navigate(Paths.get(location.getText().trim())));
@@ -215,7 +215,7 @@ public final class GeniOSDesktop {
             view.addActionListener(e->{list.setLayoutOrientation(view.getSelectedIndex()==0?JList.HORIZONTAL_WRAP:JList.VERTICAL);list.setVisibleRowCount(view.getSelectedIndex()==0?0:-1);});
             navigate(start);
         }
-        private void navigate(Path p){if(p==null)return;try{Path q=p.toAbsolutePath().normalize();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
+        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
         private void refresh(){model.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){List<Path> entries=new ArrayList<>();for(Path p:ds)entries.add(p);entries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));for(Path p:entries)model.addElement(p);status.setText(entries.size()+" élément(s) — "+current);}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
@@ -227,6 +227,7 @@ public final class GeniOSDesktop {
     }
 
     private void openFile(Path p) {
+        try { p=p.toRealPath(); if(!safePath(p)) throw new IOException("Accès refusé hors des dossiers utilisateur."); } catch(IOException ex) { error(ex); return; }
         String name=p.getFileName().toString().toLowerCase(Locale.ROOT);
         try {
             if(name.endsWith(".mdc")) { launchMdc(p); return; }
@@ -287,7 +288,7 @@ public final class GeniOSDesktop {
     private boolean safePath(Path p) {
         Path n=p.toAbsolutePath().normalize();
         return n.startsWith(HOME.toAbsolutePath().normalize()) || n.startsWith(Paths.get("/mnt/storage")) ||
-               n.startsWith(Paths.get("/media")) || n.equals(Paths.get("/"));
+               n.startsWith(Paths.get("/media"));
     }
     private void runExternal(List<String> command,String title){try{new ProcessBuilder(command).start();}catch(Exception ex){error(ex);}}
     private void error(Exception ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"GeniOS — Erreur",JOptionPane.ERROR_MESSAGE);}
