@@ -7,6 +7,7 @@ import javax.swing.filechooser.FileSystemView;
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
+import javax.sound.sampled.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -264,6 +265,14 @@ public final class GeniOSDesktop {
                 JTextArea area=new JTextArea(content);area.setBackground(PANEL);area.setForeground(TEXT);area.setCaretColor(CYAN);area.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));area.setLineWrap(false);
                 w.add(new JScrollPane(area)); return;
             }
+            if(name.endsWith(".pdf")) { openPdf(p); return; }
+            if(name.matches(".*\\.(wav|aiff|au)$")) { openAudio(p); return; }
+            if(name.matches(".*\\.(mp3|flac|ogg|m4a|aac|mp4|mkv|webm|avi|mov)$")) {
+                ProcessBuilder media = new ProcessBuilder("mpv", "--force-window=yes", p.toString());
+                media.redirectErrorStream(true);
+                media.redirectOutput(ROOT.resolve("Cache/media-player.log").toFile());
+                media.start(); return;
+            }
             if(name.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp)$")) {
                 JInternalFrame w=createWindow("image:"+p,"Image — "+p.getFileName(),700,500);
                 JLabel img=new JLabel(new ImageIcon(new ImageIcon(p.toString()).getImage().getScaledInstance(640,420,Image.SCALE_SMOOTH)));
@@ -271,6 +280,53 @@ public final class GeniOSDesktop {
             }
             Desktop.getDesktop().open(p.toFile());
         } catch(Exception ex){error(ex);}
+    }
+
+    private void openAudio(Path file) throws Exception {
+        Clip clip = AudioSystem.getClip();
+        clip.open(AudioSystem.getAudioInputStream(file.toFile()));
+        JInternalFrame w=createWindow("audio:"+file,"Lecteur audio — "+file.getFileName(),430,180);
+        JPanel p=appPanel(); JLabel title=new JLabel(file.getFileName().toString());title.setForeground(CYAN);
+        JLabel state=new JLabel("Prêt");state.setForeground(TEXT);
+        JButton play=button("▶ Lecture / Pause"), stop=button("■ Arrêter");
+        JPanel controls=new JPanel(new FlowLayout(FlowLayout.CENTER));controls.setOpaque(false);controls.add(play);controls.add(stop);
+        p.add(title,BorderLayout.NORTH);p.add(state,BorderLayout.CENTER);p.add(controls,BorderLayout.SOUTH);w.add(p);
+        play.addActionListener(e->{if(clip.isRunning()){clip.stop();state.setText("En pause");}else{clip.start();state.setText("Lecture");}});
+        stop.addActionListener(e->{clip.stop();clip.setFramePosition(0);state.setText("Arrêté");});
+        w.addInternalFrameListener(new InternalFrameAdapter(){@Override public void internalFrameClosed(InternalFrameEvent e){clip.stop();clip.close();}});
+    }
+
+    private void openPdf(Path file) throws Exception {
+        JInternalFrame w=createWindow("pdf:"+file,"Visionneuse PDF — "+file.getFileName(),820,600);
+        JPanel p=appPanel(); JLabel pageImage=new JLabel("Préparation du document…",SwingConstants.CENTER);
+        pageImage.setForeground(TEXT);pageImage.setBackground(PANEL);pageImage.setOpaque(true);
+        JLabel pageLabel=new JLabel();pageLabel.setForeground(TEXT);
+        JButton previous=button("← Page précédente"), next=button("Page suivante →");
+        JPanel controls=new JPanel(new FlowLayout(FlowLayout.CENTER));controls.setOpaque(false);controls.add(previous);controls.add(pageLabel);controls.add(next);
+        p.add(controls,BorderLayout.NORTH);p.add(new JScrollPane(pageImage),BorderLayout.CENTER);w.add(p);
+        Path cache=HOME.resolve(".cache/genios/pdf");Files.createDirectories(cache);
+        String base="pdf-"+Integer.toHexString(file.toString().hashCode());
+        int[] page={1};int[] pages={1};
+        try {
+            Process info=new ProcessBuilder("pdfinfo",file.toString()).redirectErrorStream(true).start();
+            String output=new String(info.getInputStream().readAllBytes(),StandardCharsets.UTF_8);info.waitFor();
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("Pages:\\s+(\\d+)").matcher(output);
+            if(m.find())pages[0]=Math.max(1,Integer.parseInt(m.group(1)));
+        } catch(Exception ignored) {}
+        Runnable render=()->{
+            try {
+                Path prefix=cache.resolve(base+"-"+page[0]);
+                Process convert=new ProcessBuilder("pdftoppm","-f",String.valueOf(page[0]),"-l",String.valueOf(page[0]),"-singlefile","-scale-to","1100","-png",file.toString(),prefix.toString()).redirectErrorStream(true).start();
+                if(convert.waitFor()!=0)throw new IOException("Impossible de convertir cette page PDF.");
+                Path png=Paths.get(prefix+".png");Image image=javax.imageio.ImageIO.read(png.toFile());
+                if(image==null)throw new IOException("Page PDF illisible.");
+                pageImage.setText("");pageImage.setIcon(new ImageIcon(image));pageLabel.setText(page[0]+" / "+pages[0]);
+                previous.setEnabled(page[0]>1);next.setEnabled(page[0]<pages[0]);
+            } catch(Exception ex){pageImage.setIcon(null);pageImage.setText("Erreur PDF : "+ex.getMessage());}
+        };
+        previous.addActionListener(e->{if(page[0]>1){page[0]--;render.run();}});
+        next.addActionListener(e->{if(page[0]<pages[0]){page[0]++;render.run();}});
+        render.run();
     }
 
     private void openMdcManager() {
