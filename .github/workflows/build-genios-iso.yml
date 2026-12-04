@@ -155,6 +155,11 @@ jobs:
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
           chmod 755 work/rootfs/init work/rootfs/usr/local/bin/genios-init.sh
 
+          if [ -f genios/hardware/genios-hardware-init.sh ]; then
+            cp genios/hardware/genios-hardware-init.sh work/rootfs/usr/local/bin/genios-hardware-init.sh
+            chmod 755 work/rootfs/usr/local/bin/genios-hardware-init.sh
+          fi
+
           if [ -f genios/mdc-engine/genios_mdc.py ]; then
             cp genios/mdc-engine/genios_mdc.py work/rootfs/usr/local/bin/genios_mdc.py
             chmod 755 work/rootfs/usr/local/bin/genios_mdc.py
@@ -197,6 +202,16 @@ jobs:
             echo "Attention : modules noyau absents pour $KERNEL_VERSION"
           fi
 
+          # Include firmware blobs for common laptop Wi-Fi, Bluetooth, audio and GPU devices.
+          # The kernel loads only the firmware it needs at runtime.
+          if [ -d /lib/firmware ]; then
+            mkdir -p work/rootfs/lib
+            cp -a /lib/firmware work/rootfs/lib/
+            echo "Firmware embarqué : $(find work/rootfs/lib/firmware -type f | wc -l) fichiers"
+          else
+            echo "Attention : /lib/firmware absent sur le runner"
+          fi
+
           # Create the initramfs only after all runtime files have been copied.
           (cd work/rootfs && find . -print0 | cpio --null -o --format=newc | gzip -9 > ../iso/boot/initrd.img)
 
@@ -207,6 +222,7 @@ jobs:
             genios/shell/genios_shell.py
           python3 -m unittest discover -s tests -v
           sh -n genios/init/genios-init.sh
+          sh -n genios/hardware/genios-hardware-init.sh
           python3 - <<'PY'
           import re
           from pathlib import Path
