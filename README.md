@@ -24,7 +24,8 @@ La migration des applications système HTML vers Java a commencé. Le bureau Jav
 
 - genios/java/src/genios/desktop/GeniOSDesktop.java : bureau Java et applications système natives.
 - genios/desktop/genios-graphical-session.sh : lancement de Xorg, Openbox et du bureau Java.
-- genios/mdc-engine/genios_mdc.py : installation et exécution des paquets .MDC.
+- genios/mdc-engine/genios_mdc.py : validation, installation et exécution des paquets .MDC.
+- genios/mdc-engine/genios_mdc_webview.py : fenêtre WebKit isolée pour les applications HTML .MDC, avec lecture directe des ressources dans l'archive.
 - genios/mdc-engine/genios_fs_api.py : API locale de fichiers.
 - genios/mdc-engine/genios_ui_server.py : serveur HTTP pour l'interface et les ressources Web.
 - genios/ui/geni.html : ancienne interface HTML conservée pour référence et compatibilité.
@@ -42,7 +43,7 @@ Hello.MDC
 └── index.html
 ```
 
-Les applications sont installées dans /opt/genios/Applications. Le fichier original reste à son emplacement d'origine. Le moteur vérifie les archives avant extraction dans le cache d'exécution.
+Les applications sont installées dans /opt/genios/Applications. Le fichier original reste à son emplacement d'origine. Pour les applications HTML/CSS/JavaScript, le moteur valide le paquet puis sert les fichiers directement depuis l'archive .MDC, à la demande, sur une adresse locale : les ressources Web ne sont pas extraites sur le disque. Les applications à point d'entrée script utilisent encore le mécanisme d'exécution historique.
 
 ## Construire l'ISO
 
