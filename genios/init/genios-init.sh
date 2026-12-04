@@ -61,8 +61,7 @@ for disk in /dev/sda1 /dev/sda /dev/vda1 /dev/vda; do
       break
     elif command -v mkfs.ext4 >/dev/null 2>&1; then
       printf "      ${GRAY}-> Formatage initial de $disk en ext4...${RESET}\n"
-      mkfs.ext4 -F -L GENIOS_DATA "$disk" >/dev/null 2>&1
-      if mount "$disk" /opt/genios 2>/dev/null; then
+      if mkfs.ext4 -F -L GENIOS_DATA "$disk" >/dev/null 2>&1 && mount "$disk" /opt/genios 2>/dev/null; then
         PERSISTENT_OK=1
         printf "      ${GREEN}-> Disque formaté et monté ($disk)${RESET}\n"
         break
@@ -100,14 +99,28 @@ do
   fi
 done
 
-printf "${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services et du runtime .MDC...${RESET}\n"
+printf "${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services et de l'interface GeniOS...${RESET}\n"
 if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_fs_api.py ]; then
   python3 /usr/local/bin/genios_fs_api.py >/opt/genios/Cache/fs_api.log 2>&1 &
-  printf "      ${GREEN}-> Service Explorateur API actif (port 8080)${RESET}\n"
+  printf "      ${GREEN}-> Service Explorateur API actif (http://127.0.0.1:8080)${RESET}\n"
+fi
+
+if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_ui_server.py ]; then
+  python3 /usr/local/bin/genios_ui_server.py >/opt/genios/Cache/ui_server.log 2>&1 &
+  printf "      ${GREEN}-> Interface graphique prête (http://127.0.0.1:8081/geni.html)${RESET}\n"
+fi
+
+if [ -n "$DISPLAY" ] || [ -n "$WAYLAND_DISPLAY" ]; then
+  for browser in chromium chromium-browser google-chrome firefox; do
+    if command -v "$browser" >/dev/null 2>&1; then
+      "$browser" "http://127.0.0.1:8081/geni.html" >/opt/genios/Cache/ui_browser.log 2>&1 &
+      break
+    fi
+  done
 fi
 
 sleep 1
-printf "${GREEN}${BOLD}Statut : RUNTIME .MDC PRÊT${RESET}\n"
+printf "${GREEN}${BOLD}Statut : SYSTÈME & INTERFACE GENIOS PRÊTS${RESET}\n"
 printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
 
 if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_mdc.py ]; then
