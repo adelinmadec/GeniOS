@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 """Open an HTML .MDC package without extracting its resources to disk."""
-import json
 import mimetypes
 import os
 import sys
