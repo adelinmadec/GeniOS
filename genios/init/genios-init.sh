@@ -72,6 +72,12 @@ if [ -f /usr/share/genios/geni.html ]; then
     cp -f /usr/share/genios/geni.html /opt/genios/System/UI/geni.html
 fi
 
+# 2.5 Detect laptop hardware and request matching kernel drivers.
+# Missing optional modules are logged, never fatal to boot.
+if [ -x /usr/local/bin/genios-hardware-init.sh ]; then
+    /usr/local/bin/genios-hardware-init.sh || true
+fi
+
 # 3. Start local services. They bind to loopback only.
 if command -v python3 >/dev/null 2>&1; then
     if [ -f /usr/local/bin/genios_fs_api.py ]; then
