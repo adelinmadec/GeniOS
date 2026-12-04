@@ -211,6 +211,7 @@ jobs:
           node --check work/genios-ui.js
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
+          sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
           test -f work/rootfs/init
 
           cat << 'EOF' > work/iso/boot/grub/grub.cfg
