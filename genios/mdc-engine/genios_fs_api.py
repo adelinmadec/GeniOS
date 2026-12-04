@@ -203,7 +203,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
         if route == "/api/rename":
             old = safe_resolve(data.get("path", ""))
             new_name = safe_name(data.get("newName"))
-            if not old or not is_writable_path(old) or not new_name or not os.path.lexists(old) or old in ALLOWED_ROOTS:
+            if not old or not is_writable_path(old) or not new_name or not os.path.lexists(old) or old in ALLOWED_ROOTS or old in WRITE_ROOTS:
                 self._send_json(400, {"ok": False, "error": "Élément ou nouveau nom invalide."})
                 return
             destination = os.path.join(os.path.dirname(old), new_name)
@@ -228,7 +228,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
             targets = []
             for raw in paths:
                 target = safe_resolve(raw)
-                if not target or not is_writable_path(target) or target in ALLOWED_ROOTS or not os.path.lexists(target):
+                if not target or not is_writable_path(target) or target in ALLOWED_ROOTS or target in WRITE_ROOTS or not os.path.lexists(target):
                     self._send_json(400, {"ok": False, "error": "Un chemin est invalide ou protégé."})
                     return
                 targets.append(target)
@@ -255,7 +255,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
             resolved = []
             for raw in sources:
                 source = safe_resolve(raw)
-                if not source or not os.path.lexists(source) or source in ALLOWED_ROOTS or (move and not is_writable_path(source)):
+                if not source or not os.path.lexists(source) or source in ALLOWED_ROOTS or source in WRITE_ROOTS or (move and not is_writable_path(source)):
                     self._send_json(400, {"ok": False, "error": "Source de transfert invalide."})
                     return
                 if os.path.isdir(source) and within(destination, source):
