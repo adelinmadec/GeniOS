@@ -13,7 +13,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Install build tools and kernel
+      - name: Install build tools, static e2fsprogs deps and kernel
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -23,11 +23,28 @@ jobs:
             mtools \
             cpio \
             gzip \
+            build-essential \
+            pkg-config \
+            libblkid-dev \
+            libuuid-dev \
+            libext2fs-dev \
             e2fsprogs \
             python3 \
             curl \
             ca-certificates \
             linux-image-generic
+
+      - name: Build static mkfs.ext4 (x86_64)
+        run: |
+          rm -rf static-e2fs
+          mkdir -p static-e2fs
+          cd static-e2fs
+          apt-get source e2fsprogs
+          cd e2fsprogs-*
+          ./configure --disable-nls --enable-symlink-install --enable-elf-shlibs=no LDFLAGS="-static" CFLAGS="-O2 -static"
+          make -j"$(nproc)" misc/mke2fs
+          file misc/mke2fs
+          ldd misc/mke2fs || true
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -36,10 +53,6 @@ jobs:
                    work/rootfs/usr/share/genios \
                    work/rootfs/bin \
                    work/rootfs/sbin \
-                   work/rootfs/lib \
-                   work/rootfs/lib64 \
-                   work/rootfs/lib/x86_64-linux-gnu \
-                   work/rootfs/usr/lib/x86_64-linux-gnu \
                    work/rootfs/proc \
                    work/rootfs/sys \
                    work/rootfs/dev \
@@ -55,25 +68,17 @@ jobs:
             ln -sf /bin/busybox "work/rootfs/bin/$cmd"
           done
 
-          MKFS_BIN="$(command -v mkfs.ext4 || true)"
-          [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
-          if [ -e "$MKFS_BIN" ]; then
-            REAL_MKFS="$(readlink -f "$MKFS_BIN")"
-            cp -L "$REAL_MKFS" work/rootfs/sbin/mkfs.ext4
-            chmod 755 work/rootfs/sbin/mkfs.ext4
-            ldd "$REAL_MKFS" 2>/dev/null | awk '
-              /=> \// { print $3 }
-              /^\// { print $1 }
-            ' | sort -u | while read -r lib; do
-              if [ -e "$lib" ]; then
-                REAL_LIB="$(readlink -f "$lib")"
-                mkdir -p "work/rootfs$(dirname "$lib")" "work/rootfs$(dirname "$REAL_LIB")"
-                cp -L "$REAL_LIB" "work/rootfs$lib"
-                cp -L "$REAL_LIB" "work/rootfs$REAL_LIB"
-              fi
-            done
+          STATIC_MKE2FS="$(find static-e2fs -path '*/misc/mke2fs' -type f | head -n 1 || true)"
+          if [ -n "$STATIC_MKE2FS" ] && [ -x "$STATIC_MKE2FS" ]; then
+            cp "$STATIC_MKE2FS" work/rootfs/sbin/mkfs.ext4
+            cp "$STATIC_MKE2FS" work/rootfs/sbin/mke2fs
+            chmod 755 work/rootfs/sbin/mkfs.ext4 work/rootfs/sbin/mke2fs
+            echo "Static mkfs.ext4 installed:"
+            ls -lh work/rootfs/sbin/mkfs.ext4
+          else
+            echo "Erreur : compilation statique de mke2fs échouée"
+            exit 1
           fi
-          ls -la work/rootfs/sbin/mkfs.ext4 work/rootfs/lib/x86_64-linux-gnu/ld-linux* 2>/dev/null || true
 
           if [ ! -f genios/init/genios-init.sh ]; then
             echo "Erreur : genios/init/genios-init.sh introuvable"
