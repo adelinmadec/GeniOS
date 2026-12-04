@@ -31,7 +31,7 @@ class MdcRuntimeTests(unittest.TestCase):
 
     def test_manifest_txt_is_preferred_and_original_is_preserved(self):
         self.make_archive(self.source, {
-            "manifest.txt": "NAME=Hello\nVERSION=1.0\nTYPE=APP\nENTRY=web/index.html\n",
+            "manifest.txt": "NAME=Hello\\nVERSION=1.0\\nTYPE=APP\\nENTRY=web/index.html\\n",
             "manifest.json": '{"name":"Old","entrypoint":"wrong.html"}',
             "web/index.html": "<h1>Hello</h1>",
         })
@@ -43,12 +43,12 @@ class MdcRuntimeTests(unittest.TestCase):
 
     def test_manifest_txt_rejects_duplicate_keys(self):
         with self.assertRaises(ValueError):
-            MDC.parse_manifest_txt("NAME=One\nNAME=Two\n")
+            MDC.parse_manifest_txt("NAME=One\\nNAME=Two\\n")
 
     def test_manifest_json_remains_supported(self):
         self.make_archive(self.source, {
             "manifest.json": '{"name":"Hello","entrypoint":"run.sh"}',
-            "run.sh": "#!/bin/sh\necho hello\n",
+            "run.sh": "#!/bin/sh\\necho hello\\n",
         })
         with zipfile.ZipFile(self.source, "r") as archive:
             manifest = MDC.read_archive_manifest(archive)
@@ -57,7 +57,7 @@ class MdcRuntimeTests(unittest.TestCase):
     def test_install_keeps_original_and_copies_package(self):
         self.make_archive(self.source, {
             "manifest.json": '{"name":"Hello","version":"1.0","entrypoint":"run.sh"}',
-            "run.sh": "#!/bin/sh\necho hello\n",
+            "run.sh": "#!/bin/sh\\necho hello\\n",
         })
         original = pathlib.Path(self.source).read_bytes()
         self.assertTrue(MDC.install_mdc(self.source))
@@ -80,20 +80,23 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertIsNone(MDC.get_startup_app())
 
     def test_runs_a_shell_entrypoint(self):
-        self.make_archive(self.source, {"run.sh": "#!/bin/sh\nexit 0\n"})
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\nexit 0\\n"})
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertEqual(MDC.run_mdc("Hello"), 0)
 
     def test_autoboot_spawns_the_configured_application(self):
         from unittest.mock import patch
-        self.make_archive(self.source, {"run.sh": "#!/bin/sh\necho startup\n"})
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\necho startup\\n"})
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertTrue(MDC.set_startup_app("Hello.MDC"))
         with patch.object(MDC.os.path, "isfile", return_value=True), patch.object(MDC.subprocess, "Popen") as spawn:
             spawn.return_value.pid = 4242
             self.assertEqual(MDC.autoboot(), 4242)
         command = spawn.call_args.args[0]
-        self.assertEqual(command[-2:], ["genios_mdc_webview.py", os.path.join(MDC.APPS_DIR, "Hello.MDC")])
+        self.assertEqual(
+            command[-2:],
+            ["/usr/local/bin/genios_mdc_webview.py", os.path.join(MDC.APPS_DIR, "Hello.MDC")],
+        )
 
     def test_rejects_invalid_application_names(self):
         for name in ("../system", "/tmp/evil", "", ".."):
