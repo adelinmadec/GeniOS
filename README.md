@@ -18,7 +18,7 @@ La migration des applications système HTML vers Java a commencé. Le bureau Jav
 - Runtime Java 21 intégré à l'ISO.
 - Runtime HTML/CSS/JavaScript conservé pour les applications Web .MDC.
 - API locale de fichiers sur 127.0.0.1:8080 et serveur de ressources sur 127.0.0.1:8081.
-- Le fichier source .MDC reste intact après installation ; une copie est installée dans le dossier des applications.
+- Le fichier source .MDC reste intact après installation ; une copie est installée dans le dossier des applications. L'application configurée au démarrage est lancée après l'initialisation de Xorg afin que les applications Web disposent bien de l'affichage graphique.
 
 ## Architecture
 
