@@ -17,6 +17,7 @@ APPS_DIR = os.path.join(GENIOS_ROOT, "Applications")
 CACHE_DIR = os.path.join(GENIOS_ROOT, "Cache")
 ALLOWED_ROOTS = [GENIOS_ROOT, os.path.realpath("/mnt"), os.path.realpath("/media"),
                  os.path.realpath("/storage")]
+WRITE_ROOTS = [os.path.join(GENIOS_ROOT, "Users"), "/mnt/storage"]
 ALLOWED_ORIGINS = {"http://127.0.0.1:8081", "http://localhost:8081"}
 MAX_BODY = 1024 * 1024
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$")
@@ -46,6 +47,10 @@ def safe_resolve(raw_path):
         if within(resolved, root):
             return candidate
     return None
+
+
+def is_writable_path(path):
+    return any(within(path, root) for root in WRITE_ROOTS)
 
 
 def safe_name(value):
@@ -174,11 +179,11 @@ class GeniFSHandler(BaseHTTPRequestHandler):
         if route in ("/api/mkdir", "/api/touch"):
             parent = safe_resolve(data.get("parent", ""))
             name = safe_name(data.get("name"))
-            if not parent or not name or not os.path.isdir(parent):
+            if not parent or not is_writable_path(parent) or not name or not os.path.isdir(parent):
                 self._send_json(400, {"ok": False, "error": "Nom ou dossier parent invalide."})
                 return
             destination = os.path.join(parent, name)
-            if safe_resolve(destination) is None:
+            if safe_resolve(destination) is None or not is_writable_path(destination):
                 self._send_json(403, {"ok": False, "error": "Chemin non autorisé."})
                 return
             if os.path.lexists(destination):
@@ -198,7 +203,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
         if route == "/api/rename":
             old = safe_resolve(data.get("path", ""))
             new_name = safe_name(data.get("newName"))
-            if not old or not new_name or not os.path.lexists(old) or old in ALLOWED_ROOTS:
+            if not old or not is_writable_path(old) or not new_name or not os.path.lexists(old) or old in ALLOWED_ROOTS:
                 self._send_json(400, {"ok": False, "error": "Élément ou nouveau nom invalide."})
                 return
             destination = os.path.join(os.path.dirname(old), new_name)
@@ -223,7 +228,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
             targets = []
             for raw in paths:
                 target = safe_resolve(raw)
-                if not target or target in ALLOWED_ROOTS or not os.path.lexists(target):
+                if not target or not is_writable_path(target) or target in ALLOWED_ROOTS or not os.path.lexists(target):
                     self._send_json(400, {"ok": False, "error": "Un chemin est invalide ou protégé."})
                     return
                 targets.append(target)
@@ -244,13 +249,13 @@ class GeniFSHandler(BaseHTTPRequestHandler):
             sources = data.get("paths")
             destination = safe_resolve(data.get("destDir", ""))
             move = data.get("move", False)
-            if not isinstance(sources, list) or not sources or len(sources) > 100 or not destination or not os.path.isdir(destination) or not isinstance(move, bool):
+            if not isinstance(sources, list) or not sources or len(sources) > 100 or not destination or not is_writable_path(destination) or not os.path.isdir(destination) or not isinstance(move, bool):
                 self._send_json(400, {"ok": False, "error": "Paramètres de transfert invalides."})
                 return
             resolved = []
             for raw in sources:
                 source = safe_resolve(raw)
-                if not source or not os.path.lexists(source) or source in ALLOWED_ROOTS:
+                if not source or not os.path.lexists(source) or source in ALLOWED_ROOTS or (move and not is_writable_path(source)):
                     self._send_json(400, {"ok": False, "error": "Source de transfert invalide."})
                     return
                 if os.path.isdir(source) and within(destination, source):
