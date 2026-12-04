@@ -1903,7 +1903,7 @@
 
           const visual = item.type === "dir"
             ? `<div class="exp-yellow-folder"></div>`
-            : `<div class="exp-file-badge">${item.ext || "FILE"}</div>`;
+            : `<div class="exp-file-badge">${escapeHtml(item.ext || "FILE")}</div>`;
 
           html += `
             <div class="exp-folder-tile ${viewMode === "list" ? "list-row" : ""} ${isSel ? "selected" : ""}"
@@ -2098,8 +2098,15 @@
     }
 
     function saveAppsDir() {
-      const dir = document.getElementById("appsDirInput").value.trim() || "/opt/genios/Applications";
-      document.getElementById("settingsFeedback").textContent = "Dossier cible enregistré : " + dir;
+      const input = document.getElementById("appsDirInput");
+      const dir = input.value.trim() || "/opt/genios/Applications";
+      if (dir !== "/opt/genios/Applications") {
+        input.value = "/opt/genios/Applications";
+        document.getElementById("settingsFeedback").textContent =
+          "Le dossier système des applications est fixe pour protéger le moteur .MDC.";
+        return;
+      }
+      document.getElementById("settingsFeedback").textContent = "Dossier des applications confirmé.";
     }
 
     function toggleFullscreen() {
