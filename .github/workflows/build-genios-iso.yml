@@ -217,16 +217,24 @@ jobs:
           cp genios/desktop/genios-graphical-session.sh work/rootfs/usr/local/bin/genios-graphical-session.sh
           chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
 
-          # Compile the native Java desktop and bundle a minimal Java 21 runtime.
-          mkdir -p work/java-classes work/rootfs/usr/share/genios work/rootfs/usr/lib/jvm
-          javac -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
-          jar --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
-          JAVA_BIN="$(readlink -f "$(command -v java)")"
-          JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
-          if [ ! -x "$JAVA_HOME_DIR/bin/java" ] || [ ! -d "$JAVA_HOME_DIR/lib" ]; then
-            echo "Erreur : runtime Java 21 introuvable"
+          # Select the installed OpenJDK 21 explicitly; runner defaults may point to Java 17.
+          JAVA_COMPILER="$(readlink -f "$(command -v javac)")"
+          JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_COMPILER")")"
+          JAVA_BIN="$JAVA_HOME_DIR/bin/java"
+          if [ ! -x "$JAVA_BIN" ] || [ ! -x "$JAVA_HOME_DIR/bin/javac" ] || [ ! -d "$JAVA_HOME_DIR/lib" ]; then
+            echo "Erreur : JDK 21 introuvable dans $JAVA_HOME_DIR"
             exit 1
           fi
+          "$JAVA_BIN" -version 2>&1 | grep -q 'version "21' || {
+            echo "Erreur : GeniOS exige Java 21 ; runtime détecté :"
+            "$JAVA_BIN" -version
+            exit 1
+          }
+
+          # Compile and package the native Java desktop with the same JDK as the embedded runtime.
+          mkdir -p work/java-classes work/rootfs/usr/share/genios work/rootfs/usr/lib/jvm
+          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
           mkdir -p "work/rootfs$JAVA_HOME_DIR"
           cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
           ln -sf "$JAVA_HOME_DIR/bin/java" work/rootfs/usr/bin/java
@@ -331,10 +339,10 @@ jobs:
           Path("work/genios-ui.js").write_text(scripts[-1], encoding="utf-8")
           PY
           node --check work/genios-ui.js
-          javac -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java
-          jar --create --file work/genios-desktop-test.jar -C work/java-test-classes .
-          java -Djava.awt.headless=true -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop --self-test
-          timeout 8s xvfb-run -a java -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop > work/java-gui-test.log 2>&1 || JAVA_GUI_STATUS=$?
+          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          "$JAVA_HOME_DIR/bin/jar" --create --file work/genios-desktop-test.jar -C work/java-test-classes .
+          "$JAVA_BIN" -Djava.awt.headless=true -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop --self-test
+          timeout 8s xvfb-run -a "$JAVA_BIN" -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop > work/java-gui-test.log 2>&1 || JAVA_GUI_STATUS=$?
           if [ "${JAVA_GUI_STATUS:-0}" != "124" ]; then
             cat work/java-gui-test.log
             echo "Échec du démarrage de l'interface Java sous Xvfb (code ${JAVA_GUI_STATUS:-0})"
