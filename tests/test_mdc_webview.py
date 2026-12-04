@@ -1,0 +1,67 @@
+import importlib
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "genios" / "mdc-engine"))
+webview = importlib.import_module("genios_mdc_webview")
+
+
+class MDCWebViewTests(unittest.TestCase):
+    def test_html_entrypoint_and_resources_are_served_from_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "sample.MDC"
+            with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.json", '{"name":"Sample","entrypoint":"web/index.html"}')
+                archive.writestr("web/index.html", "<h1>GeniOS MDC</h1>")
+                archive.writestr("web/app.js", "window.ready = true;")
+
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                entry = webview.get_entrypoint(archive)
+                self.assertEqual(entry, "web/index.html")
+                server = ThreadingHTTPServer(
+                    ("127.0.0.1", 0), webview.make_handler(archive, entry)
+                )
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = "http://127.0.0.1:%d/" % server.server_port
+                    with urlopen(base + "web/index.html", timeout=2) as response:
+                        self.assertIn(b"GeniOS MDC", response.read())
+                        self.assertEqual(response.headers.get("Content-Type"), "text/html")
+                    with urlopen(base + "web/app.js", timeout=2) as response:
+                        self.assertIn(b"window.ready", response.read())
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
+            # The runtime must not unpack the application into a directory.
+            self.assertEqual(sorted(p.name for p in Path(temp).iterdir()), ["sample.MDC"])
+
+    def test_rejects_traversal_resource_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "sample.MDC"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("index.html", "ok")
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                server = ThreadingHTTPServer(("127.0.0.1", 0), webview.make_handler(archive, "index.html"))
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    with self.assertRaises(Exception):
+                        urlopen("http://127.0.0.1:%d/%%2e%%2e/secret" % server.server_port, timeout=2)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
