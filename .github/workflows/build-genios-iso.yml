@@ -65,7 +65,7 @@ jobs:
           for cmd in sh ash mount umount mountpoint mkdir ls cat cp rm mv echo ln chmod sleep \
                       grep sed awk head tail wc tr find xargs readlink basename dirname stat \
                       ps df free uname dmesg clear date env pwd id touch sync reboot poweroff \
-                      cttyhack mdev modprobe insmod rmmod lsmod kill killall chown; do
+                      cttyhack setsid mdev modprobe insmod rmmod lsmod kill killall chown; do
             if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
               ln -sf /bin/busybox "work/rootfs/bin/$cmd"
             fi
