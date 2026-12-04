@@ -47,10 +47,25 @@ printf "${BLUE}[2/3]${RESET} ${WHITE}Préparation de l'environnement /opt/genios
 mkdir -p /opt/genios/System/Kernel \
          /opt/genios/System/Runtime/MDC-Engine \
          /opt/genios/System/Services \
+         /opt/genios/System/UI \
          /opt/genios/Applications \
          /opt/genios/Users \
          /opt/genios/Cache \
          /opt/genios/Settings
+
+for src in \
+  "$(dirname "$0")/../ui/geni.html" \
+  "./genios/ui/geni.html" \
+  "../ui/geni.html" \
+  "/genios/ui/geni.html" \
+  "/mnt/genios/ui/geni.html" \
+  "/cdrom/genios/ui/geni.html"
+do
+  if [ -f "$src" ]; then
+    cp -f "$src" /opt/genios/System/UI/geni.html
+    break
+  fi
+done
 
 printf "${BLUE}[3/3]${RESET} ${WHITE}Démarrage du runtime .MDC...${RESET}\n"
 sleep 1
