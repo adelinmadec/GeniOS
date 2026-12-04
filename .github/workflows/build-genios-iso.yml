@@ -13,7 +13,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Install build tools, static e2fsprogs deps and kernel
+      - name: Install build tools and kernel
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -23,28 +23,11 @@ jobs:
             mtools \
             cpio \
             gzip \
-            build-essential \
-            pkg-config \
-            libblkid-dev \
-            libuuid-dev \
-            libext2fs-dev \
             e2fsprogs \
             python3 \
             curl \
             ca-certificates \
             linux-image-generic
-
-      - name: Build static mkfs.ext4 (x86_64)
-        run: |
-          rm -rf static-e2fs
-          mkdir -p static-e2fs
-          cd static-e2fs
-          apt-get source e2fsprogs
-          cd e2fsprogs-*
-          ./configure --disable-nls --enable-symlink-install --enable-elf-shlibs=no LDFLAGS="-static" CFLAGS="-O2 -static"
-          make -j"$(nproc)" misc/mke2fs
-          file misc/mke2fs
-          ldd misc/mke2fs || true
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -53,6 +36,10 @@ jobs:
                    work/rootfs/usr/share/genios \
                    work/rootfs/bin \
                    work/rootfs/sbin \
+                   work/rootfs/lib \
+                   work/rootfs/lib64 \
+                   work/rootfs/lib/x86_64-linux-gnu \
+                   work/rootfs/usr/lib/x86_64-linux-gnu \
                    work/rootfs/proc \
                    work/rootfs/sys \
                    work/rootfs/dev \
@@ -68,17 +55,57 @@ jobs:
             ln -sf /bin/busybox "work/rootfs/bin/$cmd"
           done
 
-          STATIC_MKE2FS="$(find static-e2fs -path '*/misc/mke2fs' -type f | head -n 1 || true)"
-          if [ -n "$STATIC_MKE2FS" ] && [ -x "$STATIC_MKE2FS" ]; then
-            cp "$STATIC_MKE2FS" work/rootfs/sbin/mkfs.ext4
-            cp "$STATIC_MKE2FS" work/rootfs/sbin/mke2fs
-            chmod 755 work/rootfs/sbin/mkfs.ext4 work/rootfs/sbin/mke2fs
-            echo "Static mkfs.ext4 installed:"
-            ls -lh work/rootfs/sbin/mkfs.ext4
-          else
-            echo "Erreur : compilation statique de mke2fs échouée"
+          MKFS_BIN="$(command -v mkfs.ext4 || true)"
+          [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
+          if [ ! -e "$MKFS_BIN" ]; then
+            echo "Erreur : mkfs.ext4 introuvable sur le runner"
             exit 1
           fi
+
+          REAL_MKFS="$(readlink -f "$MKFS_BIN")"
+          cp -L "$REAL_MKFS" work/rootfs/sbin/mkfs.ext4
+          ln -sf /sbin/mkfs.ext4 work/rootfs/sbin/mke2fs
+          chmod 755 work/rootfs/sbin/mkfs.ext4
+
+          # Copie recursivement toutes les bibliotheques partagees et leurs dependances
+          copy_deps() {
+            local target="$1"
+            ldd "$target" 2>/dev/null | awk '
+              /=> \// { print $3 }
+              /^\// { print $1 }
+            ' | sort -u | while read -r lib; do
+              if [ -e "$lib" ]; then
+                local real_lib
+                real_lib="$(readlink -f "$lib")"
+                if [ ! -e "work/rootfs$real_lib" ]; then
+                  mkdir -p "work/rootfs$(dirname "$lib")" "work/rootfs$(dirname "$real_lib")"
+                  cp -L "$real_lib" "work/rootfs$real_lib"
+                  chmod 755 "work/rootfs$real_lib"
+                  copy_deps "$real_lib"
+                fi
+                if [ "$lib" != "$real_lib" ]; then
+                  mkdir -p "work/rootfs$(dirname "$lib")"
+                  ln -sf "$real_lib" "work/rootfs$lib"
+                fi
+              fi
+            done
+          }
+
+          copy_deps "$REAL_MKFS"
+
+          # Assure les chemins standards du chargeur dynamique 64 bits
+          for ld in /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2; do
+            if [ -e "$ld" ]; then
+              real_ld="$(readlink -f "$ld")"
+              mkdir -p "work/rootfs$(dirname "$ld")" "work/rootfs$(dirname "$real_ld")"
+              cp -L "$real_ld" "work/rootfs$real_ld"
+              chmod 755 "work/rootfs$real_ld"
+              ln -sf "$real_ld" "work/rootfs$ld"
+            fi
+          done
+
+          ls -lh work/rootfs/sbin/mkfs.ext4
+          find work/rootfs/lib work/rootfs/lib64 -maxdepth 3 2>/dev/null || true
 
           if [ ! -f genios/init/genios-init.sh ]; then
             echo "Erreur : genios/init/genios-init.sh introuvable"
