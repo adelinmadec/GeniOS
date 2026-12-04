@@ -125,6 +125,11 @@ def validate_archive(archive_path):
         bad = archive.testzip()
         if bad:
             raise ValueError(f"Archive endommagée : {bad}")
+        # Validate package metadata at installation time, not only at launch.
+        manifest = read_archive_manifest(archive)
+        entrypoint = manifest_entrypoint(manifest)
+        if entrypoint and entrypoint not in seen:
+            raise ValueError("Le point d'entrée déclaré dans le manifeste est absent du paquet.")
     return True
 
 
