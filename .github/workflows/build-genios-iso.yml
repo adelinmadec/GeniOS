@@ -146,6 +146,7 @@ jobs:
           name: GeniOS-ISO
           path: GeniOS.iso
 
+
           fi
           echo "Using kernel: $VMLINUZ"
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
