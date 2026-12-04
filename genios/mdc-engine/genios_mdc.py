@@ -379,10 +379,27 @@ def interactive_mdc_menu():
 
 
 def autoboot():
+    """Launch the configured startup app in the background, then return to init."""
     startup = get_startup_app()
-    if startup:
-        run_mdc(startup)
-    interactive_mdc_menu()
+    if not startup:
+        return 0
+    ensure_dirs()
+    log_path = os.path.join(CACHE_DIR, "startup.log")
+    try:
+        with open(log_path, "ab") as log:
+            process = subprocess.Popen(
+                [sys.executable, os.path.realpath(__file__), "run", startup],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                close_fds=True,
+                start_new_session=True,
+            )
+        print(f"Application de démarrage lancée : {startup} (PID {process.pid})")
+        return process.pid
+    except OSError as exc:
+        print("Impossible de lancer l'application de démarrage :", exc)
+        return 1
 
 
 def main():
