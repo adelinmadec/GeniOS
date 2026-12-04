@@ -44,6 +44,13 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
+# Launch the selected .MDC only after Xorg is ready. This is essential for
+# HTML applications because WebKit needs the graphical DISPLAY.
+if [ -f /opt/genios/Settings/startup.cfg ]; then
+    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; /usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' \
+        >>"$LOG" 2>&1 || true
+fi
+
 # The desktop and its native applications run as the unprivileged GeniOS user.
 su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; exec /usr/bin/java -Dfile.encoding=UTF-8 -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
