@@ -243,6 +243,10 @@ jobs:
             cp genios/mdc-engine/genios_mdc.py work/rootfs/usr/local/bin/genios_mdc.py
             chmod 755 work/rootfs/usr/local/bin/genios_mdc.py
           fi
+          if [ -f genios/mdc-engine/genios_mdc_webview.py ]; then
+            cp genios/mdc-engine/genios_mdc_webview.py work/rootfs/usr/local/bin/genios_mdc_webview.py
+            chmod 755 work/rootfs/usr/local/bin/genios_mdc_webview.py
+          fi
 
           if [ -f genios/mdc-engine/genios_fs_api.py ]; then
             cp genios/mdc-engine/genios_fs_api.py work/rootfs/usr/local/bin/genios_fs_api.py
