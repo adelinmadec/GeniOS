@@ -227,19 +227,76 @@ def safe_extract(archive_path, destination):
             shutil.rmtree(temporary, ignore_errors=True)
 
 
-def find_entrypoint(extract_dir):
-    manifest_path = os.path.join(extract_dir, "manifest.json")
-    if os.path.isfile(manifest_path):
+def parse_manifest_txt(content):
+    """Parse the simple KEY=VALUE manifest format used by GeniOS apps."""
+    manifest = {}
+    for number, raw_line in enumerate(content.lstrip("\\ufeff").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise ValueError(f"manifest.txt : ligne {number} invalide (KEY=VALUE attendu).")
+        key, value = line.split("=", 1)
+        key = key.strip().upper()
+        value = value.strip()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", key) or not value:
+            raise ValueError(f"manifest.txt : clé ou valeur invalide à la ligne {number}.")
+        if key in manifest:
+            raise ValueError(f"manifest.txt : clé dupliquée {key}.")
+        manifest[key] = value
+    return manifest
+
+
+def read_archive_manifest(archive):
+    """Read manifest.txt first; retain manifest.json as a compatible fallback."""
+    names = set(archive.namelist())
+    if "manifest.txt" in names:
         try:
-            with open(manifest_path, "r", encoding="utf-8") as stream:
-                manifest = json.load(stream)
-            entry = manifest.get("entrypoint", "")
-            if isinstance(entry, str) and entry:
-                candidate = os.path.realpath(os.path.join(extract_dir, entry))
-                if candidate.startswith(extract_dir + os.sep) and os.path.isfile(candidate):
-                    return candidate
-        except (OSError, ValueError, AttributeError):
-            pass
+            return parse_manifest_txt(archive.read("manifest.txt").decode("utf-8-sig"))
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError(f"Manifest TXT invalide : {exc}") from exc
+    if "manifest.json" in names:
+        try:
+            data = json.loads(archive.read("manifest.json").decode("utf-8"))
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError(f"Manifest JSON invalide : {exc}") from exc
+        if not isinstance(data, dict):
+            raise ValueError("manifest.json doit contenir un objet.")
+        return data
+    return {}
+
+
+def manifest_entrypoint(manifest):
+    entry = manifest.get("ENTRY", manifest.get("ENTRYPOINT", manifest.get("entrypoint", "")))
+    if not isinstance(entry, str) or not entry.strip():
+        return None
+    clean = PurePosixPath(entry.strip())
+    if clean.is_absolute() or any(part in ("", ".", "..") for part in clean.parts) or ":" in clean.parts[0]:
+        raise ValueError("Point d'entrée dangereux dans le manifeste.")
+    return clean.as_posix()
+
+
+def find_entrypoint(extract_dir):
+    manifest_paths = (os.path.join(extract_dir, "manifest.txt"), os.path.join(extract_dir, "manifest.json"))
+    for manifest_path in manifest_paths:
+        if os.path.isfile(manifest_path):
+            try:
+                if manifest_path.endswith(".txt"):
+                    with open(manifest_path, "r", encoding="utf-8-sig") as stream:
+                        manifest = parse_manifest_txt(stream.read())
+                else:
+                    with open(manifest_path, "r", encoding="utf-8") as stream:
+                        manifest = json.load(stream)
+                    if not isinstance(manifest, dict):
+                        raise ValueError("manifest.json doit contenir un objet.")
+                entry = manifest_entrypoint(manifest)
+                if entry:
+                    candidate = os.path.realpath(os.path.join(extract_dir, *PurePosixPath(entry).parts))
+                    if candidate.startswith(extract_dir + os.sep) and os.path.isfile(candidate):
+                        return candidate
+            except (OSError, ValueError, AttributeError, UnicodeError):
+                if manifest_path.endswith(".txt"):
+                    raise
     candidates = ("run.sh", "main.sh", "start.sh", "main.py", "app.py", "index.html")
     for root, dirs, files in os.walk(extract_dir):
         dirs.sort()
