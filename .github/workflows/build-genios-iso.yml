@@ -60,7 +60,7 @@ jobs:
           for cmd in sh ash mount umount mountpoint mkdir ls cat cp rm mv echo ln chmod sleep \
                       grep sed awk head tail wc tr find xargs readlink basename dirname stat \
                       ps df free uname dmesg clear date env pwd id touch sync reboot poweroff \
-                      cttyhack modprobe insmod rmmod lsmod kill killall; do
+                      cttyhack mdev modprobe insmod rmmod lsmod kill killall; do
             if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
               ln -sf /bin/busybox "work/rootfs/bin/$cmd"
             fi
@@ -177,7 +177,7 @@ jobs:
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
           sudo chmod 644 work/iso/boot/vmlinuz
 
-          KERNEL_VERSION="${VMLINUX#/boot/vmlinuz-}"
+          KERNEL_VERSION="${VMLINUZ#/boot/vmlinuz-}"
           if [ -d "/lib/modules/$KERNEL_VERSION" ]; then
             mkdir -p work/rootfs/lib/modules
             cp -a "/lib/modules/$KERNEL_VERSION" work/rootfs/lib/modules/
