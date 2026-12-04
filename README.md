@@ -94,6 +94,6 @@ python3 /usr/local/bin/genios_mdc.py menu
 
 ## Limites connues
 
-- L'image actuelle est une base live en console ; elle ne fournit pas encore de serveur graphique X11 ni de navigateur embarqué. L'interface HTML peut être consultée depuis un navigateur présent sur le système hôte ou après ajout d'un environnement graphique.
+- L'image actuelle est une base live en console ; elle ne fournit pas encore de serveur graphique X11 ni de navigateur embarqué. L'interface HTML est servie sur 127.0.0.1:8081, mais il faut ajouter un navigateur et un environnement graphique à GeniOS pour l'afficher directement sur le PC. L'interface HTML est incluse et servie localement ; aucun navigateur ni serveur graphique n'est encore intégré à l'ISO.
 - La session est temporaire : les modifications faites dans le système live sont perdues à l'arrêt, sauf si elles sont enregistrées sur un support monté sous `/mnt/storage`.
 - Le moteur .MDC exécute du code fourni par les paquets. Installer uniquement des applications provenant de sources fiables.
