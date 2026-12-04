@@ -1923,7 +1923,7 @@
             ? `toggleItemSelection(${nameArg}, event)`
             : (item.type === "dir"
               ? `navigateExp(${pathArg})`
-              : `openFile(${htmlArg(nextDirPath)}, ${nameArg})`);
+              : (/\\.mdc$/i.test(item.name) ? `launchApp(${nameArg})` : `openFile(${htmlArg(nextDirPath)}, ${nameArg})`));
 
           const visual = item.type === "dir"
             ? `<div class="exp-yellow-folder"></div>`
