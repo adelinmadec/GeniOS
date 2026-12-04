@@ -32,7 +32,10 @@ def ensure_dirs():
 
 
 def clean_app_name(value):
-    name = os.path.basename((value or "").strip())
+    raw = (value or "").strip()
+    if not raw or raw != os.path.basename(raw) or "/" in raw or "\\" in raw:
+        raise ValueError("Nom d'application invalide.")
+    name = raw
     if name.lower().endswith(".mdc"):
         name = name[:-4]
     if not SAFE_NAME.fullmatch(name) or name in (".", ".."):
