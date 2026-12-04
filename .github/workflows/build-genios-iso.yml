@@ -303,6 +303,7 @@ jobs:
             genios/mdc-engine/genios_fs_api.py \
             genios/mdc-engine/genios_ui_server.py \
             genios/mdc-engine/genios_mdc_webview.py \
+            tests/test_mdc_webview.py \
             genios/shell/genios_shell.py
           python3 -m unittest discover -s tests -v
           sh -n genios/init/genios-init.sh
