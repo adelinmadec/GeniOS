@@ -32,7 +32,8 @@ jobs:
             curl \
             ca-certificates \
             busybox-static \
-            linux-image-generic \\\n            qemu-system-x86
+            linux-image-generic \
+            qemu-system-x86
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
