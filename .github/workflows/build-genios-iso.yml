@@ -331,6 +331,10 @@ jobs:
           echo "Démarrage de l'interface Java sous Xvfb : OK"
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
+          test -x work/rootfs/usr/bin/java
+          test -x work/rootfs/usr/bin/mpv
+          test -x work/rootfs/usr/bin/pdftoppm
+          sudo chroot work/rootfs /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
           sudo chroot work/rootfs /usr/bin/python3 - <<'PY'
           import json, os, subprocess, sys, time, urllib.request
