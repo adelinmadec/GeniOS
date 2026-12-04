@@ -39,9 +39,16 @@ printf "          ${GRAY}Noyau & Runtime dédié aux applications .MDC${RESET}\n
 printf "${CYAN}${BOLD}======================================================================${RESET}\n\n"
 
 printf "${BLUE}[1/3]${RESET} ${WHITE}Montage des systèmes virtuels...${RESET}\n"
-mkdir -p /proc /sys /dev
+mkdir -p /proc /sys /dev /mnt
 mount -t proc proc /proc 2>/dev/null || true
 mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+
+for dev in /dev/sr0 /dev/cdrom /dev/hdc /dev/sda /dev/sdb; do
+  if [ -b "$dev" ]; then
+    mount -t iso9660 -o ro "$dev" /mnt 2>/dev/null && break
+  fi
+done
 
 printf "${BLUE}[2/3]${RESET} ${WHITE}Préparation de l'environnement /opt/genios...${RESET}\n"
 mkdir -p /opt/genios/System/Kernel \
@@ -54,14 +61,13 @@ mkdir -p /opt/genios/System/Kernel \
          /opt/genios/Settings
 
 for src in \
-  "$(dirname "$0")/../ui/geni.html" \
-  "./genios/ui/geni.html" \
-  "../ui/geni.html" \
-  "/genios/ui/geni.html" \
+  "/opt/genios/System/UI/geni.html" \
   "/mnt/genios/ui/geni.html" \
-  "/cdrom/genios/ui/geni.html"
+  "/cdrom/genios/ui/geni.html" \
+  "./genios/ui/geni.html" \
+  "../ui/geni.html"
 do
-  if [ -f "$src" ]; then
+  if [ -f "$src" ] && [ "$src" != "/opt/genios/System/UI/geni.html" ]; then
     cp -f "$src" /opt/genios/System/UI/geni.html
     break
   fi
