@@ -9,11 +9,45 @@ import zipfile
 GENIOS_ROOT = "/opt/genios"
 APPS_DIR = os.path.join(GENIOS_ROOT, "Applications")
 CACHE_DIR = os.path.join(GENIOS_ROOT, "Cache", "MDC")
+SETTINGS_DIR = os.path.join(GENIOS_ROOT, "Settings")
+STARTUP_FILE = os.path.join(SETTINGS_DIR, "startup.cfg")
 
 
 def ensure_dirs():
     os.makedirs(APPS_DIR, exist_ok=True)
     os.makedirs(CACHE_DIR, exist_ok=True)
+    os.makedirs(SETTINGS_DIR, exist_ok=True)
+
+
+def get_startup_app():
+    ensure_dirs()
+    if not os.path.isfile(STARTUP_FILE):
+        return None
+    with open(STARTUP_FILE, "r", encoding="utf-8") as f:
+        name = f.read().strip()
+    if not name:
+        return None
+    clean = name[:-4] if name.lower().endswith(".mdc") else name
+    return clean + ".MDC"
+
+
+def set_startup_app(mdc_name):
+    ensure_dirs()
+    if not mdc_name:
+        if os.path.exists(STARTUP_FILE):
+            os.remove(STARTUP_FILE)
+        print("Démarrage automatique désactivé.")
+        return
+
+    clean = mdc_name[:-4] if mdc_name.lower().endswith(".mdc") else mdc_name
+    target = clean + ".MDC"
+    if not os.path.isfile(os.path.join(APPS_DIR, target)):
+        print(f"Erreur : {target} n'est pas présent dans {APPS_DIR}.")
+        return
+
+    with open(STARTUP_FILE, "w", encoding="utf-8") as f:
+        f.write(target + "\n")
+    print(f"Application au démarrage définie sur : {target}")
 
 
 def install_mdc(source_path):
@@ -38,9 +72,11 @@ def install_mdc(source_path):
 
 def list_mdc():
     ensure_dirs()
+    startup = get_startup_app()
     apps = [f[:-4] for f in sorted(os.listdir(APPS_DIR)) if f.lower().endswith(".mdc")]
     for app in apps:
-        print(f"- {app}.MDC")
+        tag = " [BOOT]" if (app + ".MDC") == startup else ""
+        print(f"- {app}.MDC{tag}")
     return apps
 
 
@@ -56,6 +92,9 @@ def uninstall_mdc(app_name):
         removed = True
     if os.path.exists(app_cache):
         shutil.rmtree(app_cache, ignore_errors=True)
+
+    if get_startup_app() == (clean + ".MDC"):
+        set_startup_app(None)
 
     if removed:
         print(f"Désinstallé : {clean}.MDC (fichier original non touché)")
@@ -118,18 +157,49 @@ def run_mdc(target):
             print(f"  * {name}")
 
 
+def choose_startup_app(apps):
+    print("\n--- Choisir l'application au démarrage ---")
+    print("  [0] Aucune (ouvrir le menu .MDC)")
+    for idx, app in enumerate(apps, start=1):
+        print(f"  [{idx}] {app}.MDC")
+    choice = input("Sélection : ").strip()
+    if choice == "0":
+        set_startup_app(None)
+    elif choice.isdigit():
+        pos = int(choice) - 1
+        if 0 <= pos < len(apps):
+            set_startup_app(apps[pos] + ".MDC")
+        else:
+            print("Numéro hors limites.")
+    else:
+        print("Choix invalide.")
+
+
+def autoboot():
+    startup = get_startup_app()
+    if startup and os.path.isfile(os.path.join(APPS_DIR, startup)):
+        print(f"Démarrage automatique de {startup}...")
+        run_mdc(startup)
+    interactive_mdc_menu()
+
+
 def interactive_mdc_menu():
     ensure_dirs()
     while True:
         apps = [f[:-4] for f in sorted(os.listdir(APPS_DIR)) if f.lower().endswith(".mdc")]
+        startup = get_startup_app() or "Aucune"
+
         print("\n=== RUNTIME .MDC — GENIOS ===")
         print(f"Dossier applications : {APPS_DIR}")
+        print(f"App au démarrage     : {startup}")
         if not apps:
             print("Aucune application .MDC installée.")
         else:
             for idx, app in enumerate(apps, start=1):
-                print(f"  [{idx}] Lancer {app}.MDC")
+                mark = " [BOOT]" if (app + ".MDC") == startup else ""
+                print(f"  [{idx}] Lancer {app}.MDC{mark}")
 
+        print("  [b] Définir / changer l'app au démarrage")
         print("  [i] Installer un fichier .MDC (chemin)")
         print("  [d] Désinstaller une application .MDC")
         print("  [s] Ouvrir le shell système (/bin/sh)")
@@ -139,6 +209,8 @@ def interactive_mdc_menu():
         if choice == "s" or choice == "q":
             subprocess.run(["/bin/sh"], check=False)
             break
+        elif choice == "b":
+            choose_startup_app(apps)
         elif choice == "i":
             src = input("Chemin du fichier .MDC : ").strip()
             install_mdc(src)
@@ -161,7 +233,9 @@ def main():
         return
 
     cmd = sys.argv[1].lower()
-    if cmd == "menu":
+    if cmd == "autoboot":
+        autoboot()
+    elif cmd == "menu":
         interactive_mdc_menu()
     elif cmd == "list":
         list_mdc()
@@ -171,8 +245,10 @@ def main():
         uninstall_mdc(sys.argv[2])
     elif cmd == "run" and len(sys.argv) >= 3:
         run_mdc(sys.argv[2])
+    elif cmd == "set-startup" and len(sys.argv) >= 3:
+        set_startup_app(sys.argv[2])
     else:
-        print("Usage: genios_mdc.py <menu|list|install|uninstall|run> [cible]")
+        print("Usage: genios_mdc.py <autoboot|menu|list|install|uninstall|run|set-startup> [cible]")
 
 
 if __name__ == "__main__":
