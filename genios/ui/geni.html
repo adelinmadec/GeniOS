@@ -1360,7 +1360,10 @@
     }
 
     async function createExpFolder() {
-      if (expMode === "home") setExpMode("files", currentExpPath);
+      if (expMode === "home") {
+        currentExpPath = "/opt/genios/Users/Downloads";
+        setExpMode("files", currentExpPath);
+      }
       const name = prompt("Nom du nouveau dossier :");
       if (!name || !name.trim()) return;
       const clean = name.trim();
@@ -1382,7 +1385,10 @@
     }
 
     async function createExpFile() {
-      if (expMode === "home") setExpMode("files", currentExpPath);
+      if (expMode === "home") {
+        currentExpPath = "/opt/genios/Users/Downloads";
+        setExpMode("files", currentExpPath);
+      }
       const name = prompt("Nom du nouveau fichier (ex: notes.txt ou App.MDC) :");
       if (!name || !name.trim()) return;
       const clean = name.trim();
