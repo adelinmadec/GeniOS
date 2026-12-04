@@ -56,6 +56,7 @@ public final class GeniOSDesktop {
     private final JFrame frame = new JFrame("GeniOS Nebula");
     private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+    private JLabel clockLabel;
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private List<Path> clipboardPaths = new ArrayList<>();
     private boolean clipboardCut;
@@ -109,22 +110,18 @@ public final class GeniOSDesktop {
         bar.add(launcher, BorderLayout.WEST);
         taskApps.setOpaque(false);
         bar.add(taskApps, BorderLayout.CENTER);
-        JLabel clock = new JLabel();
-        clock.setName("clock");
-        clock.setForeground(TEXT);
-        clock.setBorder(new EmptyBorder(0, 12, 0, 18));
-        clock.setFont(new Font("SansSerif", Font.BOLD, 12));
-        clock.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
-        bar.add(clock, BorderLayout.EAST);
-        bar.putClientProperty("clockLabel", clock);
+        clockLabel = new JLabel();
+        clockLabel.setForeground(TEXT);
+        clockLabel.setBorder(new EmptyBorder(0, 12, 0, 18));
+        clockLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
+        bar.add(clockLabel, BorderLayout.EAST);
         return bar;
     }
 
     private void updateClock() {
-        Component[] comps = ((JPanel)frame.getContentPane().getComponent(0)).getComponents();
-        for (Component c : comps) if (c instanceof JPanel) {
-            for (Component b : ((JPanel)c).getComponents()) if (b instanceof JLabel && "clock".equals(b.getName()))
-                ((JLabel)b).setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
+        if (clockLabel != null) {
+            clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
         }
     }
 
@@ -152,7 +149,7 @@ public final class GeniOSDesktop {
         addMenu(menu,"Explorateur",() -> openExplorer(HOME));
         addMenu(menu,"Applications .MDC",this::openMdcManager);
         addMenu(menu,"Paramètres",this::openSettings);
-        addMenu(menu,"Terminal",() -> runExternal(List.of("/bin/sh"), "Terminal"));
+        addMenu(menu,"Terminal",this::openTerminal);
         addMenu(menu,"À propos de GeniOS",this::about);
         menu.show(frame, 8, frame.getHeight()-menu.getPreferredSize().height-48);
     }
@@ -446,6 +443,51 @@ public final class GeniOSDesktop {
         return n.startsWith(HOME.toAbsolutePath().normalize()) || n.startsWith(Paths.get("/mnt/storage")) ||
                n.startsWith(Paths.get("/media"));
     }
+    private void openTerminal() {
+        JInternalFrame w=createWindow("terminal","Terminal GeniOS",760,480);
+        JPanel panel=appPanel();
+        JTextArea output=new JTextArea();
+        output.setEditable(false);
+        output.setBackground(new Color(2,8,18));
+        output.setForeground(new Color(134,239,172));
+        output.setCaretColor(CYAN);
+        output.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
+        JTextField input=new JTextField();
+        panel.add(new JScrollPane(output),BorderLayout.CENTER);
+        panel.add(input,BorderLayout.SOUTH);
+        w.setContentPane(panel);
+        try {
+            ProcessBuilder builder=new ProcessBuilder("/bin/sh","-i");
+            builder.directory(HOME.toFile());
+            builder.redirectErrorStream(true);
+            builder.environment().put("HOME",HOME.toString());
+            Process process=builder.start();
+            Thread reader=new Thread(()->{
+                try(BufferedReader stream=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                    String line;
+                    while((line=stream.readLine())!=null){
+                        String text=line;
+                        SwingUtilities.invokeLater(()->{output.append(text+"\\n");output.setCaretPosition(output.getDocument().getLength());});
+                    }
+                }catch(IOException ex){SwingUtilities.invokeLater(()->output.append("Terminal : "+ex.getMessage()+"\\n"));}
+            },"GeniOS-Terminal-Reader");
+            reader.setDaemon(true);reader.start();
+            input.addActionListener(event->{
+                String command=input.getText();
+                input.setText("");
+                try {
+                    process.getOutputStream().write((command+"\\n").getBytes(StandardCharsets.UTF_8));
+                    process.getOutputStream().flush();
+                }catch(IOException ex){output.append("Terminal fermé : "+ex.getMessage()+"\\n");}
+            });
+            w.addInternalFrameListener(new InternalFrameAdapter(){
+                @Override public void internalFrameClosed(InternalFrameEvent event){process.destroy();}
+            });
+            output.append("Terminal GeniOS — utilisateur genios\\n");
+        }catch(IOException ex){output.setText("Impossible de démarrer le terminal : "+ex.getMessage());}
+        w.revalidate();w.repaint();
+    }
+
     private void runExternal(List<String> command,String title){try{new ProcessBuilder(command).start();}catch(Exception ex){error(ex);}}
     private void error(Exception ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"GeniOS — Erreur",JOptionPane.ERROR_MESSAGE);}
     private static void deleteTree(Path p)throws IOException{if(!Files.exists(p))return;Files.walkFileTree(p,new SimpleFileVisitor<>(){public FileVisitResult visitFile(Path f,BasicFileAttributes a)throws IOException{Files.delete(f);return FileVisitResult.CONTINUE;}public FileVisitResult postVisitDirectory(Path d,IOException e)throws IOException{if(e!=null)throw e;Files.delete(d);return FileVisitResult.CONTINUE;}});}
