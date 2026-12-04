@@ -38,42 +38,74 @@ printf "${RESET}\n"
 printf "          ${GRAY}Noyau & Runtime dédié aux applications .MDC${RESET}\n"
 printf "${CYAN}${BOLD}======================================================================${RESET}\n\n"
 
-printf "${BLUE}[1/3]${RESET} ${WHITE}Montage des systèmes virtuels...${RESET}\n"
-mkdir -p /proc /sys /dev /mnt
+printf "${BLUE}[1/4]${RESET} ${WHITE}Montage des systèmes virtuels...${RESET}\n"
+mkdir -p /proc /sys /dev /mnt /opt/genios
 mount -t proc proc /proc 2>/dev/null || true
 mount -t sysfs sysfs /sys 2>/dev/null || true
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
 
-for dev in /dev/sr0 /dev/cdrom /dev/hdc /dev/sda /dev/sdb; do
-  if [ -b "$dev" ]; then
-    mount -t iso9660 -o ro "$dev" /mnt 2>/dev/null && break
+# Montage du lecteur optique (ISO)
+for cddev in /dev/sr0 /dev/cdrom /dev/hdc; do
+  if [ -b "$cddev" ]; then
+    mount -t iso9660 -o ro "$cddev" /mnt 2>/dev/null && break
   fi
 done
 
-printf "${BLUE}[2/3]${RESET} ${WHITE}Préparation de l'environnement /opt/genios...${RESET}\n"
+printf "${BLUE}[2/4]${RESET} ${WHITE}Activation de la persistance disque (ger.vdi)...${RESET}\n"
+PERSISTENT_OK=0
+for disk in /dev/sda1 /dev/sda /dev/vda1 /dev/vda; do
+  if [ -b "$disk" ]; then
+    if mount "$disk" /opt/genios 2>/dev/null; then
+      PERSISTENT_OK=1
+      printf "      ${GREEN}-> Disque persistant monté ($disk sur /opt/genios)${RESET}\n"
+      break
+    elif command -v mkfs.ext4 >/dev/null 2>&1; then
+      printf "      ${GRAY}-> Formatage initial de $disk en ext4...${RESET}\n"
+      mkfs.ext4 -F -L GENIOS_DATA "$disk" >/dev/null 2>&1
+      if mount "$disk" /opt/genios 2>/dev/null; then
+        PERSISTENT_OK=1
+        printf "      ${GREEN}-> Disque formaté et monté ($disk)${RESET}\n"
+        break
+      fi
+    fi
+  fi
+done
+
+if [ "$PERSISTENT_OK" -eq 0 ]; then
+  printf "      ${GRAY}-> Mode Live RAM (aucun disque persistant monté)${RESET}\n"
+fi
+
+printf "${BLUE}[3/4]${RESET} ${WHITE}Préparation de l'environnement /opt/genios...${RESET}\n"
 mkdir -p /opt/genios/System/Kernel \
          /opt/genios/System/Runtime/MDC-Engine \
          /opt/genios/System/Services \
          /opt/genios/System/UI \
          /opt/genios/Applications \
-         /opt/genios/Users \
+         /opt/genios/Users/Downloads/Images \
+         /opt/genios/Users/Downloads/Music \
+         /opt/genios/Users/Downloads/Videos \
+         /opt/genios/Users/Downloads/Documents \
          /opt/genios/Cache \
          /opt/genios/Settings
 
 for src in \
-  "/opt/genios/System/UI/geni.html" \
   "/mnt/genios/ui/geni.html" \
   "/cdrom/genios/ui/geni.html" \
-  "./genios/ui/geni.html" \
-  "../ui/geni.html"
+  "/usr/share/genios/geni.html" \
+  "./genios/ui/geni.html"
 do
-  if [ -f "$src" ] && [ "$src" != "/opt/genios/System/UI/geni.html" ]; then
+  if [ -f "$src" ]; then
     cp -f "$src" /opt/genios/System/UI/geni.html
     break
   fi
 done
 
-printf "${BLUE}[3/3]${RESET} ${WHITE}Démarrage du runtime .MDC...${RESET}\n"
+printf "${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services et du runtime .MDC...${RESET}\n"
+if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_fs_api.py ]; then
+  python3 /usr/local/bin/genios_fs_api.py >/opt/genios/Cache/fs_api.log 2>&1 &
+  printf "      ${GREEN}-> Service Explorateur API actif (port 8080)${RESET}\n"
+fi
+
 sleep 1
 printf "${GREEN}${BOLD}Statut : RUNTIME .MDC PRÊT${RESET}\n"
 printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
