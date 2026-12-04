@@ -296,6 +296,12 @@ jobs:
             echo "Attention : /lib/firmware absent sur le runner"
           fi
 
+          # Files copied from system packages may retain root-only ownership.
+          # Make the tree readable by the runner while cpio assembles the initramfs.
+          sudo chown -R "$(id -u):$(id -g)" work/rootfs
+          find work/rootfs -type d -exec chmod u+rwx,go+rx {} +
+          find work/rootfs -type f -perm /111 -exec chmod a+rx {} +
+
           # Normalize ownership after assembly so the live initramfs starts as root.
           sudo chown -R 0:0 work/rootfs
 
@@ -339,7 +345,8 @@ jobs:
           test -x work/rootfs/usr/bin/java
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
-          sudo chroot work/rootfs /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test
+          JAVA_ROOTFS_HOME="${JAVA_HOME_DIR}"
+          sudo chroot work/rootfs /usr/bin/env "LD_LIBRARY_PATH=${JAVA_ROOTFS_HOME}/lib:${JAVA_ROOTFS_HOME}/lib/server" /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
           sudo chroot work/rootfs /usr/bin/python3 - <<'PY'
           import json, os, subprocess, sys, time, urllib.request
