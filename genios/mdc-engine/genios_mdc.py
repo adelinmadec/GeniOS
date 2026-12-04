@@ -1,255 +1,385 @@
 #!/usr/bin/env python3
+"""GeniOS .MDC package manager and shared runtime.
+
+An .MDC file is a ZIP archive. Installation copies the original archive into
+GeniOS; the source file is never moved or modified.
+"""
+import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import zipfile
+from pathlib import PurePosixPath
 
-GENIOS_ROOT = "/opt/genios"
+GENIOS_ROOT = os.path.realpath(os.environ.get("GENIOS_ROOT", "/opt/genios"))
 APPS_DIR = os.path.join(GENIOS_ROOT, "Applications")
 CACHE_DIR = os.path.join(GENIOS_ROOT, "Cache", "MDC")
 SETTINGS_DIR = os.path.join(GENIOS_ROOT, "Settings")
 STARTUP_FILE = os.path.join(SETTINGS_DIR, "startup.cfg")
+MAX_ARCHIVE_FILES = 2000
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_FILE_BYTES = 128 * 1024 * 1024
+SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$")
 
 
 def ensure_dirs():
-    os.makedirs(APPS_DIR, exist_ok=True)
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    os.makedirs(SETTINGS_DIR, exist_ok=True)
+    for directory in (APPS_DIR, CACHE_DIR, SETTINGS_DIR):
+        os.makedirs(directory, exist_ok=True)
+
+
+def clean_app_name(value):
+    name = os.path.basename((value or "").strip())
+    if name.lower().endswith(".mdc"):
+        name = name[:-4]
+    if not SAFE_NAME.fullmatch(name) or name in (".", ".."):
+        raise ValueError("Nom d'application invalide.")
+    return name
+
+
+def app_archive_path(value):
+    return os.path.join(APPS_DIR, clean_app_name(value) + ".MDC")
 
 
 def get_startup_app():
     ensure_dirs()
-    if not os.path.isfile(STARTUP_FILE):
+    try:
+        with open(STARTUP_FILE, "r", encoding="utf-8") as stream:
+            value = stream.read().strip()
+        return clean_app_name(value) + ".MDC" if value else None
+    except (OSError, ValueError):
         return None
-    with open(STARTUP_FILE, "r", encoding="utf-8") as f:
-        name = f.read().strip()
-    if not name:
-        return None
-    clean = name[:-4] if name.lower().endswith(".mdc") else name
-    return clean + ".MDC"
 
 
 def set_startup_app(mdc_name):
     ensure_dirs()
     if not mdc_name:
-        if os.path.exists(STARTUP_FILE):
+        try:
             os.remove(STARTUP_FILE)
+        except FileNotFoundError:
+            pass
         print("Démarrage automatique désactivé.")
-        return
-
-    clean = mdc_name[:-4] if mdc_name.lower().endswith(".mdc") else mdc_name
-    target = clean + ".MDC"
+        return True
+    try:
+        target = clean_app_name(mdc_name) + ".MDC"
+    except ValueError as exc:
+        print("Erreur :", exc)
+        return False
     if not os.path.isfile(os.path.join(APPS_DIR, target)):
-        print(f"Erreur : {target} n'est pas présent dans {APPS_DIR}.")
-        return
+        print(f"Erreur : {target} n'est pas installé.")
+        return False
+    fd, temporary = tempfile.mkstemp(prefix=".startup-", dir=SETTINGS_DIR, text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(target + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, STARTUP_FILE)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    print(f"Application au démarrage : {target}")
+    return True
 
-    with open(STARTUP_FILE, "w", encoding="utf-8") as f:
-        f.write(target + "\n")
-    print(f"Application au démarrage définie sur : {target}")
+
+def validate_archive(archive_path):
+    if not zipfile.is_zipfile(archive_path):
+        raise ValueError("Le fichier .MDC doit être une archive ZIP valide.")
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > MAX_ARCHIVE_FILES:
+            raise ValueError("Archive vide ou contenant trop de fichiers.")
+        total = 0
+        seen = set()
+        for info in infos:
+            raw = info.filename
+            if not raw or "\x00" in raw or "\\" in raw:
+                raise ValueError("Chemin invalide dans l'archive.")
+            path = PurePosixPath(raw)
+            if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+                raise ValueError(f"Chemin dangereux dans l'archive : {raw}")
+            if path.parts and ":" in path.parts[0]:
+                raise ValueError("Chemin de type Windows interdit dans l'archive.")
+            normalized = str(path)
+            if normalized in seen:
+                raise ValueError(f"Fichier en double dans l'archive : {raw}")
+            seen.add(normalized)
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ValueError("Les liens symboliques sont interdits dans un paquet .MDC.")
+            if info.flag_bits & 0x1:
+                raise ValueError("Les archives .MDC chiffrées ne sont pas prises en charge.")
+            if info.file_size > MAX_FILE_BYTES:
+                raise ValueError(f"Fichier trop volumineux : {raw}")
+            total += info.file_size
+            if total > MAX_ARCHIVE_BYTES:
+                raise ValueError("Archive trop volumineuse après décompression.")
+            if info.compress_size and info.file_size > info.compress_size * 250:
+                raise ValueError(f"Taux de compression anormal : {raw}")
+        bad = archive.testzip()
+        if bad:
+            raise ValueError(f"Archive endommagée : {bad}")
+    return True
 
 
 def install_mdc(source_path):
     ensure_dirs()
-    if not os.path.isfile(source_path) or not source_path.lower().endswith(".mdc"):
-        print("Erreur : fichier .MDC invalide ou introuvable.")
+    source = os.path.realpath(os.path.expanduser(source_path or ""))
+    if not source.lower().endswith(".mdc") or not os.path.isfile(source):
+        print("Erreur : fichier .MDC introuvable.")
+        return False
+    try:
+        validate_archive(source)
+        name = clean_app_name(os.path.basename(source))
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        print("Installation refusée :", exc)
         return False
 
-    base_name = os.path.basename(source_path)
-    app_name = base_name[:-4]
-    target_path = os.path.join(APPS_DIR, app_name + ".MDC")
+    destination = os.path.join(APPS_DIR, name + ".MDC")
+    fd, temporary = tempfile.mkstemp(prefix=".install-", suffix=".MDC", dir=APPS_DIR)
+    os.close(fd)
+    try:
+        shutil.copy2(source, temporary)
+        validate_archive(temporary)
+        os.replace(temporary, destination)
+    except Exception as exc:
+        print("Échec de l'installation :", exc)
+        return False
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
 
-    shutil.copy2(source_path, target_path)
-    app_cache = os.path.join(CACHE_DIR, app_name)
-    if os.path.exists(app_cache):
-        shutil.rmtree(app_cache, ignore_errors=True)
-
-    print(f"Installé : {target_path}")
-    print(f"Original intact : {source_path}")
+    cache = os.path.join(CACHE_DIR, name)
+    if os.path.isdir(cache):
+        shutil.rmtree(cache, ignore_errors=True)
+    print(f"Installé : {destination}")
+    print(f"Fichier original conservé : {source}")
     return True
 
 
 def list_mdc():
     ensure_dirs()
     startup = get_startup_app()
-    apps = [f[:-4] for f in sorted(os.listdir(APPS_DIR)) if f.lower().endswith(".mdc")]
-    for app in apps:
-        tag = " [BOOT]" if (app + ".MDC") == startup else ""
-        print(f"- {app}.MDC{tag}")
+    apps = sorted((f for f in os.listdir(APPS_DIR) if f.lower().endswith(".mdc")), key=str.lower)
+    if not apps:
+        print("Aucune application .MDC installée.")
+    for filename in apps:
+        mark = " [DÉMARRAGE]" if filename.lower() == (startup or "").lower() else ""
+        print(f"- {filename}{mark}")
     return apps
 
 
 def uninstall_mdc(app_name):
     ensure_dirs()
-    clean = app_name[:-4] if app_name.lower().endswith(".mdc") else app_name
-    target_path = os.path.join(APPS_DIR, clean + ".MDC")
-    app_cache = os.path.join(CACHE_DIR, clean)
-
+    try:
+        name = clean_app_name(app_name)
+    except ValueError as exc:
+        print("Erreur :", exc)
+        return False
+    target = os.path.join(APPS_DIR, name + ".MDC")
+    cache = os.path.join(CACHE_DIR, name)
     removed = False
-    if os.path.exists(target_path):
-        os.remove(target_path)
+    if os.path.isfile(target):
+        os.remove(target)
         removed = True
-    if os.path.exists(app_cache):
-        shutil.rmtree(app_cache, ignore_errors=True)
-
-    if get_startup_app() == (clean + ".MDC"):
+    if os.path.isdir(cache):
+        shutil.rmtree(cache, ignore_errors=True)
+    if (get_startup_app() or "").lower() == (name + ".MDC").lower():
         set_startup_app(None)
-
     if removed:
-        print(f"Désinstallé : {clean}.MDC (fichier original non touché)")
+        print(f"Désinstallé : {name}.MDC (original non modifié).")
     else:
-        print(f"Application introuvable : {clean}")
+        print(f"Application introuvable : {name}.")
     return removed
 
 
+def safe_extract(archive_path, destination):
+    validate_archive(archive_path)
+    parent = os.path.dirname(destination)
+    os.makedirs(parent, exist_ok=True)
+    temporary = tempfile.mkdtemp(prefix=".mdc-extract-", dir=parent)
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            for info in archive.infolist():
+                relative = PurePosixPath(info.filename)
+                target = os.path.realpath(os.path.join(temporary, *relative.parts))
+                if target != temporary and not target.startswith(temporary + os.sep):
+                    raise ValueError("Tentative de sortie du dossier d'extraction.")
+                if info.is_dir():
+                    os.makedirs(target, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with archive.open(info, "r") as source, open(target, "xb") as output:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+                os.chmod(target, 0o644)
+        if os.path.isdir(destination):
+            shutil.rmtree(destination)
+        os.replace(temporary, destination)
+        temporary = ""
+    finally:
+        if temporary and os.path.isdir(temporary):
+            shutil.rmtree(temporary, ignore_errors=True)
+
+
 def find_entrypoint(extract_dir):
-    candidates = [
-        "run.sh",
-        "main.sh",
-        "start.sh",
-        "main.py",
-        "app.py",
-        "index.html",
-    ]
-    for root, _, files in os.walk(extract_dir):
-        for cand in candidates:
-            if cand in files:
-                return os.path.join(root, cand)
+    manifest_path = os.path.join(extract_dir, "manifest.json")
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as stream:
+                manifest = json.load(stream)
+            entry = manifest.get("entrypoint", "")
+            if isinstance(entry, str) and entry:
+                candidate = os.path.realpath(os.path.join(extract_dir, entry))
+                if candidate.startswith(extract_dir + os.sep) and os.path.isfile(candidate):
+                    return candidate
+        except (OSError, ValueError, AttributeError):
+            pass
+    candidates = ("run.sh", "main.sh", "start.sh", "main.py", "app.py", "index.html")
+    for root, dirs, files in os.walk(extract_dir):
+        dirs.sort()
+        for candidate in candidates:
+            if candidate in files:
+                return os.path.join(root, candidate)
     return None
 
 
 def run_mdc(target):
     ensure_dirs()
-    if os.path.isfile(target) and target.lower().endswith(".mdc"):
-        mdc_path = target
-    else:
-        clean = target[:-4] if target.lower().endswith(".mdc") else target
-        mdc_path = os.path.join(APPS_DIR, clean + ".MDC")
+    try:
+        if os.path.isfile(target) and target.lower().endswith(".mdc"):
+            archive_path = os.path.realpath(target)
+        else:
+            archive_path = app_archive_path(target)
+    except ValueError as exc:
+        print("Erreur :", exc)
+        return 2
+    if not os.path.isfile(archive_path):
+        print(f"Archive .MDC introuvable : {archive_path}")
+        return 2
 
-    if not os.path.isfile(mdc_path):
-        print(f"Archive .MDC introuvable : {mdc_path}")
-        return
+    name = clean_app_name(os.path.basename(archive_path))
+    extract_dir = os.path.join(CACHE_DIR, name)
+    marker = os.path.join(extract_dir, ".genios-package.json")
+    signature = {"size": os.path.getsize(archive_path), "mtime": os.path.getmtime(archive_path)}
+    try:
+        cached = False
+        if os.path.isfile(marker):
+            with open(marker, "r", encoding="utf-8") as stream:
+                cached = json.load(stream) == signature
+        if not cached:
+            safe_extract(archive_path, extract_dir)
+            with open(marker, "w", encoding="utf-8") as stream:
+                json.dump(signature, stream)
+        entry = find_entrypoint(extract_dir)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        print("Paquet .MDC invalide :", exc)
+        return 2
 
-    app_name = os.path.basename(mdc_path)[:-4]
-    extract_dir = os.path.join(CACHE_DIR, app_name)
-    if os.path.exists(extract_dir):
-        shutil.rmtree(extract_dir, ignore_errors=True)
-    os.makedirs(extract_dir, exist_ok=True)
-
-    with zipfile.ZipFile(mdc_path, "r") as zf:
-        zf.extractall(extract_dir)
-        entries = [n for n in zf.namelist() if not n.endswith("/")]
-
-    print(f"Lancement de {os.path.basename(mdc_path)} ({len(entries)} fichiers extraits)")
-    entry = find_entrypoint(extract_dir)
-
-    if entry and entry.endswith(".sh"):
-        os.chmod(entry, os.stat(entry).st_mode | stat.S_IXUSR)
-        subprocess.run(["/bin/sh", entry], cwd=os.path.dirname(entry), check=False)
-    elif entry and entry.endswith(".py"):
-        subprocess.run(["python3", entry], cwd=os.path.dirname(entry), check=False)
-    elif entry and entry.endswith(".html"):
-        print(f"Application web détectée : {entry}")
-    else:
-        print("Aucun point d'entrée exécutable (.sh / .py) trouvé. Fichiers :")
-        for name in entries[:15]:
-            print(f"  * {name}")
+    if not entry:
+        print("Aucun point d'entrée trouvé (run.sh, main.py, app.py ou index.html).")
+        return 2
+    print(f"Lancement de {os.path.basename(archive_path)}")
+    cwd = os.path.dirname(entry)
+    try:
+        if entry.endswith(".sh"):
+            result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False)
+        elif entry.endswith(".py"):
+            result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False)
+        elif entry.endswith(".html"):
+            print("Application Web détectée : " + entry)
+            print("Elle nécessite un navigateur Web pour être affichée.")
+            return 0
+        else:
+            print("Type de point d'entrée non pris en charge.")
+            return 2
+        return result.returncode
+    except OSError as exc:
+        print("Impossible de lancer l'application :", exc)
+        return 127
 
 
 def choose_startup_app(apps):
-    print("\n--- Choisir l'application au démarrage ---")
-    print("  [0] Aucune (ouvrir le menu .MDC)")
-    for idx, app in enumerate(apps, start=1):
-        print(f"  [{idx}] {app}.MDC")
+    print("\n--- Application au démarrage ---")
+    print("  [0] Aucune")
+    for index, app in enumerate(apps, start=1):
+        print(f"  [{index}] {app}")
     choice = input("Sélection : ").strip()
     if choice == "0":
         set_startup_app(None)
-    elif choice.isdigit():
-        pos = int(choice) - 1
-        if 0 <= pos < len(apps):
-            set_startup_app(apps[pos] + ".MDC")
-        else:
-            print("Numéro hors limites.")
+    elif choice.isdigit() and 1 <= int(choice) <= len(apps):
+        set_startup_app(apps[int(choice) - 1])
     else:
         print("Choix invalide.")
-
-
-def autoboot():
-    startup = get_startup_app()
-    if startup and os.path.isfile(os.path.join(APPS_DIR, startup)):
-        print(f"Démarrage automatique de {startup}...")
-        run_mdc(startup)
-    interactive_mdc_menu()
 
 
 def interactive_mdc_menu():
     ensure_dirs()
     while True:
-        apps = [f[:-4] for f in sorted(os.listdir(APPS_DIR)) if f.lower().endswith(".mdc")]
+        apps = sorted((f for f in os.listdir(APPS_DIR) if f.lower().endswith(".mdc")), key=str.lower)
         startup = get_startup_app() or "Aucune"
-
-        print("\n=== RUNTIME .MDC — GENIOS ===")
-        print(f"Dossier applications : {APPS_DIR}")
-        print(f"App au démarrage     : {startup}")
-        if not apps:
-            print("Aucune application .MDC installée.")
-        else:
-            for idx, app in enumerate(apps, start=1):
-                mark = " [BOOT]" if (app + ".MDC") == startup else ""
-                print(f"  [{idx}] Lancer {app}.MDC{mark}")
-
-        print("  [b] Définir / changer l'app au démarrage")
-        print("  [i] Installer un fichier .MDC (chemin)")
-        print("  [d] Désinstaller une application .MDC")
-        print("  [s] Ouvrir le shell système (/bin/sh)")
-        print("  [q] Quitter vers /bin/sh")
-
-        choice = input("\nChoix : ").strip()
-        if choice == "s" or choice == "q":
-            subprocess.run(["/bin/sh"], check=False)
-            break
-        elif choice == "b":
+        print("\n=== GENIOS — GESTIONNAIRE .MDC ===")
+        print(f"Applications : {APPS_DIR}")
+        print(f"Au démarrage : {startup}")
+        for index, app in enumerate(apps, start=1):
+            print(f"  [{index}] Lancer {app}")
+        print("  [b] Choisir l'application au démarrage")
+        print("  [i] Installer un fichier .MDC")
+        print("  [d] Désinstaller une application")
+        print("  [s] Ouvrir le shell système")
+        print("  [q] Quitter")
+        try:
+            choice = input("Choix : ").strip().lower()
+        except EOFError:
+            print()
+            return
+        if choice in ("s", "q"):
+            return
+        if choice == "b":
             choose_startup_app(apps)
         elif choice == "i":
-            src = input("Chemin du fichier .MDC : ").strip()
-            install_mdc(src)
+            install_mdc(input("Chemin du fichier .MDC : ").strip())
         elif choice == "d":
-            name = input("Nom de l'application .MDC à supprimer : ").strip()
-            uninstall_mdc(name)
-        elif choice.isdigit():
-            pos = int(choice) - 1
-            if 0 <= pos < len(apps):
-                run_mdc(apps[pos])
-            else:
-                print("Numéro hors limites.")
+            uninstall_mdc(input("Nom de l'application : ").strip())
+        elif choice.isdigit() and 1 <= int(choice) <= len(apps):
+            run_mdc(apps[int(choice) - 1])
         else:
             print("Choix invalide.")
+
+
+def autoboot():
+    startup = get_startup_app()
+    if startup:
+        run_mdc(startup)
+    interactive_mdc_menu()
 
 
 def main():
     if len(sys.argv) < 2:
         interactive_mdc_menu()
-        return
-
-    cmd = sys.argv[1].lower()
-    if cmd == "autoboot":
+        return 0
+    command = sys.argv[1].lower()
+    args = sys.argv[2:]
+    if command == "autoboot":
         autoboot()
-    elif cmd == "menu":
+    elif command == "menu":
         interactive_mdc_menu()
-    elif cmd == "list":
+    elif command == "list":
         list_mdc()
-    elif cmd == "install" and len(sys.argv) >= 3:
-        install_mdc(sys.argv[2])
-    elif cmd == "uninstall" and len(sys.argv) >= 3:
-        uninstall_mdc(sys.argv[2])
-    elif cmd == "run" and len(sys.argv) >= 3:
-        run_mdc(sys.argv[2])
-    elif cmd == "set-startup" and len(sys.argv) >= 3:
-        set_startup_app(sys.argv[2])
+    elif command == "install" and args:
+        return 0 if install_mdc(args[0]) else 1
+    elif command == "uninstall" and args:
+        return 0 if uninstall_mdc(args[0]) else 1
+    elif command == "run" and args:
+        return run_mdc(args[0])
+    elif command == "set-startup":
+        return 0 if set_startup_app(args[0] if args else None) else 1
     else:
         print("Usage: genios_mdc.py <autoboot|menu|list|install|uninstall|run|set-startup> [cible]")
+        return 2
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
