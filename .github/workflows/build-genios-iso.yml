@@ -145,38 +145,3 @@ jobs:
         with:
           name: GeniOS-ISO
           path: GeniOS.iso
-
-
-          fi
-          echo "Using kernel: $VMLINUZ"
-          sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
-          sudo chmod 644 work/iso/boot/vmlinuz
-
-          cat << 'EOF' > work/iso/boot/grub/grub.cfg
-          set default=0
-          set timeout=3
-
-          menuentry "GeniOS (Boot PC)" {
-              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
-              initrd /boot/initrd.img
-          }
-
-          menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
-              initrd /boot/initrd.img
-          }
-
-          menuentry "GeniOS (Shell /bin/sh Debug)" {
-              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
-              initrd /boot/initrd.img
-          }
-          EOF
-
-          grub-mkrescue -o GeniOS.iso work/iso
-          ls -lh GeniOS.iso
-
-      - name: Upload ISO artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: GeniOS-ISO
-          path: GeniOS.iso
