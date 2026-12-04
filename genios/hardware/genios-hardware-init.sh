@@ -16,7 +16,7 @@ for bus in pci usb; do
         alias="$(cat "$device/modalias" 2>/dev/null)"
         [ -n "$alias" ] || continue
         if command -v modprobe >/dev/null 2>&1; then
-            modprobe "$alias" >>"$LOG" 2>&1 || true
+            modprobe -b "$alias" >>"$LOG" 2>&1 || true
         fi
     done
 done
@@ -27,7 +27,7 @@ if command -v modprobe >/dev/null 2>&1; then
     for module in snd_hda_intel snd_hda_codec snd_hda_codec_generic snd_hda_codec_realtek \
                   snd_usb_audio snd_pcm snd_timer soundcore btusb bluetooth btrtl btintel \
                   btbcm btbuff iwlwifi iwlmvm ath9k ath9k_common ath9k_hw b43 brcmsmac \
-                  brcmfmac rtl8xxxu rtw88_ pci r8169 e1000e e1000 tg3 atl1c; do
+                  brcmfmac rtl8xxxu rtw88_pci r8169 e1000e e1000 tg3 atl1c; do
         modprobe "$module" >>"$LOG" 2>&1 || true
     done
 fi
