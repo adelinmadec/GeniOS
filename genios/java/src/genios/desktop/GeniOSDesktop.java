@@ -272,13 +272,7 @@ public final class GeniOSDesktop {
                 w.add(new JScrollPane(area)); return;
             }
             if(name.endsWith(".pdf")) { openPdf(p); return; }
-            if(name.matches(".*\\.(wav|aiff|au)$")) { openAudio(p); return; }
-            if(name.matches(".*\\.(mp3|flac|ogg|m4a|aac|mp4|mkv|webm|avi|mov)$")) {
-                ProcessBuilder media = new ProcessBuilder("mpv", "--force-window=yes", p.toString());
-                media.redirectErrorStream(true);
-                media.redirectOutput(ROOT.resolve("Cache/media-player.log").toFile());
-                media.start(); return;
-            }
+            if(isMediaFile(p,name)) { openMedia(p); return; }
             if(name.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp)$")) {
                 JInternalFrame w=createWindow("image:"+p,"Image — "+p.getFileName(),700,500);
                 JLabel img=new JLabel(new ImageIcon(new ImageIcon(p.toString()).getImage().getScaledInstance(640,420,Image.SCALE_SMOOTH)));
@@ -286,6 +280,23 @@ public final class GeniOSDesktop {
             }
             Desktop.getDesktop().open(p.toFile());
         } catch(Exception ex){error(ex);}
+    }
+
+    private boolean isMediaFile(Path file,String name) {
+        String mime;
+        try { mime=Files.probeContentType(file); } catch(Exception ignored) { mime=null; }
+        if(mime!=null&&(mime.startsWith("audio/")||mime.startsWith("video/"))) return true;
+        return name.matches(".*\\.(mp3|mp2|mp1|wav|wave|flac|ogg|oga|opus|m4a|m4b|m4p|aac|ac3|eac3|dts|aiff|aif|au|mid|midi|wma|amr|ape|wv|mpc|tta|mp4|m4v|mkv|webm|avi|mov|qt|wmv|flv|f4v|mpeg|mpg|mpe|m2v|m4v|3gp|3g2|ts|m2ts|mts|vob|ogv|divx|asf|rm|rmvb|dv|y4m)$");
+    }
+
+    private void openMedia(Path file) throws Exception {
+        Path log=ROOT.resolve("Cache/media-player.log");
+        Files.createDirectories(log.getParent());
+        ProcessBuilder media=new ProcessBuilder("mpv","--force-window=yes","--keep-open=yes","--",""+file.toAbsolutePath());
+        media.redirectErrorStream(true);
+        media.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
+        try { media.start(); }
+        catch(IOException ex) { throw new IOException("Le lecteur multimédia MPV n'est pas installé ou n'a pas pu démarrer.",ex); }
     }
 
     private void openAudio(Path file) throws Exception {
