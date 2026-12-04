@@ -57,8 +57,13 @@ jobs:
           cp -L "$BUSYBOX_BIN" work/rootfs/bin/busybox
           chmod 755 work/rootfs/bin/busybox
 
-          for cmd in sh mount umount mkdir ls cat cp rm mv echo ln chmod sleep; do
-            ln -sf /bin/busybox "work/rootfs/bin/$cmd"
+          for cmd in sh ash mount umount mountpoint mkdir ls cat cp rm mv echo ln chmod sleep \
+                      grep sed awk head tail wc tr find xargs readlink basename dirname stat \
+                      ps df free uname dmesg clear date env pwd id touch sync reboot poweroff \
+                      cttyhack modprobe insmod rmmod lsmod kill killall; do
+            if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
+              ln -sf /bin/busybox "work/rootfs/bin/$cmd"
+            fi
           done
 
           MKFS_BIN="$(command -v mkfs.ext4 || true)"
@@ -97,6 +102,24 @@ jobs:
           }
 
           copy_deps "$REAL_MKFS"
+
+          # Embed Python itself and its complete standard library in the live initramfs.
+          PYTHON_BIN="$(readlink -f "$(command -v python3)")"
+          PYTHON_VERSION="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          if [ -z "$PYTHON_BIN" ] || [ ! -x "$PYTHON_BIN" ] || [ ! -d "/usr/lib/python$PYTHON_VERSION" ]; then
+            echo "Erreur : runtime Python introuvable"
+            exit 1
+          fi
+          mkdir -p work/rootfs/usr/bin work/rootfs/usr/lib
+          cp -L "$PYTHON_BIN" "work/rootfs/usr/bin/python$PYTHON_VERSION"
+          ln -sf "python$PYTHON_VERSION" work/rootfs/usr/bin/python3
+          cp -a "/usr/lib/python$PYTHON_VERSION" work/rootfs/usr/lib/
+          copy_deps "$PYTHON_BIN"
+          if [ -d "/usr/lib/python$PYTHON_VERSION/lib-dynload" ]; then
+            find "/usr/lib/python$PYTHON_VERSION/lib-dynload" -type f -name '*.so' -print0 |
+              while IFS= read -r -d '' module; do copy_deps "$module"; done
+          fi
+          echo "Python runtime intégré : $PYTHON_VERSION"
 
           for ld in /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2; do
             if [ -e "$ld" ]; then
@@ -145,8 +168,6 @@ jobs:
             cp genios/ui/geni.html work/iso/genios/ui/geni.html
           fi
 
-          (cd work/rootfs && find . -print0 | cpio --null -ov --format=newc | gzip -9 > ../iso/boot/initrd.img)
-
           VMLINUZ=$(ls -t /boot/vmlinuz-* 2>/dev/null | head -n 1 || true)
           if [ -z "$VMLINUZ" ]; then
             echo "Erreur : image noyau vmlinuz introuvable dans /boot"
@@ -155,6 +176,26 @@ jobs:
           echo "Using kernel: $VMLINUZ"
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
           sudo chmod 644 work/iso/boot/vmlinuz
+
+          KERNEL_VERSION="${VMLINUX#/boot/vmlinuz-}"
+          if [ -d "/lib/modules/$KERNEL_VERSION" ]; then
+            mkdir -p work/rootfs/lib/modules
+            cp -a "/lib/modules/$KERNEL_VERSION" work/rootfs/lib/modules/
+          else
+            echo "Attention : modules noyau absents pour $KERNEL_VERSION"
+          fi
+
+          # Create the initramfs only after all runtime files have been copied.
+          (cd work/rootfs && find . -print0 | cpio --null -o --format=newc | gzip -9 > ../iso/boot/initrd.img)
+
+          python3 -m py_compile \
+            genios/mdc-engine/genios_mdc.py \
+            genios/mdc-engine/genios_fs_api.py \
+            genios/mdc-engine/genios_ui_server.py \
+            genios/shell/genios_shell.py
+          test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
+          test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
+          test -f work/rootfs/init
 
           cat << 'EOF' > work/iso/boot/grub/grub.cfg
           set default=0
