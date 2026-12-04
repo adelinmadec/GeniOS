@@ -85,7 +85,8 @@ fi
 # 3. Start local services. They bind to loopback only.
 if command -v python3 >/dev/null 2>&1; then
     if [ -f /usr/local/bin/genios_fs_api.py ]; then
-        python3 /usr/local/bin/genios_fs_api.py \
+        # Run filesystem/network-facing services without root privileges.
+        su -s /bin/sh genios -c '/usr/bin/python3 /usr/local/bin/genios_fs_api.py' \
             >/opt/genios/Cache/fs_api.log 2>&1 &
         echo $! >/run/genios-fs-api.pid
     else
@@ -93,7 +94,7 @@ if command -v python3 >/dev/null 2>&1; then
     fi
 
     if [ -f /usr/local/bin/genios_ui_server.py ]; then
-        python3 /usr/local/bin/genios_ui_server.py \
+        su -s /bin/sh genios -c '/usr/bin/python3 /usr/local/bin/genios_ui_server.py' \
             >/opt/genios/Cache/ui_server.log 2>&1 &
         echo $! >/run/genios-ui-server.pid
     else
