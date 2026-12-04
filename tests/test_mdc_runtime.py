@@ -54,6 +54,11 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertTrue(MDC.uninstall_mdc("Hello"))
         self.assertIsNone(MDC.get_startup_app())
 
+    def test_runs_a_shell_entrypoint(self):
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\nexit 0\\n"})
+        self.assertTrue(MDC.install_mdc(self.source))
+        self.assertEqual(MDC.run_mdc("Hello"), 0)
+
     def test_rejects_invalid_application_names(self):
         for name in ("../system", "/tmp/evil", "", ".."):
             with self.assertRaises(ValueError):
