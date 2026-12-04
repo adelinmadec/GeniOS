@@ -59,6 +59,17 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertEqual(MDC.run_mdc("Hello"), 0)
 
+    def test_autoboot_spawns_the_configured_application(self):
+        from unittest.mock import patch
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\necho startup\\n"})
+        self.assertTrue(MDC.install_mdc(self.source))
+        self.assertTrue(MDC.set_startup_app("Hello.MDC"))
+        with patch.object(MDC.subprocess, "Popen") as spawn:
+            spawn.return_value.pid = 4242
+            self.assertEqual(MDC.autoboot(), 4242)
+        command = spawn.call_args.args[0]
+        self.assertEqual(command[-2:], ["run", "Hello.MDC"])
+
     def test_rejects_invalid_application_names(self):
         for name in ("../system", "/tmp/evil", "", ".."):
             with self.assertRaises(ValueError):
