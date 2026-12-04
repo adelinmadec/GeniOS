@@ -33,7 +33,7 @@ La migration des applications système HTML vers Java a commencé. Le bureau Jav
 
 ## Applications .MDC
 
-Un paquet .MDC reste une archive ZIP renommée en .MDC. Le moteur partagé conserve le format et la logique d'installation déjà définis. Les applications HTML/CSS/JavaScript continuent d'être des applications Web .MDC ; cette migration ne les transforme pas en fichiers JAR.
+Un paquet .MDC reste une archive ZIP renommée en .MDC. Le moteur partagé conserve le format et la logique d'installation déjà définis. Pour décrire une application, `manifest.txt` au format simple `KEY=VALUE` est désormais prioritaire ; `manifest.json` reste accepté pour les anciennes applications. Si les deux existent, `manifest.txt` est utilisé. Les applications HTML/CSS/JavaScript continuent d'être des applications Web .MDC ; cette migration ne les transforme pas en fichiers JAR.
 
 Exemple de structure :
 
