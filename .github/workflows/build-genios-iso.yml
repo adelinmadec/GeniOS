@@ -23,6 +23,7 @@ jobs:
             mtools \
             cpio \
             gzip \
+            busybox-static \
             python3 \
             linux-image-generic
 
@@ -35,8 +36,19 @@ jobs:
                    work/rootfs/opt/genios/Users \
                    work/rootfs/opt/genios/Cache \
                    work/rootfs/opt/genios/Settings \
+                   work/rootfs/bin \
+                   work/rootfs/sbin \
+                   work/rootfs/proc \
+                   work/rootfs/sys \
+                   work/rootfs/dev \
                    work/rootfs/usr/local/bin \
                    work/iso/boot/grub
+
+          cp /bin/busybox work/rootfs/bin/busybox
+          chmod +x work/rootfs/bin/busybox
+          for cmd in sh mount mkdir ls cat cp rm mv echo; do
+            ln -sf /bin/busybox "work/rootfs/bin/$cmd"
+          done
 
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
           cp genios/mdc-engine/genios_mdc.py work/rootfs/usr/local/bin/genios_mdc.py
@@ -57,12 +69,12 @@ jobs:
           set timeout=3
 
           menuentry "GeniOS (Boot PC)" {
-              linux /boot/vmlinuz quiet splash
+              linux /boot/vmlinuz init=/usr/local/bin/genios-init.sh quiet splash
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz nomodeset
+              linux /boot/vmlinuz init=/usr/local/bin/genios-init.sh nomodeset
               initrd /boot/initrd.img
           }
           EOF
