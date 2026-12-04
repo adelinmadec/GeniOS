@@ -147,7 +147,7 @@ jobs:
             dpkg-query -L "$package" 2>/dev/null || true
           done < work/gui-packages.txt | sort -u > work/gui-files.txt
           while IFS= read -r path; do
-            [ -e "$path" ] || [ -L "$path" ] || continue
+            [ -f "$path" ] || [ -L "$path" ] || continue
             case "$path" in
               /usr/share/doc/*|/usr/share/man/*|/usr/share/locale/*|/var/lib/*|/var/cache/*) continue ;;
             esac
