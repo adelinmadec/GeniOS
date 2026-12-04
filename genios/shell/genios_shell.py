@@ -72,7 +72,7 @@ def main():
                 if confirm == "o":
                     run_manager("uninstall", name)
         elif choice == "6":
-            run_manager("set-startup")
+            run_manager("menu")
         elif choice == "7":
             system_info()
         elif choice == "8":
