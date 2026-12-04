@@ -72,7 +72,11 @@ def main():
                 if confirm == "o":
                     run_manager("uninstall", name)
         elif choice == "6":
-            run_manager("menu")
+            startup_name = input("Application .MDC au démarrage (vide pour désactiver) : ").strip()
+            if startup_name:
+                run_manager("set-startup", startup_name)
+            else:
+                run_manager("set-startup")
         elif choice == "7":
             system_info()
         elif choice == "8":
