@@ -271,7 +271,7 @@ def manifest_entrypoint(manifest):
     if not isinstance(entry, str) or not entry.strip():
         return None
     clean = PurePosixPath(entry.strip())
-    if clean.is_absolute() or any(part in ("", ".", "..") for part in clean.parts) or ":" in clean.parts[0]:
+    if clean.is_absolute() or not clean.parts or any(part in ("", ".", "..") for part in clean.parts) or ":" in clean.parts[0]:
         raise ValueError("Point d'entrée dangereux dans le manifeste.")
     return clean.as_posix()
 
@@ -294,6 +294,7 @@ def find_entrypoint(extract_dir):
                     candidate = os.path.realpath(os.path.join(extract_dir, *PurePosixPath(entry).parts))
                     if candidate.startswith(extract_dir + os.sep) and os.path.isfile(candidate):
                         return candidate
+                    raise ValueError("Le point d'entrée déclaré dans le manifeste est absent du paquet.")
             except (OSError, ValueError, AttributeError, UnicodeError):
                 if manifest_path.endswith(".txt"):
                     raise
