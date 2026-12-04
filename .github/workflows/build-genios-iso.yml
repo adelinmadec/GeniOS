@@ -321,3 +321,4 @@ jobs:
         with:
           name: GeniOS-ISO
           path: GeniOS.iso
+          retention-days: 7
