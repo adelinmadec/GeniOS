@@ -23,9 +23,10 @@ jobs:
             mtools \
             cpio \
             gzip \
-            busybox-static \
             e2fsprogs \
             python3 \
+            curl \
+            ca-certificates \
             linux-image-generic
 
       - name: Assemble GeniOS rootfs and ISO
@@ -43,24 +44,9 @@ jobs:
                    work/iso/boot/grub \
                    work/iso/genios/ui
 
-          BUSYBOX_BIN=""
-          for b in /bin/busybox /usr/bin/busybox "$(command -v busybox 2>/dev/null || true)"; do
-            if [ -n "$b" ] && [ -f "$b" ]; then
-              if ldd "$b" 2>&1 | grep -qiE "not a dynamic executable|statically linked"; then
-                BUSYBOX_BIN="$b"
-                break
-              fi
-            fi
-          done
-
-          if [ -z "$BUSYBOX_BIN" ]; then
-            echo "Erreur : binaire busybox statique introuvable"
-            exit 1
-          fi
-
-          echo "Using static busybox: $BUSYBOX_BIN"
-          cp "$BUSYBOX_BIN" work/rootfs/bin/busybox
+          curl -fsSL "https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox" -o work/rootfs/bin/busybox
           chmod 755 work/rootfs/bin/busybox
+
           for cmd in sh mount umount mkdir ls cat cp rm mv echo ln chmod sleep; do
             ln -sf /bin/busybox "work/rootfs/bin/$cmd"
           done
@@ -127,17 +113,17 @@ jobs:
           set timeout=3
 
           menuentry "GeniOS (Boot PC)" {
-              linux /boot/vmlinuz init=/init rdinit=/init quiet splash
+              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz init=/init rdinit=/init nomodeset
+              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Shell /bin/sh Debug)" {
-              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh nomodeset
+              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
               initrd /boot/initrd.img
           }
           EOF
