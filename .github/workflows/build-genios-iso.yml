@@ -61,6 +61,15 @@ jobs:
           if [ -n "$MKFS_EXT4" ]; then
             cp "$MKFS_EXT4" work/rootfs/sbin/mkfs.ext4
             chmod 755 work/rootfs/sbin/mkfs.ext4
+            ldd "$MKFS_EXT4" 2>/dev/null | awk '
+              /=> \// { print $3 }
+              /^\// { print $1 }
+            ' | while read -r lib; do
+              if [ -f "$lib" ]; then
+                mkdir -p "work/rootfs$(dirname "$lib")"
+                cp -L "$lib" "work/rootfs$lib"
+              fi
+            done
           fi
 
           if [ ! -f genios/init/genios-init.sh ]; then
@@ -103,6 +112,40 @@ jobs:
           if [ -z "$VMLINUZ" ]; then
             echo "Erreur : image noyau vmlinuz introuvable dans /boot"
             exit 1
+          fi
+          echo "Using kernel: $VMLINUZ"
+          sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
+          sudo chmod 644 work/iso/boot/vmlinuz
+
+          cat << 'EOF' > work/iso/boot/grub/grub.cfg
+          set default=0
+          set timeout=3
+
+          menuentry "GeniOS (Boot PC)" {
+              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
+              initrd /boot/initrd.img
+          }
+
+          menuentry "GeniOS (Console / Verbose)" {
+              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              initrd /boot/initrd.img
+          }
+
+          menuentry "GeniOS (Shell /bin/sh Debug)" {
+              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              initrd /boot/initrd.img
+          }
+          EOF
+
+          grub-mkrescue -o GeniOS.iso work/iso
+          ls -lh GeniOS.iso
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeniOS-ISO
+          path: GeniOS.iso
+
           fi
           echo "Using kernel: $VMLINUZ"
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
