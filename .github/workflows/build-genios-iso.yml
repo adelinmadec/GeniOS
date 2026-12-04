@@ -2,6 +2,8 @@ name: Build GeniOS ISO
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ "iso-validation-2026-12-04" ]
 
 concurrency:
   group: genios-iso-build-${{ github.ref }}
