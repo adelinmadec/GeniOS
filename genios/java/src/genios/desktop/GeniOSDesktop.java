@@ -255,7 +255,24 @@ public final class GeniOSDesktop {
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
         private void renameSelected(){Path p=selected();if(p==null)return;String name=JOptionPane.showInputDialog(this,"Nouveau nom :",p.getFileName().toString());if(name==null||name.isBlank())return;try{if(name.contains("/")||name.indexOf((char)92)>=0||name.equals(".")||name.equals(".."))throw new IOException("Nom invalide");Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");Files.move(p,target);refresh();}catch(Exception ex){error(ex);}}
         private void deleteSelected(){List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+chosen.size()+" élément(s) ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{for(Path p:chosen)deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
-        private void paste(){if(clipboardPaths.isEmpty())return;try{for(Path source:clipboardPaths){if(!Files.exists(source))continue;Path target=current.resolve(source.getFileName());if(source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize()))continue;if(clipboardCut)Files.move(source,target);else copyTree(source,target);}clipboardPaths.clear();refresh();}catch(Exception ex){error(ex);}}
+        private void paste(){
+            if(clipboardPaths.isEmpty())return;
+            try{
+                Path destination=current.toRealPath();
+                if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                for(Path original:clipboardPaths){
+                    if(!Files.exists(original,LinkOption.NOFOLLOW_LINKS))continue;
+                    Path source=original.toRealPath();
+                    if(!safePath(source))throw new IOException("Copie refusée : un élément pointe hors des dossiers autorisés.");
+                    Path target=destination.resolve(source.getFileName()).normalize();
+                    if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
+                    if(Files.isSymbolicLink(target))throw new IOException("Écrasement d'un lien symbolique interdit.");
+                    if(source.equals(target))continue;
+                    if(clipboardCut)Files.move(source,target);else copyTree(source,target);
+                }
+                clipboardPaths.clear();refresh();
+            }catch(Exception ex){error(ex);}
+        }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
         private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
     }
@@ -354,11 +371,50 @@ public final class GeniOSDesktop {
         JButton install=button("Installer un .MDC"),run=button("Lancer"),remove=button("Désinstaller"),refreshBtn=button("Actualiser");
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);for(JButton b:List.of(install,run,remove,refreshBtn))actions.add(b);
         p.add(actions,BorderLayout.NORTH);p.add(new JScrollPane(apps),BorderLayout.CENTER);
-        install.addActionListener(e->{JFileChooser fc=new JFileChooser();fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Applications GeniOS (*.MDC)","MDC"));if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Files.createDirectories(APPS);Path src=fc.getSelectedFile().toPath();Files.copy(src,APPS.resolve(src.getFileName()),StandardCopyOption.REPLACE_EXISTING);refresh.run();}catch(Exception ex){error(ex);}}});
-        run.addActionListener(e->{Path f=apps.getSelectedValue();if(f!=null)launchMdc(f);});
-        remove.addActionListener(e->{Path f=apps.getSelectedValue();if(f!=null&&JOptionPane.showConfirmDialog(w,"Désinstaller "+f.getFileName()+" ?","Confirmation",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){try{Files.deleteIfExists(f);refresh.run();}catch(Exception ex){error(ex);}}});
+        install.addActionListener(e->{
+            JFileChooser fc=new JFileChooser();
+            fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Applications GeniOS (*.MDC)","MDC"));
+            if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){
+                Path src=fc.getSelectedFile().toPath();
+                new SwingWorker<Integer,Void>() {
+                    protected Integer doInBackground() throws Exception {
+                        return runMdcCommand("install",src.toAbsolutePath().toString());
+                    }
+                    protected void done() {
+                        try { int code=get(); if(code==0) refresh.run(); else error(new IOException("Installation .MDC refusée. Consultez Cache/mdc-manager.log.")); }
+                        catch(Exception ex){error(ex);}
+                    }
+                }.execute();
+            }
+        });
+        run.addActionListener(e->{Path selected=apps.getSelectedValue();if(selected!=null)launchMdc(selected);});
+        remove.addActionListener(e->{
+            Path selected=apps.getSelectedValue();
+            if(selected!=null&&JOptionPane.showConfirmDialog(w,"Désinstaller "+selected.getFileName()+" ?","Confirmation",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
+                new SwingWorker<Integer,Void>() {
+                    protected Integer doInBackground() throws Exception { return runMdcCommand("uninstall",selected.getFileName().toString()); }
+                    protected void done() {
+                        try { int code=get(); if(code==0) refresh.run(); else error(new IOException("Désinstallation impossible. Consultez Cache/mdc-manager.log.")); }
+                        catch(Exception ex){error(ex);}
+                    }
+                }.execute();
+            }
+        });
         refreshBtn.addActionListener(e->refresh.run());apps.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2&&apps.getSelectedValue()!=null)launchMdc(apps.getSelectedValue());}});
         refresh.run();w.add(p);
+    }
+
+    private int runMdcCommand(String... args) throws Exception {
+        Files.createDirectories(ROOT.resolve("Cache"));
+        List<String> command=new ArrayList<>();
+        command.add("/usr/bin/python3");
+        command.add("/usr/local/bin/genios_mdc.py");
+        command.addAll(Arrays.asList(args));
+        ProcessBuilder pb=new ProcessBuilder(command);
+        pb.directory(ROOT.toFile());
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(ROOT.resolve("Cache/mdc-manager.log").toFile()));
+        return pb.start().waitFor();
     }
 
     private void launchMdc(Path file) {
