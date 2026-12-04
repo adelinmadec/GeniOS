@@ -246,6 +246,30 @@ def find_entrypoint(extract_dir):
     return None
 
 
+def prepare_app_permissions(directory):
+    """Make the extracted app writable by the restricted app account."""
+    if os.geteuid() != 0:
+        return
+    for root, dirs, files in os.walk(directory):
+        try:
+            os.chown(root, 1000, 1000)
+        except OSError:
+            pass
+        for name in dirs + files:
+            path = os.path.join(root, name)
+            try:
+                os.chown(path, 1000, 1000, follow_symlinks=False)
+            except OSError:
+                pass
+
+
+def drop_app_privileges():
+    """Applications never inherit PID 1's root privileges."""
+    os.setgroups([])
+    os.setgid(1000)
+    os.setuid(1000)
+
+
 def run_mdc(target):
     ensure_dirs()
     try:
@@ -281,13 +305,15 @@ def run_mdc(target):
     if not entry:
         print("Aucun point d'entrée trouvé (run.sh, main.py, app.py ou index.html).")
         return 2
-    print(f"Lancement de {os.path.basename(archive_path)}")
+    prepare_app_permissions(extract_dir)
+    print(f"Lancement de {os.path.basename(archive_path)} (utilisateur non privilégié)")
     cwd = os.path.dirname(entry)
+    privilege_drop = drop_app_privileges if os.geteuid() == 0 else None
     try:
         if entry.endswith(".sh"):
-            result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False)
+            result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
         elif entry.endswith(".py"):
-            result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False)
+            result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
         elif entry.endswith(".html"):
             print("Application Web détectée : " + entry)
             print("Elle nécessite un navigateur Web pour être affichée.")
