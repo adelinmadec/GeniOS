@@ -44,7 +44,6 @@ mount -t proc proc /proc 2>/dev/null || true
 mount -t sysfs sysfs /sys 2>/dev/null || true
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
 
-# Montage du lecteur optique (ISO)
 for cddev in /dev/sr0 /dev/cdrom /dev/hdc; do
   if [ -b "$cddev" ]; then
     mount -t iso9660 -o ro "$cddev" /mnt 2>/dev/null && break || true
@@ -53,13 +52,20 @@ done
 
 printf "${BLUE}[2/4]${RESET} ${WHITE}Activation de la persistance disque...${RESET}\n"
 PERSISTENT_OK=0
-for disk in /dev/sda1 /dev/sda /dev/vda1 /dev/vda; do
+for disk in /dev/sda1 /dev/sda /dev/sdb1 /dev/sdb /dev/vda1 /dev/vda /dev/hda1 /dev/hda; do
   if [ -b "$disk" ]; then
     printf "      ${GRAY}-> Test de $disk...${RESET}\n"
     if mount "$disk" /opt/genios 2>/dev/null; then
       PERSISTENT_OK=1
       printf "      ${GREEN}-> Disque persistant monté ($disk sur /opt/genios)${RESET}\n"
       break
+    elif command -v mkfs.ext4 >/dev/null 2>&1; then
+      printf "      ${GRAY}-> Formatage initial de $disk en ext4...${RESET}\n"
+      if mkfs.ext4 -F -L GENIOS_DATA "$disk" >/dev/null 2>&1 && mount "$disk" /opt/genios 2>/dev/null; then
+        PERSISTENT_OK=1
+        printf "      ${GREEN}-> Disque formaté et monté ($disk)${RESET}\n"
+        break
+      fi
     fi
   fi
 done
@@ -93,7 +99,7 @@ do
   fi
 done
 
-printf "${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services et du shell de diagnostic...${RESET}\n"
+printf "${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services et du shell...${RESET}\n"
 if [ -x /usr/local/bin/genios_fs_api.py ] && command -v python3 >/dev/null 2>&1; then
   printf "      ${GRAY}-> Lancement genios_fs_api.py...${RESET}\n"
   (python3 /usr/local/bin/genios_fs_api.py >/opt/genios/Cache/fs_api.log 2>&1) &
@@ -105,12 +111,13 @@ if [ -x /usr/local/bin/genios_ui_server.py ] && command -v python3 >/dev/null 2>
 fi
 
 sleep 1
-printf "${GREEN}${BOLD}Statut : SHELL DE DIAGNOSTIC PRÊT${RESET}\n"
+printf "${GREEN}${BOLD}Statut : SYSTÈME GENIOS PRÊT${RESET}\n"
 printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
 
-# Shell interactif sécurisé pour tester python3 ou genios_mdc.py sans tuer PID 1
-if [ -x /bin/sh ]; then
-    exec /bin/sh
+if [ -c /dev/tty1 ]; then
+  exec setsid /bin/sh -c 'exec /bin/sh </dev/tty1 >/dev/tty1 2>&1'
+elif [ -x /bin/sh ]; then
+  exec /bin/sh
 else
-    exec /bin/busybox sh
+  exec /bin/busybox sh
 fi
