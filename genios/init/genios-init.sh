@@ -35,7 +35,7 @@ cat << 'EOF'
 EOF
 printf "${RESET}\n"
 
-printf "          ${GRAY}Système d'exploitation léger — Gestion paquets .MDC${RESET}\n"
+printf "          ${GRAY}Noyau & Runtime dédié aux applications .MDC${RESET}\n"
 printf "${CYAN}${BOLD}======================================================================${RESET}\n\n"
 
 printf "${BLUE}[1/3]${RESET} ${WHITE}Montage des systèmes virtuels...${RESET}\n"
@@ -52,13 +52,13 @@ mkdir -p /opt/genios/System/Kernel \
          /opt/genios/Cache \
          /opt/genios/Settings
 
-printf "${BLUE}[3/3]${RESET} ${WHITE}Chargement du moteur .MDC et du shell...${RESET}\n"
+printf "${BLUE}[3/3]${RESET} ${WHITE}Démarrage du runtime .MDC...${RESET}\n"
 sleep 1
-printf "${GREEN}${BOLD}Statut : SYSTÈME PRÊT${RESET}\n"
+printf "${GREEN}${BOLD}Statut : RUNTIME .MDC PRÊT${RESET}\n"
 printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
 
-if [ -x /usr/local/bin/genios_shell.py ]; then
-    exec python3 /usr/local/bin/genios_shell.py
+if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_mdc.py ]; then
+    exec python3 /usr/local/bin/genios_mdc.py menu
 else
     exec /bin/sh
 fi
