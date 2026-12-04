@@ -120,7 +120,17 @@ printf "Dossier pour disques externes : /mnt/storage\n"
 printf "Interface Web : http://127.0.0.1:8081/geni.html\n"
 printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 
-# 5. Give the interactive console a real controlling terminal.
+# 5. Start the graphical GeniOS desktop on normal VGA boots.
+# Serial QEMU tests and recovery boots deliberately keep the console shell.
+if ! grep -q 'console=ttyS0' /proc/cmdline 2>/dev/null &&
+   [ -x /usr/local/bin/genios-graphical-session.sh ]; then
+    printf "${CYAN}Démarrage de GeniOS Nebula... ${RESET}\n"
+    /usr/local/bin/genios-graphical-session.sh
+    GRAPHICS_STATUS=$?
+    printf "${YELLOW}Session graphique terminée (code $GRAPHICS_STATUS), retour au terminal. ${RESET}\n"
+fi
+
+# 6. Give the interactive console a real controlling terminal.
 if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
     # Become a session leader before acquiring the real controlling terminal.
     if /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx setsid; then
