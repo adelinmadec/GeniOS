@@ -137,7 +137,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
         start, end, status = 0, max(0, size - 1), 200
         value = self.headers.get("Range", "")
         if value:
-            match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", value.strip())
+            match = re.fullmatch(r"bytes=(\d*)-(\d*)", value.strip())
             if not match or (not match.group(1) and not match.group(2)):
                 self.send_error(416, "Plage invalide")
                 return
