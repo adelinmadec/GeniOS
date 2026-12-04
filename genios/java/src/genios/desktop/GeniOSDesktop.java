@@ -32,8 +32,28 @@ public final class GeniOSDesktop {
     private static final Path ROOT = Paths.get("/opt/genios");
     private static final Path HOME = Paths.get(System.getenv().getOrDefault("HOME", "/opt/genios/Users"));
     private static final Path APPS = ROOT.resolve("Applications");
+    private static final class WallpaperDesktop extends JDesktopPane {
+        private Image wallpaper;
+        WallpaperDesktop() { setOpaque(true); setBackground(BG); }
+        void setWallpaper(Path imagePath) throws IOException {
+            Image loaded = javax.imageio.ImageIO.read(imagePath.toFile());
+            if (loaded == null) throw new IOException("Format d'image non pris en charge.");
+            wallpaper = loaded; repaint();
+        }
+        @Override protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (wallpaper != null) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g.drawImage(wallpaper, 0, 0, getWidth(), getHeight(), this);
+                g.setColor(new Color(3, 8, 18, 92)); g.fillRect(0, 0, getWidth(), getHeight());
+                g.dispose();
+            }
+        }
+    }
+
     private final JFrame frame = new JFrame("GeniOS Nebula");
-    private final JDesktopPane desktop = new JDesktopPane();
+    private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private Path clipboardPath;
@@ -68,6 +88,8 @@ public final class GeniOSDesktop {
         addDesktopIcon("⬇", "Téléchargements", () -> openExplorer(HOME.resolve("Downloads")));
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
+        try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> {
             if (GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isFullScreenSupported()) {
                 frame.getGraphicsConfiguration().getDevice().setFullScreenWindow(frame);
@@ -283,7 +305,7 @@ public final class GeniOSDesktop {
         system.add(info("Mémoire",Runtime.getRuntime().maxMemory()/1024/1024+" Mo maximum pour le processus"));
         JPanel storage=new JPanel(new GridLayout(0,1,8,8));storage.setBackground(BG);
         for(File root:File.listRoots())storage.add(info(root.getAbsolutePath(),formatSize(root.getTotalSpace())+" total — "+formatSize(root.getUsableSpace())+" disponible"));
-        JButton wallpaper=button("Choisir un fond d'écran");wallpaper.addActionListener(e->{JFileChooser fc=new JFileChooser();if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Image img=javax.imageio.ImageIO.read(fc.getSelectedFile());if(img!=null){desktop.setBackground(new Color(5,10,20));desktop.setOpaque(true);desktop.setToolTipText("Fond sélectionné : "+fc.getSelectedFile());JOptionPane.showMessageDialog(w,"Image sélectionnée. Le fond d'écran personnalisé sera appliqué dans une prochaine étape.");}}catch(Exception ex){error(ex);}}});
+        JButton wallpaper=button("Choisir un fond d'écran");wallpaper.addActionListener(e->{JFileChooser fc=new JFileChooser();fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Images","png","jpg","jpeg","gif","bmp"));if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Path selected=fc.getSelectedFile().toPath().toRealPath();desktop.setWallpaper(selected);Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/wallpaper.path"),selected.toString(),StandardCharsets.UTF_8);}catch(Exception ex){error(ex);}}});
         system.add(wallpaper);
         tabs.addTab("Système",new JScrollPane(system));tabs.addTab("Stockage",new JScrollPane(storage));p.add(tabs);w.add(p);
     }
