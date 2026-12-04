@@ -157,7 +157,7 @@ jobs:
               /usr/share/doc/*|/usr/share/man/*|/usr/share/locale/*|/var/lib/*|/var/cache/*) continue ;;
             esac
             mkdir -p "work/rootfs$(dirname "$path")"
-            cp -a "$path" "work/rootfs$path"
+            sudo cp -a "$path" "work/rootfs$path"
           done < work/gui-files.txt
           echo "Runtime graphique copié : $(wc -l < work/gui-files.txt) chemins de paquets"
 
