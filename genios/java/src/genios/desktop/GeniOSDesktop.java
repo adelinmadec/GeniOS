@@ -57,7 +57,7 @@ public final class GeniOSDesktop {
     private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
-    private Path clipboardPath;
+    private List<Path> clipboardPaths = new ArrayList<>();
     private boolean clipboardCut;
 
     public static void main(String[] args) {
@@ -215,7 +215,9 @@ public final class GeniOSDesktop {
         private final DefaultListModel<Path> model = new DefaultListModel<>();
         private final JList<Path> list = new JList<>(model);
         private final JLabel status = new JLabel("Prêt");
-        private final JComboBox<String> view = new JComboBox<>(new String[]{"Liste","Détails"});
+        private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste"});
+        private final JComboBox<String> category = new JComboBox<>(new String[]{"Tous les fichiers","Dossiers","Documents","Images","Audio","Vidéos","Applications .MDC","Autres"});
+        private final List<Path> allEntries = new ArrayList<>();
         ExplorerPanel(Path start) {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
@@ -223,35 +225,39 @@ public final class GeniOSDesktop {
             JButton back=button("←"), up=button("↑"), home=button("⌂"), refresh=button("↻");
             nav.add(back);nav.add(up);nav.add(home);nav.add(refresh);
             location.setText(start.toString()); location.setBackground(PANEL); location.setForeground(TEXT); location.setCaretColor(CYAN);
-            top.add(nav,BorderLayout.WEST);top.add(location,BorderLayout.CENTER);top.add(view,BorderLayout.EAST);
+            JPanel address=new JPanel(new BorderLayout(5,0));address.setOpaque(false);address.add(location,BorderLayout.CENTER);address.add(category,BorderLayout.EAST);
+            top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(view,BorderLayout.EAST);
             add(top,BorderLayout.NORTH);
-            list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));
+            list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             list.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;setText((Files.isDirectory(p)? "📁  ":"▤  ")+p.getFileName()+(Files.isDirectory(p)?"/":""));setBorder(new EmptyBorder(5,8,5,8));return this;}});
             add(new JScrollPane(list),BorderLayout.CENTER);
             JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
-            JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), paste=button("Coller"), open=button("Ouvrir");
-            for(JButton b:List.of(folder,file,rename,delete,copy,paste,open))bottom.add(b);
+            JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), paste=button("Coller"), open=button("Ouvrir"), selectAll=button("Tout sélectionner");
+            for(JButton b:List.of(folder,file,rename,delete,copy,paste,open,selectAll))bottom.add(b);
             bottom.add(status); add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));refresh.addActionListener(e->refresh());
             location.addActionListener(e->navigate(Paths.get(location.getText().trim())));
             folder.addActionListener(e->createEntry(true));file.addActionListener(e->createEntry(false));
             rename.addActionListener(e->renameSelected());delete.addActionListener(e->deleteSelected());
-            copy.addActionListener(e->{clipboardPath=selected();clipboardCut=false;});
-            paste.addActionListener(e->paste());open.addActionListener(e->openSelected());
+            copy.addActionListener(e->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;status.setText(clipboardPaths.size()+" élément(s) copié(s)");});
+            paste.addActionListener(e->paste());open.addActionListener(e->openSelected());selectAll.addActionListener(e->list.setSelectionInterval(0,Math.max(0,model.size()-1)));
             list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}});
             view.addActionListener(e->{list.setLayoutOrientation(view.getSelectedIndex()==0?JList.HORIZONTAL_WRAP:JList.VERTICAL);list.setVisibleRowCount(view.getSelectedIndex()==0?0:-1);});
+            category.addActionListener(e->applyCategory());
             navigate(start);
         }
         private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
-        private void refresh(){model.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){List<Path> entries=new ArrayList<>();for(Path p:ds)entries.add(p);entries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));for(Path p:entries)model.addElement(p);status.setText(entries.size()+" élément(s) — "+current);}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
+        private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
+        private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c))model.addElement(p);}status.setText(model.size()+" élément(s) affiché(s) — "+current);}
+        private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
         private void renameSelected(){Path p=selected();if(p==null)return;String name=JOptionPane.showInputDialog(this,"Nouveau nom :",p.getFileName().toString());if(name==null||name.isBlank())return;try{Files.move(p,p.resolveSibling(name));refresh();}catch(Exception ex){error(ex);}}
-        private void deleteSelected(){Path p=selected();if(p==null)return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+p.getFileName()+" ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
-        private void paste(){if(clipboardPath==null||!Files.exists(clipboardPath))return;Path target=current.resolve(clipboardPath.getFileName());try{if(clipboardCut)Files.move(clipboardPath,target);else copyTree(clipboardPath,target);clipboardPath=null;refresh();}catch(Exception ex){error(ex);}}
+        private void deleteSelected(){List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+chosen.size()+" élément(s) ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{for(Path p:chosen)deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
+        private void paste(){if(clipboardPaths.isEmpty())return;try{for(Path source:clipboardPaths){if(!Files.exists(source))continue;Path target=current.resolve(source.getFileName());if(source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize()))continue;if(clipboardCut)Files.move(source,target);else copyTree(source,target);}clipboardPaths.clear();refresh();}catch(Exception ex){error(ex);}}
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
-        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPath=selected();clipboardCut=false;break;case "Couper":clipboardPath=selected();clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
+        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
     }
 
     private void openFile(Path p) {
