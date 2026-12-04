@@ -1,0 +1,297 @@
+package genios.desktop;
+
+import javax.swing.*;
+import javax.swing.border.*;
+import javax.swing.event.*;
+import javax.swing.filechooser.FileSystemView;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.text.DecimalFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * GeniOS native Java desktop.
+ * Replaces the HTML implementations of the desktop shell, file explorer,
+ * basic file viewer, settings and MDC application manager. HTML/CSS/JS
+ * remains supported inside installed .MDC applications.
+ */
+public final class GeniOSDesktop {
+    private static final Color BG = new Color(5, 10, 20);
+    private static final Color PANEL = new Color(11, 20, 36);
+    private static final Color PANEL2 = new Color(15, 31, 52);
+    private static final Color CYAN = new Color(56, 189, 248);
+    private static final Color TEXT = new Color(230, 242, 255);
+    private static final Path ROOT = Paths.get("/opt/genios");
+    private static final Path HOME = Paths.get(System.getenv().getOrDefault("HOME", "/opt/genios/Users"));
+    private static final Path APPS = ROOT.resolve("Applications");
+    private final JFrame frame = new JFrame("GeniOS Nebula");
+    private final JDesktopPane desktop = new JDesktopPane();
+    private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+    private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
+    private Path clipboardPath;
+    private boolean clipboardCut;
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new GeniOSDesktop().start());
+    }
+
+    private void start() {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) {}
+        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        frame.setUndecorated(true);
+        frame.setBackground(BG);
+        desktop.setBackground(BG);
+        desktop.setDragMode(JDesktopPane.OUTLINE_DRAG_MODE);
+        desktop.setLayout(null);
+        frame.setContentPane(new JPanel(new BorderLayout()) {{
+            setBackground(BG);
+            add(desktop, BorderLayout.CENTER);
+            add(buildTaskbar(), BorderLayout.SOUTH);
+        }});
+        addDesktopIcon("📁", "Explorateur", () -> openExplorer(HOME));
+        addDesktopIcon("▦", "Applications MDC", this::openMdcManager);
+        addDesktopIcon("⚙", "Paramètres", this::openSettings);
+        addDesktopIcon("▤", "Documents", () -> openExplorer(HOME.resolve("Documents")));
+        addDesktopIcon("⬇", "Téléchargements", () -> openExplorer(HOME.resolve("Downloads")));
+        frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        frame.setVisible(true);
+        SwingUtilities.invokeLater(() -> {
+            if (GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isFullScreenSupported()) {
+                frame.getGraphicsConfiguration().getDevice().setFullScreenWindow(frame);
+            }
+        });
+        new Timer(1000, e -> updateClock()).start();
+    }
+
+    private JPanel buildTaskbar() {
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(new Color(5, 12, 24));
+        bar.setBorder(new MatteBorder(1, 0, 0, 0, CYAN));
+        bar.setPreferredSize(new Dimension(10, 46));
+        JButton launcher = button("◈  GENI");
+        launcher.addActionListener(e -> showLauncher());
+        bar.add(launcher, BorderLayout.WEST);
+        taskApps.setOpaque(false);
+        bar.add(taskApps, BorderLayout.CENTER);
+        JLabel clock = new JLabel();
+        clock.setName("clock");
+        clock.setForeground(TEXT);
+        clock.setBorder(new EmptyBorder(0, 12, 0, 18));
+        clock.setFont(new Font("SansSerif", Font.BOLD, 12));
+        clock.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
+        bar.add(clock, BorderLayout.EAST);
+        bar.putClientProperty("clockLabel", clock);
+        return bar;
+    }
+
+    private void updateClock() {
+        Component[] comps = ((JPanel)frame.getContentPane().getComponent(0)).getComponents();
+        for (Component c : comps) if (c instanceof JPanel) {
+            for (Component b : ((JPanel)c).getComponents()) if (b instanceof JLabel && "clock".equals(b.getName()))
+                ((JLabel)b).setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
+        }
+    }
+
+    private JButton button(String label) {
+        JButton b = new JButton(label);
+        b.setForeground(TEXT); b.setBackground(PANEL2); b.setFocusPainted(false);
+        b.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,90)), new EmptyBorder(6,10,6,10)));
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return b;
+    }
+
+    private void addDesktopIcon(String icon, String name, Runnable action) {
+        JButton b = new JButton("<html><div style='font-size:27px;color:#7dd3fc'>" + icon +
+                "</div><div style='color:#f0f8ff'>" + name + "</div></html>");
+        b.setHorizontalTextPosition(SwingConstants.CENTER); b.setVerticalTextPosition(SwingConstants.BOTTOM);
+        b.setBounds(24, 22 + desktop.getComponentCount()*102, 112, 86);
+        b.setOpaque(true); b.setBackground(new Color(10,20,36,220));
+        b.setBorder(new LineBorder(new Color(56,189,248,75),1,true));
+        b.addActionListener(e -> action.run());
+        desktop.add(b, JLayeredPane.DEFAULT_LAYER);
+    }
+
+    private void showLauncher() {
+        JPopupMenu menu = new JPopupMenu();
+        addMenu(menu,"Explorateur",() -> openExplorer(HOME));
+        addMenu(menu,"Applications .MDC",this::openMdcManager);
+        addMenu(menu,"Paramètres",this::openSettings);
+        addMenu(menu,"Terminal",() -> runExternal(List.of("/bin/sh"), "Terminal"));
+        addMenu(menu,"À propos de GeniOS",this::about);
+        menu.show(frame, 8, frame.getHeight()-menu.getPreferredSize().height-48);
+    }
+    private void addMenu(JPopupMenu m,String label,Runnable r){ JMenuItem i=new JMenuItem(label); i.addActionListener(e->r.run()); m.add(i); }
+
+    private JInternalFrame createWindow(String id, String title, int width, int height) {
+        JInternalFrame old = windows.get(id);
+        if (old != null && old.isDisplayable()) {
+            old.setVisible(true); try { old.setIcon(false); old.setSelected(true); } catch (Exception ignored) {}
+            return old;
+        }
+        JInternalFrame w = new JInternalFrame(title, true, true, true, true);
+        w.setSize(width,height);
+        int offset = (windows.size()*28)%180;
+        w.setLocation(95+offset,55+offset);
+        w.getContentPane().setBackground(BG);
+        w.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        w.addInternalFrameListener(new InternalFrameAdapter() {
+            @Override public void internalFrameClosed(InternalFrameEvent e) { windows.remove(id); rebuildTaskApps(); }
+        });
+        windows.put(id,w);
+        desktop.add(w, JLayeredPane.PALETTE_LAYER);
+        w.setVisible(true);
+        try { w.setSelected(true); } catch (Exception ignored) {}
+        rebuildTaskApps();
+        return w;
+    }
+    private void rebuildTaskApps() {
+        taskApps.removeAll();
+        for (Map.Entry<String,JInternalFrame> entry: windows.entrySet()) {
+            JInternalFrame w=entry.getValue();
+            if (!w.isDisplayable()) continue;
+            JButton b=button(w.getTitle());
+            b.addActionListener(e->{w.setVisible(true);try{w.setIcon(false);w.setSelected(true);}catch(Exception ignored){}});
+            taskApps.add(b);
+        }
+        taskApps.revalidate(); taskApps.repaint();
+    }
+
+    private JPanel appPanel() {
+        JPanel p = new JPanel(new BorderLayout(0,8)); p.setBackground(BG); p.setBorder(new EmptyBorder(10,10,10,10)); return p;
+    }
+    private void styleTable(JTable t) {
+        t.setBackground(PANEL); t.setForeground(TEXT); t.setGridColor(new Color(56,189,248,35));
+        t.setSelectionBackground(new Color(2,132,199,120)); t.setSelectionForeground(Color.WHITE);
+        t.setRowHeight(28); t.getTableHeader().setBackground(PANEL2); t.getTableHeader().setForeground(CYAN);
+    }
+
+    private void openExplorer(Path initial) {
+        Path start = safePath(initial) ? initial : HOME;
+        JInternalFrame w = createWindow("explorer","Explorateur de fichiers",820,560);
+        w.getContentPane().removeAll();
+        ExplorerPanel explorer = new ExplorerPanel(start);
+        w.add(explorer); w.revalidate(); w.repaint();
+    }
+
+    private final class ExplorerPanel extends JPanel {
+        private Path current;
+        private final JTextField location = new JTextField();
+        private final DefaultListModel<Path> model = new DefaultListModel<>();
+        private final JList<Path> list = new JList<>(model);
+        private final JLabel status = new JLabel("Prêt");
+        private final JComboBox<String> view = new JComboBox<>(new String[]{"Liste","Détails"});
+        ExplorerPanel(Path start) {
+            super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
+            JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
+            JPanel nav = new JPanel(new FlowLayout(FlowLayout.LEFT,4,0)); nav.setOpaque(false);
+            JButton back=button("←"), up=button("↑"), home=button("⌂"), refresh=button("↻");
+            nav.add(back);nav.add(up);nav.add(home);nav.add(refresh);
+            location.setText(start.toString()); location.setBackground(PANEL); location.setForeground(TEXT); location.setCaretColor(CYAN);
+            top.add(nav,BorderLayout.WEST);top.add(location,BorderLayout.CENTER);top.add(view,BorderLayout.EAST);
+            add(top,BorderLayout.NORTH);
+            list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));
+            list.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;setText((Files.isDirectory(p)? "📁  ":"▤  ")+p.getFileName()+(Files.isDirectory(p)?"/":""));setBorder(new EmptyBorder(5,8,5,8));return this;}});
+            add(new JScrollPane(list),BorderLayout.CENTER);
+            JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
+            JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), paste=button("Coller"), open=button("Ouvrir");
+            for(JButton b:List.of(folder,file,rename,delete,copy,paste,open))bottom.add(b);
+            add(bottom,BorderLayout.SOUTH); add(status,BorderLayout.PAGE_END);
+            back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
+            home.addActionListener(e->navigate(HOME));refresh.addActionListener(e->refresh());
+            location.addActionListener(e->navigate(Paths.get(location.getText().trim())));
+            folder.addActionListener(e->createEntry(true));file.addActionListener(e->createEntry(false));
+            rename.addActionListener(e->renameSelected());delete.addActionListener(e->deleteSelected());
+            copy.addActionListener(e->{clipboardPath=selected();clipboardCut=false;});
+            paste.addActionListener(e->paste());open.addActionListener(e->openSelected());
+            list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}});
+            view.addActionListener(e->{list.setLayoutOrientation(view.getSelectedIndex()==0?JList.HORIZONTAL_WRAP:JList.VERTICAL);list.setVisibleRowCount(view.getSelectedIndex()==0?0:-1);});
+            navigate(start);
+        }
+        private void navigate(Path p){if(p==null)return;try{Path q=p.toAbsolutePath().normalize();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
+        private void refresh(){model.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){List<Path> entries=new ArrayList<>();for(Path p:ds)entries.add(p);entries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));for(Path p:entries)model.addElement(p);status.setText(entries.size()+" élément(s) — "+current);}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
+        private Path selected(){return list.getSelectedValue();}
+        private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
+        private void renameSelected(){Path p=selected();if(p==null)return;String name=JOptionPane.showInputDialog(this,"Nouveau nom :",p.getFileName().toString());if(name==null||name.isBlank())return;try{Files.move(p,p.resolveSibling(name));refresh();}catch(Exception ex){error(ex);}}
+        private void deleteSelected(){Path p=selected();if(p==null)return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+p.getFileName()+" ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
+        private void paste(){if(clipboardPath==null||!Files.exists(clipboardPath))return;Path target=current.resolve(clipboardPath.getFileName());try{if(clipboardCut)Files.move(clipboardPath,target);else copyTree(clipboardPath,target);clipboardPath=null;refresh();}catch(Exception ex){error(ex);}}
+        private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
+        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPath=selected();clipboardCut=false;break;case "Couper":clipboardPath=selected();clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
+    }
+
+    private void openFile(Path p) {
+        String name=p.getFileName().toString().toLowerCase(Locale.ROOT);
+        try {
+            if(name.endsWith(".mdc")) { launchMdc(p); return; }
+            if(name.matches(".*\\.(txt|md|json|xml|html|htm|css|js|java|py|sh|log|ini|cfg|csv|yml|yaml)$")) {
+                String content=Files.readString(p,StandardCharsets.UTF_8);
+                JInternalFrame w=createWindow("text:"+p,"Éditeur — "+p.getFileName(),760,520);
+                JTextArea area=new JTextArea(content);area.setBackground(PANEL);area.setForeground(TEXT);area.setCaretColor(CYAN);area.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));area.setLineWrap(false);
+                w.add(new JScrollPane(area)); return;
+            }
+            if(name.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp)$")) {
+                JInternalFrame w=createWindow("image:"+p,"Image — "+p.getFileName(),700,500);
+                JLabel img=new JLabel(new ImageIcon(new ImageIcon(p.toString()).getImage().getScaledInstance(640,420,Image.SCALE_SMOOTH)));
+                img.setHorizontalAlignment(SwingConstants.CENTER);w.add(new JScrollPane(img));return;
+            }
+            Desktop.getDesktop().open(p.toFile());
+        } catch(Exception ex){error(ex);}
+    }
+
+    private void openMdcManager() {
+        JInternalFrame w=createWindow("mdc","Applications .MDC",700,500);
+        JPanel p=appPanel();DefaultListModel<Path> model=new DefaultListModel<>();JList<Path> apps=new JList<>(model);
+        apps.setBackground(PANEL);apps.setForeground(TEXT);apps.setSelectionBackground(new Color(2,132,199,130));
+        Runnable refresh=()->{model.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(APPS,"*.MDC")){for(Path f:ds)model.addElement(f);}catch(IOException ignored){}};
+        JButton install=button("Installer un .MDC"),run=button("Lancer"),remove=button("Désinstaller"),refreshBtn=button("Actualiser");
+        JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);for(JButton b:List.of(install,run,remove,refreshBtn))actions.add(b);
+        p.add(actions,BorderLayout.NORTH);p.add(new JScrollPane(apps),BorderLayout.CENTER);
+        install.addActionListener(e->{JFileChooser fc=new JFileChooser();fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Applications GeniOS (*.MDC)","MDC"));if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Files.createDirectories(APPS);Path src=fc.getSelectedFile().toPath();Files.copy(src,APPS.resolve(src.getFileName()),StandardCopyOption.REPLACE_EXISTING);refresh.run();}catch(Exception ex){error(ex);}}});
+        run.addActionListener(e->{Path f=apps.getSelectedValue();if(f!=null)launchMdc(f);});
+        remove.addActionListener(e->{Path f=apps.getSelectedValue();if(f!=null&&JOptionPane.showConfirmDialog(w,"Désinstaller "+f.getFileName()+" ?","Confirmation",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){try{Files.deleteIfExists(f);refresh.run();}catch(Exception ex){error(ex);}}});
+        refreshBtn.addActionListener(e->refresh.run());apps.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2&&apps.getSelectedValue()!=null)launchMdc(apps.getSelectedValue());}});
+        refresh.run();w.add(p);
+    }
+
+    private void launchMdc(Path file) {
+        try {
+            ProcessBuilder pb=new ProcessBuilder("/usr/bin/python3","/usr/local/bin/genios_mdc.py","run",file.getFileName().toString());
+            pb.directory(ROOT.toFile());pb.redirectErrorStream(true);pb.redirectOutput(ROOT.resolve("Cache").resolve("mdc-"+System.currentTimeMillis()+".log").toFile());pb.start();
+        } catch(Exception ex){error(ex);}
+    }
+
+    private void openSettings() {
+        JInternalFrame w=createWindow("settings","Paramètres GeniOS",650,500);
+        JPanel p=appPanel();JTabbedPane tabs=new JTabbedPane();
+        JPanel system=new JPanel(new GridLayout(0,1,8,8));system.setBackground(BG);
+        system.add(info("Système","GeniOS Nebula — environnement natif Java"));
+        system.add(info("Runtime","Java : "+System.getProperty("java.version")));
+        system.add(info("Architecture",System.getProperty("os.arch")+" / "+System.getProperty("os.name")));
+        system.add(info("Mémoire",Runtime.getRuntime().maxMemory()/1024/1024+" Mo maximum pour le processus"));
+        JPanel storage=new JPanel(new GridLayout(0,1,8,8));storage.setBackground(BG);
+        for(File root:File.listRoots())storage.add(info(root.getAbsolutePath(),formatSize(root.getTotalSpace())+" total — "+formatSize(root.getUsableSpace())+" disponible"));
+        JButton wallpaper=button("Choisir un fond d'écran");wallpaper.addActionListener(e->{JFileChooser fc=new JFileChooser();if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Image img=javax.imageio.ImageIO.read(fc.getSelectedFile());if(img!=null){desktop.setBackground(new Color(5,10,20));desktop.setOpaque(true);desktop.setToolTipText("Fond sélectionné : "+fc.getSelectedFile());JOptionPane.showMessageDialog(w,"Image sélectionnée. Le fond d'écran personnalisé sera appliqué dans une prochaine étape.");}}catch(Exception ex){error(ex);}}});
+        system.add(wallpaper);
+        tabs.addTab("Système",new JScrollPane(system));tabs.addTab("Stockage",new JScrollPane(storage));p.add(tabs);w.add(p);
+    }
+    private JPanel info(String title,String value){JPanel p=new JPanel(new BorderLayout());p.setBackground(PANEL);p.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,60)),new EmptyBorder(10,12,10,12)));JLabel a=new JLabel(title);a.setForeground(CYAN);JLabel b=new JLabel(value);b.setForeground(TEXT);p.add(a,BorderLayout.NORTH);p.add(b,BorderLayout.CENTER);return p;}
+    private void about(){JOptionPane.showMessageDialog(frame,"GeniOS Nebula\nBureau natif Java\nApplications natives + paquets .MDC\n\nLe noyau et les pilotes restent fournis par Linux.","À propos",JOptionPane.INFORMATION_MESSAGE);}
+
+    private boolean safePath(Path p) {
+        Path n=p.toAbsolutePath().normalize();
+        return n.startsWith(HOME.toAbsolutePath().normalize()) || n.startsWith(Paths.get("/mnt/storage")) ||
+               n.startsWith(Paths.get("/media")) || n.equals(Paths.get("/"));
+    }
+    private void runExternal(List<String> command,String title){try{new ProcessBuilder(command).start();}catch(Exception ex){error(ex);}}
+    private void error(Exception ex){JOptionPane.showMessageDialog(frame,ex.getMessage(),"GeniOS — Erreur",JOptionPane.ERROR_MESSAGE);}
+    private static void deleteTree(Path p)throws IOException{if(!Files.exists(p))return;Files.walkFileTree(p,new SimpleFileVisitor<>(){public FileVisitResult visitFile(Path f,BasicFileAttributes a)throws IOException{Files.delete(f);return FileVisitResult.CONTINUE;}public FileVisitResult postVisitDirectory(Path d,IOException e)throws IOException{if(e!=null)throw e;Files.delete(d);return FileVisitResult.CONTINUE;}});}
+    private static void copyTree(Path src,Path dst)throws IOException{if(Files.isDirectory(src)){Files.walkFileTree(src,new SimpleFileVisitor<>(){public FileVisitResult preVisitDirectory(Path d,BasicFileAttributes a)throws IOException{Files.createDirectories(dst.resolve(src.relativize(d)));return FileVisitResult.CONTINUE;}public FileVisitResult visitFile(Path f,BasicFileAttributes a)throws IOException{Files.copy(f,dst.resolve(src.relativize(f)),StandardCopyOption.REPLACE_EXISTING);return FileVisitResult.CONTINUE;}});}else Files.copy(src,dst,StandardCopyOption.REPLACE_EXISTING);}
+    private static String formatSize(long n){if(n<1024)return n+" B";double v=n;String[] u={"B","KB","MB","GB","TB"};int i=0;while(v>=1024&&i<u.length-1){v/=1024;i++;}return new DecimalFormat("0.0").format(v)+" "+u[i];}
+}
