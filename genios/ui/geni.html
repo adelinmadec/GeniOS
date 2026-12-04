@@ -1409,22 +1409,19 @@
     }
 
     async function cleanCache() {
-      const cachePath = currentExpPath.startsWith("/opt/genios")
-        ? (currentExpPath.split("/opt/genios")[0] + "/opt/genios/Cache")
-        : "/opt/genios/Cache";
       if (fsApiOnline) {
         try {
-          const data = await apiListDir(cachePath);
-          const targets = (data.items || []).map(i => i.path);
-          if (targets.length > 0) {
-            await apiPost("/api/delete", { paths: targets });
-          }
-        } catch (_) {}
+          const data = await apiPost("/api/cache/clean", {});
+          document.getElementById("expStatusLabel").textContent = data.message || "Cache nettoyé";
+        } catch (error) {
+          alert(error.message);
+          return;
+        }
       } else {
         expTree["/opt/genios/Cache"] = [];
+        document.getElementById("expStatusLabel").textContent = "Cache de démonstration nettoyé";
       }
-      document.getElementById("expStatusLabel").textContent = "Cache nettoyé";
-      if (currentExpPath === cachePath || currentExpPath === "/opt/genios/Cache") {
+      if (currentExpPath.startsWith("/opt/genios/Cache")) {
         renderExplorer(currentExpPath);
       }
     }
