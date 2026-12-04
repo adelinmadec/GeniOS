@@ -32,7 +32,7 @@ jobs:
             curl \
             ca-certificates \
             busybox-static \
-            linux-image-generic
+            linux-image-generic \\\n            qemu-system-x86
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -258,12 +258,12 @@ jobs:
           set timeout=3
 
           menuentry "GeniOS (Boot PC)" {
-              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
+              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz init=/init rdinit=/init clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
               initrd /boot/initrd.img
           }
 
@@ -275,6 +275,27 @@ jobs:
 
           grub-mkrescue -o GeniOS.iso work/iso
           ls -lh GeniOS.iso
+
+          # Boot the generated ISO in QEMU and verify that PID 1 reaches
+          # the GeniOS console. The timeout is expected because the menu waits
+          # for user input after successful startup.
+          set +e
+          timeout 75s qemu-system-x86_64 -machine accel=tcg -m 1024 \
+            -cdrom GeniOS.iso -boot d -display none -serial stdio -monitor none -no-reboot \
+            > qemu-boot.log 2>&1
+          QEMU_STATUS=$?
+          set -e
+          if ! grep -q "GeniOS est démarré" qemu-boot.log; then
+            echo "Échec du démarrage QEMU ; journal :"
+            cat qemu-boot.log
+            exit 1
+          fi
+          if ! grep -q "MENU SYSTÈME" qemu-boot.log; then
+            echo "GeniOS a démarré mais le menu console est absent ; journal :"
+            cat qemu-boot.log
+            exit 1
+          fi
+          echo "Test de démarrage QEMU réussi (code timeout attendu : $QEMU_STATUS)"
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
