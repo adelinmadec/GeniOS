@@ -835,14 +835,12 @@
       </div>
     </div>
     <div class="win-body" id="mdcList">
-      <div class="app-row">
-        <div>
-          <strong>DemoApp.MDC</strong><br />
-          <small style="color:#94a3b8;">Point d'entrée : run.sh</small>
-        </div>
-        <button class="run-btn" onclick="launchApp('DemoApp.MDC')">Lancer</button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="run-btn" onclick="refreshMdcApps()">Actualiser</button>
+        <span style="color:#94a3b8;font-size:12px;">Applications installées dans /opt/genios/Applications</span>
       </div>
-      <div id="mdcLog" style="margin-top:12px;color:#38bdf8;"></div>
+      <div id="mdcAppsContainer"><div class="app-row">Chargement des applications .MDC...</div></div>
+      <div id="mdcLog" role="status" aria-live="polite" style="margin-top:12px;color:#38bdf8;white-space:pre-wrap;"></div>
     </div>
   </div>
 
@@ -866,7 +864,7 @@
         <div class="exp-drawer-item" onclick="navigateExp('/opt/genios'); closeExpDrawer();">
           <span>💾</span><span>Stockage GeniOS</span>
         </div>
-        <div class="exp-drawer-item" onclick="navigateExp('/storage/emulated/0'); closeExpDrawer();">
+        <div class="exp-drawer-item" onclick="navigateExp('/mnt/storage'); closeExpDrawer();">
           <span>📱</span><span>Mémoire interne</span>
         </div>
       </div>
@@ -1037,11 +1035,11 @@
         { name: "Settings", type: "dir", path: "/opt/genios/Settings" },
         { name: "System", type: "dir", path: "/opt/genios/System" }
       ],
-      "/storage/emulated/0": [
-        { name: "DCIM", type: "dir", path: "/storage/emulated/0/DCIM" },
-        { name: "Movies", type: "dir", path: "/storage/emulated/0/Movies" },
-        { name: "Music", type: "dir", path: "/storage/emulated/0/Music" },
-        { name: "Documents", type: "dir", path: "/storage/emulated/0/Documents" }
+      "/mnt/storage": [
+        { name: "DCIM", type: "dir", path: "/mnt/storage/DCIM" },
+        { name: "Movies", type: "dir", path: "/mnt/storage/Movies" },
+        { name: "Music", type: "dir", path: "/mnt/storage/Music" },
+        { name: "Documents", type: "dir", path: "/mnt/storage/Documents" }
       ],
       "/opt/genios/Applications": [
         { name: "DemoApp.MDC", type: "file", ext: "MDC" }
@@ -1067,10 +1065,10 @@
       "/opt/genios/Users/Downloads/Documents": [
         { name: "notes_genios.txt", type: "file", ext: "DOC" }
       ],
-      "/storage/emulated/0/DCIM": [],
-      "/storage/emulated/0/Movies": [],
-      "/storage/emulated/0/Music": [],
-      "/storage/emulated/0/Documents": [],
+      "/mnt/storage/DCIM": [],
+      "/mnt/storage/Movies": [],
+      "/mnt/storage/Music": [],
+      "/mnt/storage/Documents": [],
       "/opt/genios/Cache": [
         { name: "temp_1.tmp", type: "file", ext: "TMP" }
       ],
@@ -1120,6 +1118,16 @@
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Erreur opération système");
       return data;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+    }
+
+    function htmlArg(value) {
+      return escapeHtml(JSON.stringify(String(value)));
     }
 
     function getCurrentItemsSync() {
@@ -1279,6 +1287,7 @@
       hideContextMenu();
       const names = selectedNames.size > 0 ? Array.from(selectedNames) : (contextTargetName ? [contextTargetName] : []);
       if (names.length === 0) return;
+      if (!confirm(`Supprimer ${names.length} élément(s) ? Cette action est irréversible.`)) return;
 
       if (fsApiOnline) {
         const list = getCurrentItemsSync();
@@ -1735,7 +1744,7 @@
       parts.forEach(p => {
         acc += "/" + p;
         const target = acc;
-        html += ` <span>›</span> <span class="exp-crumb" onclick="navigateExp('${target}')">${p}</span>`;
+        html += ` <span>›</span> <span class="exp-crumb" onclick="navigateExp(${htmlArg(target)})">${escapeHtml(p)}</span>`;
       });
       bc.innerHTML = html;
     }
@@ -1758,7 +1767,7 @@
 
     function goUpExp() {
       if (expMode === "home") return;
-      if (currentExpPath === "/opt/genios" || currentExpPath === "/storage/emulated/0") {
+      if (currentExpPath === "/opt/genios" || currentExpPath === "/mnt/storage") {
         setExpMode("home");
         return;
       }
@@ -1821,9 +1830,9 @@
               <div class="exp-storage-bar"><div class="exp-storage-fill" style="width:65%;"></div></div>
             </div>
 
-            <div class="partition-item" onclick="navigateExp('/storage/emulated/0')">
+            <div class="partition-item" onclick="navigateExp('/mnt/storage')">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span>📱 <strong>Mémoire de stockage interne</strong> <small style="color:#94a3b8;">(/storage/emulated/0)</small></span>
+                <span>📱 <strong>Mémoire de stockage interne</strong> <small style="color:#94a3b8;">(/mnt/storage)</small></span>
                 <span style="font-size:11.5px;color:#7dd3fc;">105.77 GB / 107.19 GB</span>
               </div>
               <div class="exp-storage-bar"><div class="exp-storage-fill" style="width:98%;"></div></div>
@@ -1879,13 +1888,14 @@
       } else {
         items.forEach(item => {
           const isSel = selectedNames.has(item.name);
-          const safeName = item.name.replace(/'/g, "\\'");
-          const nextDirPath = (item.path || (currentExpPath + "/" + item.name)).replace(/'/g, "\\'");
+          const nameArg = htmlArg(item.name);
+          const nextDirPath = item.path || (currentExpPath + "/" + item.name);
+          const pathArg = htmlArg(nextDirPath);
           const onTileClick = selectMode
-            ? `toggleItemSelection('${safeName}', event)`
+            ? `toggleItemSelection(${nameArg}, event)`
             : (item.type === "dir"
-              ? `navigateExp('${nextDirPath}')`
-              : `launchApp('${safeName}')`);
+              ? `navigateExp(${pathArg})`
+              : `launchApp(${nameArg})`);
 
           const visual = item.type === "dir"
             ? `<div class="exp-yellow-folder"></div>`
@@ -1894,10 +1904,10 @@
           html += `
             <div class="exp-folder-tile ${viewMode === "list" ? "list-row" : ""} ${isSel ? "selected" : ""}"
                  onclick="${onTileClick}"
-                 oncontextmenu="openItemContextMenu(event, '${safeName}')">
-              ${selectMode ? `<input type="checkbox" class="exp-check" ${isSel ? "checked" : ""} onclick="toggleItemSelection('${safeName}', event)" />` : ""}
+                 oncontextmenu="openItemContextMenu(event, ${nameArg})">
+              ${selectMode ? `<input type="checkbox" class="exp-check" ${isSel ? "checked" : ""} onclick="toggleItemSelection(${nameArg}, event)" />` : ""}
               ${visual}
-              <div class="exp-tile-label">${item.name}</div>
+              <div class="exp-tile-label">${escapeHtml(item.name)}</div>
             </div>
           `;
         });
@@ -1918,6 +1928,10 @@
       if (id === "win-explorer") {
         await checkFsApi();
         renderExplorer(currentExpPath);
+      }
+      if (id === "win-mdc") {
+        await checkFsApi();
+        await refreshMdcApps();
       }
       renderTaskbar();
     }
@@ -1960,9 +1974,59 @@
       dragState = null;
     });
 
-    function launchApp(name) {
-      openWindow("win-mdc");
-      document.getElementById("mdcLog").textContent = "Ouverture / exécution demandée pour : " + name;
+    async function refreshMdcApps() {
+      const container = document.getElementById("mdcAppsContainer");
+      const log = document.getElementById("mdcLog");
+      if (!container) return;
+      try {
+        const response = await fetch(`${FS_API_BASE}/api/apps`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "API indisponible");
+        container.replaceChildren();
+        if (!data.items || data.items.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "app-row";
+          empty.textContent = "Aucune application .MDC installée.";
+          container.appendChild(empty);
+          return;
+        }
+        data.items.forEach(app => {
+          const row = document.createElement("div");
+          row.className = "app-row";
+          const info = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = app.name;
+          const detail = document.createElement("small");
+          detail.style.color = "#94a3b8";
+          detail.textContent = "Paquet .MDC • " + (app.size / 1024).toFixed(1) + " Ko";
+          info.append(title, document.createElement("br"), detail);
+          const button = document.createElement("button");
+          button.className = "run-btn";
+          button.textContent = "Lancer";
+          button.addEventListener("click", () => launchApp(app.name));
+          row.append(info, button);
+          container.appendChild(row);
+        });
+      } catch (error) {
+        container.replaceChildren();
+        const offline = document.createElement("div");
+        offline.className = "app-row";
+        offline.textContent = "Gestionnaire indisponible : " + error.message;
+        container.appendChild(offline);
+        if (log) log.textContent = "Vérifie que le service GeniOS fonctionne.";
+      }
+    }
+
+    async function launchApp(name) {
+      const log = document.getElementById("mdcLog");
+      const cleanName = String(name || "").replace(/\.mdc$/i, "");
+      if (!cleanName) return;
+      try {
+        const data = await apiPost("/api/apps/run", { name: cleanName });
+        log.textContent = "Lancement envoyé : " + name + "\nProcessus : " + data.pid + "\nJournal : " + data.log;
+      } catch (error) {
+        log.textContent = "Échec du lancement : " + error.message;
+      }
     }
 
     function applyWallpaperScene(scene) {
