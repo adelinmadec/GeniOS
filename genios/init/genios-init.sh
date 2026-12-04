@@ -1,135 +1,51 @@
 #!/bin/sh
-
-# ==========================================================
-# GENI OS - SYSTEM BOOT
-# Kernel & Runtime dedie aux applications .MDC
-# ==========================================================
+# GeniOS live init. PID 1 must remain alive and must never format user disks.
 
 RESET="\033[0m"
-BOLD="\033[1m"
-WHITE="\033[97m"
-RED="\033[91m"
 CYAN="\033[36m"
 GREEN="\033[32m"
-BLUE="\033[34m"
-GRAY="\033[37m"
+YELLOW="\033[33m"
+RED="\033[31m"
+BOLD="\033[1m"
+
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HOME="/opt/genios/Users"
+export LANG="C.UTF-8"
+export GENIOS_ROOT="/opt/genios"
+export GENIOS_MDC_ENGINE="/usr/local/bin/genios_mdc.py"
+export GENIOS_UI_DIR="/opt/genios/System/UI"
 
 printf "\033[2J\033[H"
-
-printf "${CYAN}${BOLD}======================================================================${RESET}\n\n"
-
-printf "${BOLD}${WHITE}"
-cat << 'EOF'
-   ██████╗    ███████╗███╗   ██╗██╗
-  ██╔════╝    ██╔════╝████╗  ██║██║
-  ██║  ███╗   █████╗  ██╔██╗ ██║██║
-  ██║   ██║   ██╔══╝  ██║╚██╗██║██║
-  ╚██████╔╝   ███████╗██║ ╚████║██║
-   ╚═════╝    ╚══════╝╚═╝  ╚═══╝╚═╝
+printf "${CYAN}${BOLD}"
+cat <<'EOF'
+   ██████╗ ███████╗███╗   ██╗██╗ ██████╗ ███████╗
+  ██╔════╝ ██╔════╝████╗  ██║██║██╔═══██╗██╔════╝
+  ██║  ███╗█████╗  ██╔██╗ ██║██║██║   ██║███████╗
+  ██║   ██║██╔══╝  ██║╚██╗██║██║██║   ██║╚════██║
+  ╚██████╔╝███████╗██║ ╚████║██║╚██████╔╝███████║
+   ╚═════╝ ╚══════╝╚═╝  ╚═══╝╚═╝ ╚═════╝ ╚══════╝
 EOF
 printf "${RESET}\n"
+printf "${CYAN}Démarrage du système live GeniOS... ${RESET}\n"
 
-printf "${BOLD}${RED}"
-cat << 'EOF'
-                        ██████╗ ███████╗
-                       ██╔═══██╗██╔════╝
-                       ██║   ██║███████╗
-                       ██║   ██║╚════██║
-                       ╚██████╔╝███████║
-                        ╚═════╝ ╚══════╝
-EOF
-printf "${RESET}\n"
-
-printf "          ${GRAY}Noyau & Runtime dédié aux applications .MDC${RESET}\n"
-printf "${CYAN}${BOLD}======================================================================${RESET}\n\n"
-
-
-# ==========================================================
-# [1/4] MONTAGE DES SYSTEMES VIRTUELS
-# ==========================================================
-
-printf "${BLUE}[1/4]${RESET} ${WHITE}Montage des systèmes virtuels...${RESET}\n"
-
-mkdir -p /proc /sys /dev /mnt /opt/genios 2>/dev/null
-
+# 1. Essential virtual filesystems.
+mkdir -p /proc /sys /dev /dev/pts /run /tmp /mnt /mnt/iso /mnt/storage /opt/genios
 mount -t proc proc /proc 2>/dev/null || true
 mount -t sysfs sysfs /sys 2>/dev/null || true
-
-if ! mountpoint -q /dev 2>/dev/null; then
-    mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
-fi
-
-mkdir -p /dev/pts 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp 2>/dev/null || true
+chmod 1777 /tmp 2>/dev/null || true
 
-
-# Montage du support ISO
-
-for cddev in /dev/sr0 /dev/cdrom /dev/hdc; do
-
-    if [ -b "$cddev" ]; then
-
-        if mount -t iso9660 -o ro "$cddev" /mnt 2>/dev/null; then
-            printf "      ${GREEN}-> ISO monté depuis $cddev${RESET}\n"
-            break
-        fi
-
-    fi
-
-done
-
-
-# ==========================================================
-# [2/4] ACTIVATION DE LA PERSISTANCE
-# ==========================================================
-
-printf "\n${BLUE}[2/4]${RESET} ${WHITE}Activation de la persistance disque...${RESET}\n"
-
-PERSISTENT_OK=0
-
-# Les partitions sont testées avant les disques complets.
-# AUCUN FORMATAGE AUTOMATIQUE.
-
-for disk in \
-    /dev/sda1 /dev/sda2 \
-    /dev/sdb1 /dev/sdb2 \
-    /dev/vda1 /dev/vda2 \
-    /dev/hda1 /dev/hda2 \
-    /dev/sda /dev/sdb /dev/vda /dev/hda
-do
-
-    if [ -b "$disk" ]; then
-
-        printf "      ${GRAY}-> Test de $disk...${RESET}\n"
-
-        if mount "$disk" /opt/genios 2>/dev/null; then
-
-            PERSISTENT_OK=1
-
-            printf "      ${GREEN}-> Disque persistant monté : $disk${RESET}\n"
-
-            break
-
-        fi
-
-    fi
-
-done
-
-
-if [ "$PERSISTENT_OK" -eq 0 ]; then
-
-    printf "      ${GRAY}-> Mode Live RAM (aucun disque persistant monté)${RESET}\n"
-
+# Populate device nodes and enable hotplug when BusyBox mdev is available.
+if [ -x /bin/mdev ]; then
+    echo /bin/mdev > /proc/sys/kernel/hotplug 2>/dev/null || true
+    /bin/mdev -s 2>/dev/null || true
 fi
 
-
-# ==========================================================
-# [3/4] PREPARATION DE L'ENVIRONNEMENT GENIOS
-# ==========================================================
-
-printf "\n${BLUE}[3/4]${RESET} ${WHITE}Préparation de l'environnement /opt/genios...${RESET}\n"
-
+# 2. Create the writable live-session folders. No disk is formatted or
+# mounted over /opt/genios automatically; external disks remain user-controlled.
 mkdir -p \
     /opt/genios/System/Kernel \
     /opt/genios/System/Runtime/MDC-Engine \
@@ -140,114 +56,63 @@ mkdir -p \
     /opt/genios/Users/Downloads/Music \
     /opt/genios/Users/Downloads/Videos \
     /opt/genios/Users/Downloads/Documents \
-    /opt/genios/Cache \
+    /opt/genios/Cache/MDC \
     /opt/genios/Settings \
-    2>/dev/null
+    /mnt/storage
 
+# Copy the desktop interface into the writable GeniOS system tree.
+if [ -f /usr/share/genios/geni.html ]; then
+    cp -f /usr/share/genios/geni.html /opt/genios/System/UI/geni.html
+fi
 
-# Recherche de l'interface GENIOS
-
-for src in \
-    "/mnt/genios/ui/geni.html" \
-    "/cdrom/genios/ui/geni.html" \
-    "/usr/share/genios/geni.html" \
-    "./genios/ui/geni.html"
-do
-
-    if [ -f "$src" ]; then
-
-        cp -f "$src" /opt/genios/System/UI/geni.html 2>/dev/null
-
-        printf "      ${GREEN}-> Interface GENIOS trouvée${RESET}\n"
-
-        break
-
+# 3. Start local services. They bind to loopback only.
+if command -v python3 >/dev/null 2>&1; then
+    if [ -f /usr/local/bin/genios_fs_api.py ]; then
+        python3 /usr/local/bin/genios_fs_api.py \
+            >/opt/genios/Cache/fs_api.log 2>&1 &
+        echo $! >/run/genios-fs-api.pid
+    else
+        printf "${YELLOW}API fichiers absente. ${RESET}\n"
     fi
 
+    if [ -f /usr/local/bin/genios_ui_server.py ]; then
+        python3 /usr/local/bin/genios_ui_server.py \
+            >/opt/genios/Cache/ui_server.log 2>&1 &
+        echo $! >/run/genios-ui-server.pid
+    else
+        printf "${YELLOW}Serveur interface absent. ${RESET}\n"
+    fi
+else
+    printf "${RED}Python 3 absent : les services GeniOS ne peuvent pas démarrer. ${RESET}\n"
+fi
+
+# 4. Optional optical media mount; never mount an internal disk automatically.
+for cddev in /dev/sr0 /dev/cdrom /dev/hdc; do
+    if [ -b "$cddev" ] && mount -t iso9660 -o ro "$cddev" /mnt/iso 2>/dev/null; then
+        printf "${GREEN}Support optique détecté : $cddev${RESET}\n"
+        break
+    fi
 done
 
-
-# ==========================================================
-# [4/4] DEMARRAGE DES SERVICES
-# ==========================================================
-
-printf "\n${BLUE}[4/4]${RESET} ${WHITE}Démarrage des services GENIOS...${RESET}\n"
-
-
-# Service API du système de fichiers
-
-if [ -f /usr/local/bin/genios_fs_api.py ] && command -v python3 >/dev/null 2>&1; then
-
-    printf "      ${GRAY}-> Lancement genios_fs_api.py...${RESET}\n"
-
-    python3 /usr/local/bin/genios_fs_api.py \
-        >/opt/genios/Cache/fs_api.log 2>&1 &
-
-fi
-
-
-# Serveur de l'interface GENIOS
-
-if [ -f /usr/local/bin/genios_ui_server.py ] && command -v python3 >/dev/null 2>&1; then
-
-    printf "      ${GRAY}-> Lancement genios_ui_server.py...${RESET}\n"
-
-    python3 /usr/local/bin/genios_ui_server.py \
-        >/opt/genios/Cache/ui_server.log 2>&1 &
-
-fi
-
-
 sleep 1
+printf "\n${GREEN}${BOLD}GeniOS est démarré.${RESET}\n"
+printf "Stockage temporaire : /opt/genios\n"
+printf "Dossier pour disques externes : /mnt/storage\n"
+printf "Interface Web : http://127.0.0.1:8081/geni.html\n"
+printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 
-printf "\n${GREEN}${BOLD}Statut : SYSTEME GENIOS PRET${RESET}\n"
-
-printf "${CYAN}----------------------------------------------------------------------${RESET}\n\n"
-
-
-# ==========================================================
-# GENIOS - INITIALISATION DU TERMINAL
-# ==========================================================
-
-printf "${GREEN}Initialisation du terminal GENIOS...${RESET}\n"
-
-
-# Vérification de cttyhack dans BusyBox
-
-if [ -x /bin/busybox ]; then
-
-    if /bin/busybox --list 2>/dev/null | grep -qx "cttyhack"; then
-
-        printf "${GREEN}-> Initialisation TTY via cttyhack${RESET}\n"
-
-        exec /bin/busybox cttyhack /bin/sh -i
-
-    fi
-
+# 5. Give the interactive console a real controlling terminal.
+if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
+    exec /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
 fi
-
-
-# Solution de repli : connexion directe à la console
 
 if [ -c /dev/console ]; then
-
     exec </dev/console >/dev/console 2>&1
-
 elif [ -c /dev/tty1 ]; then
-
     exec </dev/tty1 >/dev/tty1 2>&1
-
 fi
 
-
-# Lancement du shell
-
-if [ -x /bin/sh ]; then
-
-    exec /bin/sh -i
-
-else
-
-    exec /bin/busybox sh -i
-
+if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_shell.py ]; then
+    exec /usr/bin/python3 /usr/local/bin/genios_shell.py
 fi
+exec /bin/sh -i
