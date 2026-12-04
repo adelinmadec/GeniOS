@@ -51,26 +51,23 @@ jobs:
             ln -sf /bin/busybox "work/rootfs/bin/$cmd"
           done
 
-          MKFS_EXT4=""
-          for m in /sbin/mkfs.ext4 /usr/sbin/mkfs.ext4 "$(command -v mkfs.ext4 2>/dev/null || true)"; do
-            if [ -n "$m" ] && [ -x "$m" ]; then
-              MKFS_EXT4="$m"
-              break
-            fi
-          done
-          if [ -n "$MKFS_EXT4" ]; then
-            cp "$MKFS_EXT4" work/rootfs/sbin/mkfs.ext4
+          MKFS_BIN="$(command -v mkfs.ext4 || true)"
+          [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
+          if [ -e "$MKFS_BIN" ]; then
+            REAL_MKFS="$(readlink -f "$MKFS_BIN")"
+            cp -L "$REAL_MKFS" work/rootfs/sbin/mkfs.ext4
             chmod 755 work/rootfs/sbin/mkfs.ext4
-            ldd "$MKFS_EXT4" 2>/dev/null | awk '
+            ldd "$REAL_MKFS" 2>/dev/null | awk '
               /=> \// { print $3 }
               /^\// { print $1 }
             ' | while read -r lib; do
-              if [ -f "$lib" ]; then
+              if [ -e "$lib" ]; then
                 mkdir -p "work/rootfs$(dirname "$lib")"
                 cp -L "$lib" "work/rootfs$lib"
               fi
             done
           fi
+          ls -la work/rootfs/sbin/mkfs.ext4 work/rootfs/lib* 2>/dev/null || true
 
           if [ ! -f genios/init/genios-init.sh ]; then
             echo "Erreur : genios/init/genios-init.sh introuvable"
