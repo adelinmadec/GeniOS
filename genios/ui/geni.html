@@ -2049,6 +2049,7 @@
         openWindow("win-mdc");
         return;
       }
+      await openWindow("win-mdc");
       const cleanName = String(name || "").replace(/\.mdc$/i, "");
       if (!cleanName) return;
       try {
