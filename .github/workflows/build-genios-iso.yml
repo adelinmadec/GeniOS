@@ -438,7 +438,7 @@ jobs:
           # the GeniOS console. The timeout is expected because the menu waits
           # for user input after successful startup.
           set +e
-          timeout 75s qemu-system-x86_64 -machine accel=tcg -m 1024 \
+          timeout 75s qemu-system-x86_64 -machine accel=tcg -m 4096 \
             -cdrom GeniOS-qemu.iso -boot d -display none -serial stdio -monitor none -no-reboot \
             > qemu-boot.log 2>&1
           QEMU_STATUS=$?
@@ -460,7 +460,7 @@ jobs:
           python3 - <<'PY'
           import socket, subprocess, time
           qemu = subprocess.Popen([
-              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "1024",
+              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "4096",
               "-cdrom", "GeniOS-qemu.iso", "-boot", "d", "-display", "none",
               "-serial", "tcp:127.0.0.1:4444,server=on,wait=off",
               "-monitor", "none", "-no-reboot"
