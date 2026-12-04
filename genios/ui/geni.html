@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeniOS Futuristic Desktop</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #050811;
+      background-size: cover;
+      background-position: center;
+      position: relative;
+      color: #eef6ff;
+    }
+
+    #wallpaperCanvas {
+      position: fixed;
+      inset: 0 0 44px 0;
+      width: 100%;
+      height: calc(100vh - 44px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #wallpaperCanvas.hidden {
+      display: none;
+    }
+
+    /* Bureau et grandes icônes stylées */
+    .desktop {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 44px);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 18px;
+      z-index: 5;
+    }
+
+    .icon-item {
+      width: 98px;
+      padding: 10px 6px;
+      border-radius: 14px;
+      background: rgba(10, 18, 34, 0.38);
+      border: 1px solid rgba(125, 211, 252, 0.18);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .icon-item:hover {
+      transform: translateY(-3px) scale(1.03);
+      background: rgba(14, 165, 233, 0.2);
+      border-color: rgba(125, 211, 252, 0.68);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 189, 248, 0.25);
+    }
+
+    .app-icon-tile {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      position: relative;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+
+    .mdc-launcher-icon {
+      background: linear-gradient(145deg, #0ea5e9 0%, #1d4ed8 65%, #0f172a 100%);
+      border: 1.5px solid rgba(186, 230, 253, 0.65);
+    }
+
+    .explorer-tile-icon {
+      background: linear-gradient(160deg, #161920 0%, #090b0f 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.75);
+    }
+
+    .icon-label {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: #f8fafc;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      word-break: break-word;
+    }
+
+    /* Fenêtres futuristes */
+    .window {
+      position: absolute;
+      top: 38px;
+      left: 88px;
+      width: 690px;
+      max-width: calc(100vw - 18px);
+      height: 485px;
+      max-height: calc(100vh - 78px);
+      background: rgba(11, 17, 30, 0.96);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      border-radius: 12px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72), 0 0 24px rgba(14, 165, 233, 0.18);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 15;
+    }
+
+    .window.active {
+      display: flex;
+    }
+
+    .win-header {
+      height: 36px;
+      background: linear-gradient(90deg, rgba(14, 116, 144, 0.38), rgba(15, 23, 42, 0.96));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      cursor: grab;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+    }
+
+    .win-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #7dd3fc;
+    }
+
+    .win-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .win-btn {
+      min-width: 26px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      background: rgba(30, 41, 59, 0.85);
+      color: #fff;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .win-btn:hover {
+      background: rgba(56, 189, 248, 0.3);
+    }
+
+    .win-btn.close:hover {
+      background: #dc2626;
+      border-color: #f87171;
+    }
+
+    .win-body {
+      position: relative;
+      flex: 1;
+      padding: 12px;
+      overflow: auto;
+      font-size: 13px;
+    }
+
+    .exp-top-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: #0d1526;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .exp-nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .exp-tab-btn {
+      padding: 4px 9px;
+      border-radius: 5px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(30, 41, 59, 0.75);
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .exp-tab-btn.active {
+      background: #0284c7;
+      color: #fff;
+      border-color: #7dd3fc;
+    }
+
+    .exp-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: rgba(15, 23, 42, 0.9);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+      color: #94a3b8;
+      flex-wrap: wrap;
+      font-family: monospace;
+    }
+
+    .exp-crumb {
+      cursor: pointer;
+      color: #7dd3fc;
+    }
+
+    .exp-crumb:hover {
+      text-decoration: underline;
+    }
+
+    .exp-drawer-backdrop {
+      position: absolute;
+      inset: 36px 0 0 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      z-index: 22;
+    }
+
+    .exp-drawer-backdrop.open {
+      display: block;
+    }
+
+    .exp-drawer {
+      position: absolute;
+      top: 36px;
+      left: 0;
+      bottom: 0;
+      width: 255px;
+      background: #091120;
+      border-right: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 8px 0 28px rgba(0, 0, 0, 0.65);
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .exp-drawer.open {
+      transform: translateX(0);
+    }
+
+    .exp-drawer-header {
+      padding: 12px;
+      background: linear-gradient(135deg, #0284c7, #0f172a);
+      border-bottom: 1px solid rgba(125, 211, 252, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .exp-drawer-group {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .exp-drawer-group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #7dd3fc;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+
+    .exp-drawer-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+
+    .exp-drawer-item:hover {
+      background: rgba(2, 132, 199, 0.25);
+    }
+
+    .exp-categories {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .exp-cat-card {
+      padding: 10px 4px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .exp-cat-card:hover {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.22);
+    }
+
+    .exp-cat-icon {
+      font-size: 20px;
+      margin-bottom: 4px;
+    }
+
+    .exp-cat-name {
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .exp-cat-count {
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .exp-section-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .exp-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #7dd3fc;
+      margin-bottom: 8px;
+    }
+
+    .partition-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.52);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+
+    .partition-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .partition-item:hover {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.18);
+    }
+
+    .exp-storage-bar {
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .exp-storage-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+    }
+
+    /* Barre d'action affichée uniquement quand nécessaire */
+    .exp-selection-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      border-radius: 7px;
+      background: rgba(14, 116, 144, 0.24);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 11.5px;
+    }
+
+    .exp-action-btn {
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .exp-action-btn:hover {
+      background: rgba(2, 132, 199, 0.45);
+    }
+
+    .exp-action-btn.danger:hover {
+      background: rgba(220, 38, 38, 0.65);
+    }
+
+    /* Menu contextuel clic droit / appui long */
+    .exp-context-menu {
+      position: fixed;
+      min-width: 165px;
+      background: rgba(9, 16, 30, 0.98);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 8px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+      padding: 5px;
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .exp-context-menu.open {
+      display: flex;
+    }
+
+    .exp-ctx-item {
+      padding: 7px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: #f8fafc;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .exp-ctx-item:hover {
+      background: rgba(2, 132, 199, 0.32);
+    }
+
+    .exp-ctx-item.danger:hover {
+      background: rgba(220, 38, 38, 0.45);
+    }
+
+    .exp-folder-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+      gap: 10px;
+      padding-bottom: 48px;
+    }
+
+    .exp-folder-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 48px;
+    }
+
+    .exp-folder-tile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+
+    .exp-folder-tile.list-row {
+      flex-direction: row;
+      justify-content: flex-start;
+      text-align: left;
+      gap: 10px;
+      padding: 7px 10px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .exp-folder-tile:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .exp-folder-tile.selected {
+      border-color: #38bdf8;
+      background: rgba(2, 132, 199, 0.25);
+    }
+
+    .exp-check {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      width: 15px;
+      height: 15px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .exp-folder-tile.list-row .exp-check {
+      position: static;
+    }
+
+    .exp-yellow-folder {
+      width: 46px;
+      height: 34px;
+      background: #eab308;
+      border-top: 4px solid #fef08a;
+      border-radius: 2px 6px 5px 5px;
+      position: relative;
+      margin-bottom: 5px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+      flex-shrink: 0;
+    }
+
+    .exp-yellow-folder::before {
+      content: "";
+      position: absolute;
+      top: -8px;
+      left: 0;
+      width: 19px;
+      height: 6px;
+      background: #eab308;
+      border-radius: 3px 3px 0 0;
+    }
+
+    .exp-folder-tile.list-row .exp-yellow-folder {
+      width: 28px;
+      height: 21px;
+      margin-bottom: 0;
+    }
+
+    .exp-file-badge {
+      width: 42px;
+      height: 46px;
+      background: #1e293b;
+      border: 1.5px solid #38bdf8;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #7dd3fc;
+      margin-bottom: 5px;
+      flex-shrink: 0;
+    }
+
+    .exp-folder-tile.list-row .exp-file-badge {
+      width: 34px;
+      height: 24px;
+      font-size: 9.5px;
+      margin-bottom: 0;
+    }
+
+    .exp-tile-label {
+      font-size: 11.5px;
+      color: #f8fafc;
+      word-break: break-word;
+    }
+
+    .exp-fab {
+      position: sticky;
+      float: right;
+      bottom: 8px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: none;
+      background: #0284c7;
+      color: #fff;
+      font-size: 22px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .exp-fab:hover {
+      background: #0ea5e9;
+    }
+
+    .app-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .setting-group {
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 8px;
+    }
+
+    .setting-label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #bae6fd;
+    }
+
+    select, input[type="text"] {
+      padding: 6px 8px;
+      background: #0b1324;
+      color: #fff;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font-size: 12px;
+      border-radius: 5px;
+    }
+
+    .run-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      background: linear-gradient(90deg, #0284c7, #0369a1);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .run-btn:hover {
+      background: linear-gradient(90deg, #0ea5e9, #0284c7);
+    }
+
+    .start-menu {
+      position: fixed;
+      bottom: 44px;
+      left: 0;
+      width: 320px;
+      background: rgba(7, 13, 25, 0.97);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-top-right-radius: 12px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 28;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.65);
+    }
+
+    .start-menu.open {
+      display: flex;
+    }
+
+    .start-brand {
+      font-size: 18px;
+      font-weight: 800;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      letter-spacing: 0.5px;
+    }
+
+    .start-brand .os-red {
+      color: #ff4d4d;
+    }
+
+    .start-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 13px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid transparent;
+    }
+
+    .start-item:hover {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: rgba(125, 211, 252, 0.45);
+    }
+
+    .taskbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 44px;
+      background: rgba(6, 11, 21, 0.95);
+      border-top: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 -4px 20px rgba(0, 229, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 30;
+    }
+
+    .taskbar-left {
+      display: flex;
+      align-items: center;
+      height: 100%;
+    }
+
+    .win-start-btn {
+      width: 50px;
+      height: 100%;
+      border: none;
+      border-right: 1px solid rgba(56, 189, 248, 0.2);
+      background: transparent;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .win-start-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+    }
+
+    .search-box {
+      height: 30px;
+      width: 220px;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 4px;
+      padding: 0 10px;
+      font-size: 12px;
+      outline: none;
+      margin-left: 8px;
+      margin-right: 8px;
+    }
+
+    .search-box.hidden {
+      display: none;
+    }
+
+    .task-slot {
+      padding: 0 12px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      font-size: 12px;
+      background: rgba(14, 165, 233, 0.16);
+      border-bottom: 2px solid #38bdf8;
+      margin-right: 6px;
+      cursor: pointer;
+    }
+
+    .tray {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 14px;
+      font-size: 11px;
+      text-align: right;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="wallpaperCanvas"></canvas>
+
+  <!-- Bureau avec grandes icônes stylées -->
+  <div class="desktop" id="desktop">
+    <div class="icon-item" onclick="openWindow('win-mdc')" ondblclick="openWindow('win-mdc')">
+      <div class="app-icon-tile mdc-launcher-icon" title="Applications .MDC">
+        <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
+          <path d="M16 4L27 10L16 16L5 10L16 4Z" fill="#e0f2fe"/>
+          <path d="M5 14.5L16 20.5L27 14.5" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5 19.5L16 25.5L27 19.5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="icon-label">Apps .MDC</div>
+    </div>
+
+    <div class="icon-item" onclick="openWindow('win-explorer')" ondblclick="openWindow('win-explorer')">
+      <div class="app-icon-tile explorer-tile-icon" title="Explorateur">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none">
+          <path d="M2.5 6.5C2.5 5.4 3.4 4.5 4.5 4.5H9.5L11.5 6.8H19.5C20.6 6.8 21.5 7.7 21.5 8.8V17.5C21.5 18.6 20.6 19.5 19.5 19.5H4.5C3.4 19.5 2.5 18.6 2.5 17.5V6.5Z" fill="#0284c7"/>
+          <path d="M12 9.2L13.1 11.4L15.5 11.8L13.7 13.5L14.2 15.9L12 14.7L9.8 15.9L10.3 13.5L8.5 11.8L10.9 11.4L12 9.2Z" fill="#facc15"/>
+        </svg>
+      </div>
+      <div class="icon-label">Explorateur</div>
+    </div>
+  </div>
+
+  <!-- Menu contextuel clic droit / appui long -->
+  <div class="exp-context-menu" id="expContextMenu">
+    <div class="exp-ctx-item" onclick="ctxCopy()">📋 Copier</div>
+    <div class="exp-ctx-item" onclick="ctxCut()">✂ Déplacer</div>
+    <div class="exp-ctx-item" id="ctxPasteBtn" onclick="ctxPaste()">📥 Coller</div>
+    <div class="exp-ctx-item" onclick="ctxRename()">✏ Renommer</div>
+    <div class="exp-ctx-item" onclick="ctxSelect()">☑ Sélectionner</div>
+    <div class="exp-ctx-item danger" onclick="ctxDelete()">🗑 Supprimer</div>
+  </div>
+
+  <!-- Menu Démarrer avec Paramètres dedans -->
+  <div class="start-menu" id="startMenu">
+    <div class="start-brand">Geni<span class="os-red">OS</span> <span style="font-size:11px;color:#7dd3fc;font-weight:500;">CORE</span></div>
+    <div class="start-item" onclick="openWindow('win-mdc'); toggleStart();">
+      <span>📦</span>
+      <span>Gestionnaire d'applications .MDC</span>
+    </div>
+    <div class="start-item" onclick="openWindow('win-explorer'); toggleStart();">
+      <span>📁</span>
+      <span>Explorateur</span>
+    </div>
+    <div class="start-item" onclick="openWindow('win-settings'); toggleStart();">
+      <span>⚙️</span>
+      <span>Paramètres GeniOS</span>
+    </div>
+  </div>
+
+  <!-- Fenêtre Apps .MDC -->
+  <div class="window" id="win-mdc">
+    <div class="win-header" onmousedown="startDrag(event, 'win-mdc')">
+      <span class="win-title">APPLICATIONS .MDC // GENIOS</span>
+      <div class="win-controls">
+        <button class="win-btn close" onclick="closeWindow('win-mdc')">✕</button>
+      </div>
+    </div>
+    <div class="win-body" id="mdcList">
+      <div class="app-row">
+        <div>
+          <strong>DemoApp.MDC</strong><br />
+          <small style="color:#94a3b8;">Point d'entrée : run.sh</small>
+        </div>
+        <button class="run-btn" onclick="launchApp('DemoApp.MDC')">Lancer</button>
+      </div>
+      <div id="mdcLog" style="margin-top:12px;color:#38bdf8;"></div>
+    </div>
+  </div>
+
+  <!-- Fenêtre Explorateur -->
+  <div class="window" id="win-explorer" style="top:46px;left:96px;">
+    <div class="win-header" onmousedown="startDrag(event, 'win-explorer')">
+      <span class="win-title">EXPLORATEUR // GENIOS</span>
+      <div class="win-controls">
+        <button class="win-btn close" onclick="closeWindow('win-explorer')">✕</button>
+      </div>
+    </div>
+
+    <div class="exp-drawer-backdrop" id="expDrawerBackdrop" onclick="closeExpDrawer()"></div>
+    <div class="exp-drawer" id="expDrawer">
+      <div class="exp-drawer-header">
+        <span>☰ Menu Explorateur</span>
+        <button class="win-btn" onclick="closeExpDrawer()">✕</button>
+      </div>
+
+      <div class="exp-drawer-group">
+        <div class="exp-drawer-group-title">Stockage</div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios'); closeExpDrawer();">
+          <span>💾</span><span>Stockage GeniOS</span>
+        </div>
+        <div class="exp-drawer-item" onclick="navigateExp('/storage/emulated/0'); closeExpDrawer();">
+          <span>📱</span><span>Mémoire interne</span>
+        </div>
+      </div>
+
+      <div class="exp-drawer-group">
+        <div class="exp-drawer-group-title">Favoris</div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios/Users/Downloads/Images'); closeExpDrawer();">
+          <span>🖼️</span><span>Images</span>
+        </div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios/Users/Downloads/Music'); closeExpDrawer();">
+          <span>🎵</span><span>Musique</span>
+        </div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios/Users/Downloads/Videos'); closeExpDrawer();">
+          <span>🎬</span><span>Vidéo</span>
+        </div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios/Users/Downloads/Documents'); closeExpDrawer();">
+          <span>📄</span><span>Documents</span>
+        </div>
+        <div class="exp-drawer-item" onclick="navigateExp('/opt/genios/Applications'); closeExpDrawer();">
+          <span>📦</span><span>APP .MDC</span>
+        </div>
+      </div>
+
+      <div class="exp-drawer-group">
+        <div class="exp-drawer-group-title">Outils & Actions</div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); createExpFolder();">
+          <span>📁</span><span>Nouveau dossier</span>
+        </div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); createExpFile();">
+          <span>📄</span><span>Nouveau fichier</span>
+        </div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); toggleSelectMode(true);">
+          <span>☑</span><span>Mode sélection</span>
+        </div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); toggleViewMode();">
+          <span>🔲</span><span>Affichage Grille / Liste</span>
+        </div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); cleanCache();">
+          <span>🧹</span><span>Nettoyer Cache</span>
+        </div>
+        <div class="exp-drawer-item" onclick="closeExpDrawer(); openWindow('win-settings');">
+          <span>⚙️</span><span>Paramètres GeniOS</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="exp-top-nav">
+      <div class="exp-nav-tabs">
+        <button class="exp-tab-btn" onclick="toggleExpDrawer()" title="Menu">☰</button>
+        <button class="exp-tab-btn active" id="tabHome" onclick="setExpMode('home')">🏠 Accueil</button>
+        <button class="exp-tab-btn" id="tabFiles" onclick="setExpMode('files')">📂 Fichiers</button>
+        <button class="exp-tab-btn" id="btnSelectToggle" onclick="toggleSelectMode()">☑ Sélection</button>
+        <button class="exp-tab-btn" onclick="goUpExp()">⬆</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;" id="expStatusLabel">Accueil</div>
+    </div>
+
+    <div class="exp-breadcrumb" id="expBreadcrumb">Accueil › /opt/genios</div>
+
+    <div class="win-body" id="expBody" oncontextmenu="openEmptyContextMenu(event)"></div>
+  </div>
+
+  <!-- Fenêtre Paramètres -->
+  <div class="window" id="win-settings" style="top:86px;left:156px;">
+    <div class="win-header" onmousedown="startDrag(event, 'win-settings')">
+      <span class="win-title">PARAMÈTRES SYSTÈME // GENIOS</span>
+      <div class="win-controls">
+        <button class="win-btn close" onclick="closeWindow('win-settings')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="setting-group">
+        <label class="setting-label" for="wallpaperSelect">Fond d'écran futuriste (12 styles)</label>
+        <select id="wallpaperSelect" onchange="applyWallpaperScene(this.value)">
+          <option value="core">1. Noyau Lumineux & Grille Cyber</option>
+          <option value="soapbubble">2. Bulle de Savon Flottante (Sans cesse)</option>
+          <option value="horizon">3. Horizon Néon & Grille Perspective</option>
+          <option value="galaxy">4. Constellation & Réseau Spatial</option>
+          <option value="waves">5. Ondes Énergétiques Futuristes</option>
+          <option value="matrix">6. Pluie de Données Numériques</option>
+          <option value="rings">7. Anneaux Quantiques</option>
+          <option value="nebula">8. Nébuleuse & Étoiles</option>
+          <option value="radar">9. Radar Holographique</option>
+          <option value="plasma">10. Éclairs & Plasma</option>
+          <option value="hex">11. Hexagones Tech</option>
+          <option value="aurora">12. Aurore Polaire Futuriste</option>
+        </select>
+        <button class="run-btn" style="margin-left:8px;" onclick="nextWallpaperScene()">Fond d'écran suivant</button>
+      </div>
+
+      <div class="setting-group">
+        <label class="setting-label" for="customWallpaperFile">Importer une image de fond d'écran (PNG / JPG / WEBP)</label>
+        <input type="file" id="customWallpaperFile" accept="image/*" style="font-size:12px;color:#e2e8f0;margin-bottom:8px;display:block;" onchange="applyWallpaperFile(this)" />
+        <label class="setting-label" for="customWallpaperUrl" style="font-size:12px;margin-top:6px;">Ou lien / chemin d'image local</label>
+        <input type="text" id="customWallpaperUrl" placeholder="ex: wallpaper.jpg ou https://..." style="width:240px;" />
+        <button class="run-btn" onclick="applyWallpaperUrl()">Appliquer image</button>
+      </div>
+
+      <div class="setting-group">
+        <label class="setting-label" for="searchToggle">Barre de recherche dans la barre des tâches</label>
+        <select id="searchToggle" onchange="toggleSearchBar(this.value)">
+          <option value="show">Affichée</option>
+          <option value="hide">Masquée</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label class="setting-label" for="appsDirInput">Dossier des paquets .MDC</label>
+        <input id="appsDirInput" type="text" value="/opt/genios/Applications" style="width:240px;" />
+        <button class="run-btn" onclick="saveAppsDir()">Appliquer</button>
+      </div>
+
+      <div class="setting-group">
+        <span class="setting-label">Affichage & Noyau</span>
+        <button class="run-btn" onclick="toggleFullscreen()">Plein écran / Fenêtre</button>
+        <p id="settingsFeedback" style="margin-top:8px;color:#4ade80;"></p>
+        <p style="margin-top:6px;color:#94a3b8;font-size:12px;">
+          Runtime cible : <code>genios_mdc.py</code> • Racine : <code>/opt/genios</code>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barre des tâches Windows en bas -->
+  <div class="taskbar">
+    <div class="taskbar-left">
+      <button class="win-start-btn" onclick="toggleStart()" title="Menu GeniOS / Windows">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <rect x="2" y="2" width="9" height="9" fill="#38bdf8"/>
+          <rect x="13" y="2" width="9" height="9" fill="#7dd3fc"/>
+          <rect x="2" y="13" width="9" height="9" fill="#ff4d4d"/>
+          <rect x="13" y="13" width="9" height="9" fill="#38bdf8"/>
+        </svg>
+      </button>
+      <input class="search-box" id="taskSearch" type="text" placeholder="Rechercher une app .MDC..." oninput="filterApps(this.value)" />
+      <div id="taskbarApps" style="display:flex;"></div>
+    </div>
+    <div class="tray">
+      <div><strong>FRA</strong><br />US</div>
+      <div id="clock">--:--<br />--/--/----</div>
+    </div>
+  </div>
+
+  <script>
+    let zCounter = 20;
+    let dragState = null;
+    let expMode = "home";
+    let currentExpPath = "/opt/genios";
+    let selectMode = false;
+    let selectedNames = new Set();
+    let clipboardItems = [];
+    let clipboardMove = false;
+    let contextTargetName = null;
+    let viewMode = "grid";
+    const sceneList = [
+      "core", "soapbubble", "horizon", "galaxy",
+      "waves", "matrix", "rings", "nebula",
+      "radar", "plasma", "hex", "aurora"
+    ];
+    let wallpaperScene = "core";
+
+    const expTree = {
+      "/opt/genios": [
+        { name: "Applications", type: "dir", path: "/opt/genios/Applications" },
+        { name: "Users", type: "dir", path: "/opt/genios/Users" },
+        { name: "Cache", type: "dir", path: "/opt/genios/Cache" },
+        { name: "Settings", type: "dir", path: "/opt/genios/Settings" },
+        { name: "System", type: "dir", path: "/opt/genios/System" }
+      ],
+      "/storage/emulated/0": [
+        { name: "DCIM", type: "dir", path: "/storage/emulated/0/DCIM" },
+        { name: "Movies", type: "dir", path: "/storage/emulated/0/Movies" },
+        { name: "Music", type: "dir", path: "/storage/emulated/0/Music" },
+        { name: "Documents", type: "dir", path: "/storage/emulated/0/Documents" }
+      ],
+      "/opt/genios/Applications": [
+        { name: "DemoApp.MDC", type: "file", ext: "MDC" }
+      ],
+      "/opt/genios/Users": [
+        { name: "Downloads", type: "dir", path: "/opt/genios/Users/Downloads" }
+      ],
+      "/opt/genios/Users/Downloads": [
+        { name: "Images", type: "dir", path: "/opt/genios/Users/Downloads/Images" },
+        { name: "Music", type: "dir", path: "/opt/genios/Users/Downloads/Music" },
+        { name: "Videos", type: "dir", path: "/opt/genios/Users/Downloads/Videos" },
+        { name: "Documents", type: "dir", path: "/opt/genios/Users/Downloads/Documents" }
+      ],
+      "/opt/genios/Users/Downloads/Images": [
+        { name: "fond_genios.png", type: "file", ext: "IMG" }
+      ],
+      "/opt/genios/Users/Downloads/Music": [
+        { name: "theme_boot.mp3", type: "file", ext: "MP3" }
+      ],
+      "/opt/genios/Users/Downloads/Videos": [
+        { name: "demo_intro.mp4", type: "file", ext: "MP4" }
+      ],
+      "/opt/genios/Users/Downloads/Documents": [
+        { name: "notes_genios.txt", type: "file", ext: "DOC" }
+      ],
+      "/storage/emulated/0/DCIM": [],
+      "/storage/emulated/0/Movies": [],
+      "/storage/emulated/0/Music": [],
+      "/storage/emulated/0/Documents": [],
+      "/opt/genios/Cache": [
+        { name: "temp_1.tmp", type: "file", ext: "TMP" }
+      ],
+      "/opt/genios/Settings": [
+        { name: "startup.cfg", type: "file", ext: "CFG" }
+      ],
+      "/opt/genios/System": []
+    };
+
+    const mediaCategoryPaths = {
+      images: "/opt/genios/Users/Downloads/Images",
+      music: "/opt/genios/Users/Downloads/Music",
+      videos: "/opt/genios/Users/Downloads/Videos",
+      documents: "/opt/genios/Users/Downloads/Documents",
+      apps: "/opt/genios/Applications"
+    };
+
+    function hideContextMenu() {
+      document.getElementById("expContextMenu").classList.remove("open");
+    }
+
+    window.addEventListener("click", () => hideContextMenu());
+
+    function showContextMenuAt(clientX, clientY, targetName) {
+      if (expMode !== "files") return;
+      contextTargetName = targetName || null;
+      const menu = document.getElementById("expContextMenu");
+      const pasteBtn = document.getElementById("ctxPasteBtn");
+      pasteBtn.style.display = clipboardItems.length > 0 ? "flex" : "none";
+
+      const hasTarget = Boolean(contextTargetName);
+      menu.querySelectorAll(".exp-ctx-item").forEach(el => {
+        if (el.id === "ctxPasteBtn") return;
+        el.style.display = hasTarget ? "flex" : "none";
+      });
+
+      const left = Math.min(window.innerWidth - 180, Math.max(6, clientX));
+      const top = Math.min(window.innerHeight - 210, Math.max(6, clientY));
+      menu.style.left = left + "px";
+      menu.style.top = top + "px";
+      menu.classList.add("open");
+    }
+
+    function openItemContextMenu(e, name) {
+      e.preventDefault();
+      e.stopPropagation();
+      showContextMenuAt(e.clientX, e.clientY, name);
+    }
+
+    function openEmptyContextMenu(e) {
+      if (expMode !== "files") return;
+      if (e.target.closest(".exp-folder-tile")) return;
+      e.preventDefault();
+      showContextMenuAt(e.clientX, e.clientY, null);
+    }
+
+    function ctxCopy() {
+      hideContextMenu();
+      const names = selectedNames.size > 0 ? Array.from(selectedNames) : (contextTargetName ? [contextTargetName] : []);
+      if (names.length === 0) return;
+      const list = expTree[currentExpPath] || [];
+      clipboardItems = list.filter(i => names.includes(i.name)).map(i => ({ ...i }));
+      clipboardMove = false;
+      document.getElementById("expStatusLabel").textContent = `${clipboardItems.length} copié(s)`;
+      renderExplorer(currentExpPath);
+    }
+
+    function ctxCut() {
+      hideContextMenu();
+      const names = selectedNames.size > 0 ? Array.from(selectedNames) : (contextTargetName ? [contextTargetName] : []);
+      if (names.length === 0) return;
+      const list = expTree[currentExpPath] || [];
+      clipboardItems = list.filter(i => names.includes(i.name)).map(i => ({ ...i, _fromPath: currentExpPath }));
+      clipboardMove = true;
+      document.getElementById("expStatusLabel").textContent = `${clipboardItems.length} à déplacer`;
+      renderExplorer(currentExpPath);
+    }
+
+    function ctxPaste() {
+      hideContextMenu();
+      if (clipboardItems.length === 0) return;
+      if (!expTree[currentExpPath]) expTree[currentExpPath] = [];
+      clipboardItems.forEach(item => {
+        if (clipboardMove && item._fromPath && expTree[item._fromPath]) {
+          expTree[item._fromPath] = expTree[item._fromPath].filter(x => x.name !== item.name);
+        }
+        const copyObj = { name: item.name, type: item.type, ext: item.ext };
+        if (copyObj.type === "dir") {
+          copyObj.path = currentExpPath + "/" + copyObj.name;
+          if (!expTree[copyObj.path]) expTree[copyObj.path] = [];
+        }
+        expTree[currentExpPath].push(copyObj);
+      });
+      clipboardItems = [];
+      clipboardMove = false;
+      selectedNames.clear();
+      selectMode = false;
+      document.getElementById("btnSelectToggle").classList.remove("active");
+      renderExplorer(currentExpPath);
+    }
+
+    function ctxRename() {
+      hideContextMenu();
+      if (!contextTargetName) return;
+      const newName = prompt("Nouveau nom :", contextTargetName);
+      if (!newName || !newName.trim()) return;
+      const clean = newName.trim();
+      const list = expTree[currentExpPath] || [];
+      const target = list.find(i => i.name === contextTargetName);
+      if (!target) return;
+      target.name = clean;
+      if (target.type === "dir") {
+        target.path = currentExpPath + "/" + clean;
+        if (!expTree[target.path]) expTree[target.path] = [];
+      } else if (clean.includes(".")) {
+        target.ext = clean.split(".").pop().toUpperCase();
+      }
+      renderExplorer(currentExpPath);
+    }
+
+    function ctxSelect() {
+      hideContextMenu();
+      if (!contextTargetName) return;
+      selectMode = true;
+      selectedNames.add(contextTargetName);
+      document.getElementById("btnSelectToggle").classList.add("active");
+      renderExplorer(currentExpPath);
+    }
+
+    function ctxDelete() {
+      hideContextMenu();
+      const names = selectedNames.size > 0 ? Array.from(selectedNames) : (contextTargetName ? [contextTargetName] : []);
+      if (names.length === 0) return;
+      const list = expTree[currentExpPath] || [];
+      expTree[currentExpPath] = list.filter(i => !names.includes(i.name));
+      selectedNames.clear();
+      if (expTree[currentExpPath].length === 0) {
+        selectMode = false;
+        document.getElementById("btnSelectToggle").classList.remove("active");
+      }
+      renderExplorer(currentExpPath);
+    }
+
+    function toggleExpDrawer() {
+      document.getElementById("expDrawer").classList.toggle("open");
+      document.getElementById("expDrawerBackdrop").classList.toggle("open");
+    }
+
+    function closeExpDrawer() {
+      document.getElementById("expDrawer").classList.remove("open");
+      document.getElementById("expDrawerBackdrop").classList.remove("open");
+    }
+
+    function toggleSelectMode(forceOn = false) {
+      selectMode = forceOn ? true : !selectMode;
+      if (!selectMode) selectedNames.clear();
+      document.getElementById("btnSelectToggle").classList.toggle("active", selectMode);
+      if (expMode === "home") setExpMode("files", currentExpPath);
+      else renderExplorer(currentExpPath);
+    }
+
+    function toggleViewMode() {
+      viewMode = viewMode === "grid" ? "list" : "grid";
+      if (expMode === "home") setExpMode("files", currentExpPath);
+      else renderExplorer(currentExpPath);
+    }
+
+    function toggleItemSelection(name, ev) {
+      if (ev) ev.stopPropagation();
+      if (selectedNames.has(name)) selectedNames.delete(name);
+      else selectedNames.add(name);
+      if (selectedNames.size === 0 && !selectMode) {
+        document.getElementById("btnSelectToggle").classList.remove("active");
+      }
+      renderExplorer(currentExpPath);
+    }
+
+    function selectAllItems() {
+      const items = expTree[currentExpPath] || [];
+      selectedNames = new Set(items.map(i => i.name));
+      selectMode = true;
+      document.getElementById("btnSelectToggle").classList.add("active");
+      renderExplorer(currentExpPath);
+    }
+
+    function createExpFolder() {
+      if (expMode === "home") setExpMode("files", currentExpPath);
+      const name = prompt("Nom du nouveau dossier :");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!expTree[currentExpPath]) expTree[currentExpPath] = [];
+      const nextPath = currentExpPath + "/" + clean;
+      expTree[currentExpPath].push({ name: clean, type: "dir", path: nextPath });
+      if (!expTree[nextPath]) expTree[nextPath] = [];
+      renderExplorer(currentExpPath);
+    }
+
+    function createExpFile() {
+      if (expMode === "home") setExpMode("files", currentExpPath);
+      const name = prompt("Nom du nouveau fichier (ex: notes.txt ou App.MDC) :");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!expTree[currentExpPath]) expTree[currentExpPath] = [];
+      const ext = clean.includes(".") ? clean.split(".").pop().toUpperCase() : "FILE";
+      expTree[currentExpPath].push({ name: clean, type: "file", ext });
+      renderExplorer(currentExpPath);
+    }
+
+    function cleanCache() {
+      expTree["/opt/genios/Cache"] = [];
+      document.getElementById("expStatusLabel").textContent = "Cache nettoyé";
+      if (currentExpPath === "/opt/genios/Cache") renderExplorer(currentExpPath);
+    }
+
+    /* 12 Fonds d'écran futuristes variés sur Canvas */
+    const canvas = document.getElementById("wallpaperCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const stars = Array.from({ length: 70 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.8 + Math.random() * 2.1,
+      vx: (Math.random() - 0.5) * 0.00025,
+      vy: (Math.random() - 0.5) * 0.00025
+    }));
+
+    const soapBubbles = Array.from({ length: 18 }, (_, i) => ({
+      xNorm: (i + 0.5) / 18 + (Math.random() - 0.5) * 0.04,
+      yNorm: Math.random(),
+      radius: 20 + Math.random() * 44,
+      speed: 0.00018 + Math.random() * 0.00022,
+      swayFreq: 0.0012 + Math.random() * 0.0012,
+      swayAmp: 12 + Math.random() * 22,
+      phase: Math.random() * Math.PI * 2,
+      hueShift: i * 28
+    }));
+
+    const matrixCols = Array.from({ length: 36 }, () => ({
+      y: Math.random() * 600,
+      speed: 1.4 + Math.random() * 2.4
+    }));
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = Math.max(1, window.innerHeight - 44);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function drawSoapBubble(b, w, h, t) {
+      b.yNorm -= b.speed;
+      if (b.yNorm * h + b.radius < -20) {
+        b.yNorm = 1 + (b.radius + 15) / Math.max(1, h);
+        b.xNorm = 0.06 + Math.random() * 0.88;
+      }
+
+      const cx = b.xNorm * w + Math.sin(t * b.swayFreq + b.phase) * b.swayAmp;
+      const cy = b.yNorm * h;
+      const r = b.radius;
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.08, cx, cy, r);
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.32)");
+      grad.addColorStop(0.45, `hsla(${(195 + b.hueShift + t * 0.02) % 360}, 95%, 72%, 0.14)`);
+      grad.addColorStop(0.78, `hsla(${(305 + b.hueShift + t * 0.02) % 360}, 90%, 70%, 0.22)`);
+      grad.addColorStop(1, "rgba(186, 230, 253, 0.55)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.72, -Math.PI * 0.82, -Math.PI * 0.52);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.38, cy + r * 0.35, Math.max(2, r * 0.08), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawWallpaper(t) {
+      if (canvas.classList.contains("hidden")) {
+        requestAnimationFrame(drawWallpaper);
+        return;
+      }
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (wallpaperScene === "core") {
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        bg.addColorStop(0, "#050811");
+        bg.addColorStop(0.55, "#091326");
+        bg.addColorStop(1, "#04070f");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += 46) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 46) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+        const cx = w * 0.68, cy = h * 0.44;
+        const pulse = 1 + Math.sin(t * 0.0025) * 0.05;
+        const orb = ctx.createRadialGradient(cx, cy, 8, cx, cy, 120 * pulse);
+        orb.addColorStop(0, "rgba(255,255,255,0.95)");
+        orb.addColorStop(0.35, "rgba(56,189,248,0.55)");
+        orb.addColorStop(1, "rgba(2,132,199,0)");
+        ctx.fillStyle = orb;
+        ctx.beginPath(); ctx.arc(cx, cy, 120 * pulse, 0, Math.PI * 2); ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * 0.0004);
+        ctx.setLineDash([7, 7]);
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.42)";
+        ctx.beginPath(); ctx.arc(0, 0, 148, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (wallpaperScene === "soapbubble") {
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        bg.addColorStop(0, "#040b18");
+        bg.addColorStop(0.5, "#081c34");
+        bg.addColorStop(1, "#030812");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.75, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.65);
+        glow.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+        glow.addColorStop(1, "rgba(4, 11, 24, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+
+        soapBubbles.forEach(b => drawSoapBubble(b, w, h, t));
+      } else if (wallpaperScene === "horizon") {
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, "#070312");
+        sky.addColorStop(0.52, "#1c0b2e");
+        sky.addColorStop(0.53, "#09182b");
+        sky.addColorStop(1, "#040812");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        const horizonY = h * 0.54;
+        const sun = ctx.createRadialGradient(w * 0.5, horizonY - 25, 10, w * 0.5, horizonY - 25, 115);
+        sun.addColorStop(0, "rgba(255, 77, 109, 0.92)");
+        sun.addColorStop(0.6, "rgba(251, 146, 60, 0.35)");
+        sun.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = sun;
+        ctx.beginPath(); ctx.arc(w * 0.5, horizonY - 25, 115, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = "rgba(244, 114, 182, 0.45)";
+        ctx.lineWidth = 1;
+        for (let i = -10; i <= 10; i++) {
+          ctx.beginPath(); ctx.moveTo(w * 0.5 + i * 28, horizonY); ctx.lineTo(w * 0.5 + i * 110, h); ctx.stroke();
+        }
+        const offset = (t * 0.03) % 28;
+        for (let y = horizonY + offset; y < h; y += 28) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+      } else if (wallpaperScene === "galaxy") {
+        const gbg = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+        gbg.addColorStop(0, "#0b1933");
+        gbg.addColorStop(1, "#03050a");
+        ctx.fillStyle = gbg;
+        ctx.fillRect(0, 0, w, h);
+
+        stars.forEach((s, idx) => {
+          s.x = (s.x + s.vx + 1) % 1;
+          s.y = (s.y + s.vy + 1) % 1;
+          const px = s.x * w, py = s.y * h;
+          ctx.fillStyle = "rgba(186, 230, 253, 0.85)";
+          ctx.beginPath(); ctx.arc(px, py, s.r, 0, Math.PI * 2); ctx.fill();
+          for (let j = idx + 1; j < stars.length; j++) {
+            const o = stars[j];
+            const dist = Math.hypot((o.x - s.x) * w, (o.y - s.y) * h);
+            if (dist < 115) {
+              ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - dist / 115) * 0.22})`;
+              ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(o.x * w, o.y * h); ctx.stroke();
+            }
+          }
+        });
+      } else if (wallpaperScene === "waves") {
+        const wbg = ctx.createLinearGradient(0, 0, w, h);
+        wbg.addColorStop(0, "#031217");
+        wbg.addColorStop(0.5, "#06232b");
+        wbg.addColorStop(1, "#030b12");
+        ctx.fillStyle = wbg;
+        ctx.fillRect(0, 0, w, h);
+
+        for (let k = 0; k < 5; k++) {
+          ctx.strokeStyle = k % 2 === 0 ? "rgba(45, 212, 191, 0.34)" : "rgba(56, 189, 248, 0.28)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 16) {
+            const y = h * (0.25 + k * 0.12) + Math.sin(x * 0.008 + t * 0.002 + k) * 26;
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      } else if (wallpaperScene === "matrix") {
+        ctx.fillStyle = "#030a08";
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = "13px monospace";
+        const step = w / matrixCols.length;
+        matrixCols.forEach((col, i) => {
+          col.y += col.speed;
+          if (col.y > h + 80) col.y = -40;
+          const x = i * step + 4;
+          for (let g = 0; g < 6; g++) {
+            const alpha = Math.max(0.08, 0.75 - g * 0.12);
+            ctx.fillStyle = `rgba(52, 211, 153, ${alpha})`;
+            ctx.fillText(g === 0 ? "1" : "0", x, col.y - g * 16);
+          }
+        });
+      } else if (wallpaperScene === "rings") {
+        ctx.fillStyle = "#050712";
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5, cy = h * 0.5;
+        for (let r = 45; r <= 260; r += 42) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((r % 84 === 0 ? 1 : -1) * t * 0.0005);
+          ctx.strokeStyle = "rgba(129, 140, 248, 0.34)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 1.45);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (wallpaperScene === "nebula") {
+        ctx.fillStyle = "#060410";
+        ctx.fillRect(0, 0, w, h);
+        const n1 = ctx.createRadialGradient(w * 0.35, h * 0.4, 20, w * 0.35, h * 0.4, 240);
+        n1.addColorStop(0, "rgba(192, 132, 252, 0.28)");
+        n1.addColorStop(1, "rgba(192, 132, 252, 0)");
+        ctx.fillStyle = n1; ctx.fillRect(0, 0, w, h);
+
+        const n2 = ctx.createRadialGradient(w * 0.72, h * 0.6, 20, w * 0.72, h * 0.6, 220);
+        n2.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+        n2.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = n2; ctx.fillRect(0, 0, w, h);
+      } else if (wallpaperScene === "radar") {
+        ctx.fillStyle = "#031012";
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.55, cy = h * 0.5;
+        for (let rad = 60; rad <= 240; rad += 60) {
+          ctx.strokeStyle = "rgba(34, 211, 238, 0.25)";
+          ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+        }
+        const ang = t * 0.0015;
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * 240, cy + Math.sin(ang) * 240); ctx.stroke();
+      } else if (wallpaperScene === "plasma") {
+        ctx.fillStyle = "#080511";
+        ctx.fillRect(0, 0, w, h);
+        for (let p = 0; p < 4; p++) {
+          ctx.strokeStyle = p % 2 === 0 ? "rgba(232, 121, 249, 0.36)" : "rgba(56, 189, 248, 0.34)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 24) {
+            const y = h * 0.5 + Math.sin(x * 0.012 + t * 0.004 * (p + 1)) * 65 * Math.cos(x * 0.004 + p);
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      } else if (wallpaperScene === "hex") {
+        ctx.fillStyle = "#050b14";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.lineWidth = 1;
+        const size = 28;
+        for (let y = 0; y < h + size; y += size * 1.5) {
+          for (let x = 0; x < w + size; x += size * 1.73) {
+            const ox = x + ((Math.floor(y / (size * 1.5)) % 2) * size * 0.86);
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const a = (Math.PI / 3) * k;
+              const px = ox + Math.cos(a) * size * 0.65;
+              const py = y + Math.sin(a) * size * 0.65;
+              if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      } else if (wallpaperScene === "aurora") {
+        const ag = ctx.createLinearGradient(0, 0, w, h);
+        ag.addColorStop(0, "#030c14");
+        ag.addColorStop(1, "#071d26");
+        ctx.fillStyle = ag;
+        ctx.fillRect(0, 0, w, h);
+
+        for (let b = 0; b < 3; b++) {
+          const aur = ctx.createLinearGradient(0, h * 0.15, 0, h * 0.75);
+          aur.addColorStop(0, "rgba(16, 185, 129, 0)");
+          aur.addColorStop(0.5, b === 0 ? "rgba(16, 185, 129, 0.25)" : "rgba(56, 189, 248, 0.2)");
+          aur.addColorStop(1, "rgba(16, 185, 129, 0)");
+          ctx.fillStyle = aur;
+          ctx.beginPath();
+          ctx.moveTo(0, h * 0.6);
+          for (let x = 0; x <= w; x += 30) {
+            ctx.lineTo(x, h * (0.35 + b * 0.08) + Math.sin(x * 0.005 + t * 0.0012 + b) * 45);
+          }
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      requestAnimationFrame(drawWallpaper);
+    }
+    requestAnimationFrame(drawWallpaper);
+
+    function countFilesIn(path) {
+      const items = expTree[path] || [];
+      return items.filter(i => i.type === "file").length;
+    }
+
+    function updateBreadcrumb() {
+      const bc = document.getElementById("expBreadcrumb");
+      const parts = currentExpPath.split("/").filter(Boolean);
+      let html = `<span class="exp-crumb" onclick="setExpMode('home')">Accueil</span>`;
+      let acc = "";
+      parts.forEach(p => {
+        acc += "/" + p;
+        const target = acc;
+        html += ` <span>›</span> <span class="exp-crumb" onclick="navigateExp('${target}')">${p}</span>`;
+      });
+      bc.innerHTML = html;
+    }
+
+    function setExpMode(mode, path = currentExpPath) {
+      expMode = mode;
+      selectedNames.clear();
+      selectMode = false;
+      document.getElementById("btnSelectToggle").classList.remove("active");
+      document.getElementById("tabHome").classList.toggle("active", mode === "home");
+      document.getElementById("tabFiles").classList.toggle("active", mode === "files");
+      renderExplorer(path);
+    }
+
+    function navigateExp(path) {
+      if (!expTree[path]) expTree[path] = [];
+      currentExpPath = path;
+      setExpMode("files", path);
+    }
+
+    function goUpExp() {
+      if (expMode === "home") return;
+      if (currentExpPath === "/opt/genios" || currentExpPath === "/storage/emulated/0") {
+        setExpMode("home");
+        return;
+      }
+      const parts = currentExpPath.split("/").filter(Boolean);
+      parts.pop();
+      const parent = "/" + parts.join("/");
+      navigateExp(expTree[parent] ? parent : "/opt/genios");
+    }
+
+    function renderExplorer(path) {
+      currentExpPath = path;
+      updateBreadcrumb();
+      const body = document.getElementById("expBody");
+
+      if (expMode === "home") {
+        document.getElementById("expStatusLabel").textContent = "Accueil • Partitions";
+        const imgCount = countFilesIn(mediaCategoryPaths.images);
+        const musCount = countFilesIn(mediaCategoryPaths.music);
+        const vidCount = countFilesIn(mediaCategoryPaths.videos);
+        const docCount = countFilesIn(mediaCategoryPaths.documents);
+        const appCount = countFilesIn(mediaCategoryPaths.apps);
+
+        body.innerHTML = `
+          <div class="exp-categories">
+            <div class="exp-cat-card" onclick="navigateExp('${mediaCategoryPaths.images}')">
+              <div class="exp-cat-icon">🖼️</div>
+              <div class="exp-cat-name">Images</div>
+              <div class="exp-cat-count">${imgCount} élément(s)</div>
+            </div>
+            <div class="exp-cat-card" onclick="navigateExp('${mediaCategoryPaths.music}')">
+              <div class="exp-cat-icon">🎵</div>
+              <div class="exp-cat-name">Musique</div>
+              <div class="exp-cat-count">${musCount} élément(s)</div>
+            </div>
+            <div class="exp-cat-card" onclick="navigateExp('${mediaCategoryPaths.videos}')">
+              <div class="exp-cat-icon">🎬</div>
+              <div class="exp-cat-name">Vidéo</div>
+              <div class="exp-cat-count">${vidCount} élément(s)</div>
+            </div>
+            <div class="exp-cat-card" onclick="navigateExp('${mediaCategoryPaths.documents}')">
+              <div class="exp-cat-icon">📄</div>
+              <div class="exp-cat-name">Documents</div>
+              <div class="exp-cat-count">${docCount} élément(s)</div>
+            </div>
+            <div class="exp-cat-card" onclick="navigateExp('${mediaCategoryPaths.apps}')">
+              <div class="exp-cat-icon">📦</div>
+              <div class="exp-cat-name">APP .MDC</div>
+              <div class="exp-cat-count">${appCount} élément(s)</div>
+            </div>
+          </div>
+
+          <div class="exp-section-box">
+            <div class="exp-section-title">Partitions de mémoire de stockage</div>
+
+            <div class="partition-item" onclick="navigateExp('/opt/genios')">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span>💾 <strong>Stockage GeniOS</strong> <small style="color:#94a3b8;">(/opt/genios)</small></span>
+                <span style="font-size:11.5px;color:#7dd3fc;">Partition système & apps</span>
+              </div>
+              <div class="exp-storage-bar"><div class="exp-storage-fill" style="width:65%;"></div></div>
+            </div>
+
+            <div class="partition-item" onclick="navigateExp('/storage/emulated/0')">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span>📱 <strong>Mémoire de stockage interne</strong> <small style="color:#94a3b8;">(/storage/emulated/0)</small></span>
+                <span style="font-size:11.5px;color:#7dd3fc;">105.77 GB / 107.19 GB</span>
+              </div>
+              <div class="exp-storage-bar"><div class="exp-storage-fill" style="width:98%;"></div></div>
+            </div>
+          </div>
+
+          <button class="exp-fab" onclick="createExpFolder()" title="Nouveau dossier">+</button>
+        `;
+        return;
+      }
+
+      document.getElementById("expStatusLabel").textContent = currentExpPath;
+      const items = expTree[currentExpPath] || [];
+      const showActionBar = selectMode || selectedNames.size > 0 || clipboardItems.length > 0;
+
+      let html = "";
+      if (showActionBar) {
+        html += `
+          <div class="exp-selection-bar">
+            <div>
+              <strong>${selectedNames.size}</strong> sélectionné(s)${clipboardItems.length > 0 ? ` • <strong>${clipboardItems.length}</strong> prêt(s)` : ""}
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${items.length > 0 ? `<button class="exp-action-btn" onclick="selectAllItems()">Tout</button>` : ""}
+              ${selectedNames.size > 0 ? `<button class="exp-action-btn" onclick="ctxCopy()">📋 Copier</button>` : ""}
+              ${selectedNames.size > 0 ? `<button class="exp-action-btn" onclick="ctxCut()">✂ Déplacer</button>` : ""}
+              ${clipboardItems.length > 0 ? `<button class="exp-action-btn" onclick="ctxPaste()">📥 Coller</button>` : ""}
+              ${selectedNames.size > 0 ? `<button class="exp-action-btn danger" onclick="ctxDelete()">🗑 Supprimer</button>` : ""}
+              <button class="exp-action-btn" onclick="toggleSelectMode(false)">Fermer</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const containerClass = viewMode === "list" ? "exp-folder-list" : "exp-folder-grid";
+      html += `<div class="${containerClass}">`;
+
+      if (items.length === 0) {
+        html += `<div style="color:#94a3b8;padding:12px;">Aucun élément ici.</div>`;
+      } else {
+        items.forEach(item => {
+          const isSel = selectedNames.has(item.name);
+          const safeName = item.name.replace(/'/g, "\\'");
+          const onTileClick = selectMode
+            ? `toggleItemSelection('${safeName}', event)`
+            : (item.type === "dir"
+              ? `navigateExp('${item.path}')`
+              : `launchApp('${safeName}')`);
+
+          const visual = item.type === "dir"
+            ? `<div class="exp-yellow-folder"></div>`
+            : `<div class="exp-file-badge">${item.ext || "FILE"}</div>`;
+
+          html += `
+            <div class="exp-folder-tile ${viewMode === "list" ? "list-row" : ""} ${isSel ? "selected" : ""}"
+                 onclick="${onTileClick}"
+                 oncontextmenu="openItemContextMenu(event, '${safeName}')">
+              ${selectMode ? `<input type="checkbox" class="exp-check" ${isSel ? "checked" : ""} onclick="toggleItemSelection('${safeName}', event)" />` : ""}
+              ${visual}
+              <div class="exp-tile-label">${item.name}</div>
+            </div>
+          `;
+        });
+      }
+
+      html += `</div><button class="exp-fab" onclick="createExpFolder()" title="Nouveau dossier">+</button>`;
+      body.innerHTML = html;
+    }
+
+    function toggleStart() {
+      document.getElementById("startMenu").classList.toggle("open");
+    }
+
+    function openWindow(id) {
+      const win = document.getElementById(id);
+      win.classList.add("active");
+      win.style.zIndex = ++zCounter;
+      if (id === "win-explorer") {
+        renderExplorer(currentExpPath);
+      }
+      renderTaskbar();
+    }
+
+    function closeWindow(id) {
+      document.getElementById(id).classList.remove("active");
+      renderTaskbar();
+    }
+
+    function renderTaskbar() {
+      const container = document.getElementById("taskbarApps");
+      container.innerHTML = "";
+      document.querySelectorAll(".window.active").forEach(win => {
+        const title = win.querySelector(".win-title").textContent;
+        const slot = document.createElement("div");
+        slot.className = "task-slot";
+        slot.textContent = title;
+        slot.onclick = () => { win.style.zIndex = ++zCounter; };
+        container.appendChild(slot);
+      });
+    }
+
+    function startDrag(e, id) {
+      const win = document.getElementById(id);
+      win.style.zIndex = ++zCounter;
+      dragState = {
+        win,
+        offsetX: e.clientX - win.offsetLeft,
+        offsetY: e.clientY - win.offsetTop
+      };
+    }
+
+    window.addEventListener("mousemove", e => {
+      if (!dragState) return;
+      dragState.win.style.left = Math.max(0, e.clientX - dragState.offsetX) + "px";
+      dragState.win.style.top = Math.max(0, e.clientY - dragState.offsetY) + "px";
+    });
+
+    window.addEventListener("mouseup", () => {
+      dragState = null;
+    });
+
+    function launchApp(name) {
+      openWindow("win-mdc");
+      document.getElementById("mdcLog").textContent = "Ouverture / exécution demandée pour : " + name;
+    }
+
+    function applyWallpaperScene(scene) {
+      wallpaperScene = scene;
+      document.getElementById("wallpaperSelect").value = scene;
+      document.body.style.backgroundImage = "none";
+      canvas.classList.remove("hidden");
+      document.getElementById("settingsFeedback").textContent = "Fond d'écran futuriste changé.";
+    }
+
+    function nextWallpaperScene() {
+      const idx = sceneList.indexOf(wallpaperScene);
+      const next = sceneList[(idx + 1) % sceneList.length];
+      applyWallpaperScene(next);
+    }
+
+    function applyWallpaperFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.body.style.backgroundImage = `url("${reader.result}")`;
+        canvas.classList.add("hidden");
+        document.getElementById("settingsFeedback").textContent = "Fond d'écran image appliqué : " + file.name;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyWallpaperUrl() {
+      const url = document.getElementById("customWallpaperUrl").value.trim();
+      if (!url) return;
+      document.body.style.backgroundImage = `url("${url}")`;
+      canvas.classList.add("hidden");
+      document.getElementById("settingsFeedback").textContent = "Fond d'écran personnalisé appliqué.";
+    }
+
+    function toggleSearchBar(mode) {
+      const box = document.getElementById("taskSearch");
+      box.classList.toggle("hidden", mode === "hide");
+      document.getElementById("settingsFeedback").textContent =
+        mode === "hide" ? "Barre de recherche masquée." : "Barre de recherche affichée.";
+    }
+
+    function saveAppsDir() {
+      const dir = document.getElementById("appsDirInput").value.trim() || "/opt/genios/Applications";
+      document.getElementById("settingsFeedback").textContent = "Dossier cible enregistré : " + dir;
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+        document.getElementById("settingsFeedback").textContent = "Mode plein écran demandé.";
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+        document.getElementById("settingsFeedback").textContent = "Retour en mode fenêtre.";
+      }
+    }
+
+    function filterApps(q) {
+      const term = q.toLowerCase();
+      document.querySelectorAll("#mdcList .app-row").forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(term) ? "flex" : "none";
+      });
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const mo = String(now.getMonth() + 1).padStart(2, "0");
+      const yy = now.getFullYear();
+      document.getElementById("clock").innerHTML = `${hh}:${mm}<br />${dd}/${mo}/${yy}`;
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+  </script>
+</body>
+</html>
