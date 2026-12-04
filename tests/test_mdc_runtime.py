@@ -1,0 +1,64 @@
+import importlib.util
+import os
+import pathlib
+import tempfile
+import unittest
+import zipfile
+
+TEST_ROOT = tempfile.mkdtemp(prefix="genios-test-")
+os.environ["GENIOS_ROOT"] = os.path.join(TEST_ROOT, "system")
+
+SPEC = importlib.util.spec_from_file_location(
+    "genios_mdc", pathlib.Path(__file__).parents[1] / "genios" / "mdc-engine" / "genios_mdc.py"
+)
+MDC = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MDC)
+
+
+class MdcRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        MDC.ensure_dirs()
+        self.temp = tempfile.TemporaryDirectory(prefix="mdc-case-")
+        self.source = os.path.join(self.temp.name, "Hello.MDC")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def make_archive(self, path, files):
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+
+    def test_install_keeps_original_and_copies_package(self):
+        self.make_archive(self.source, {
+            "manifest.json": '{"name":"Hello","version":"1.0","entrypoint":"run.sh"}',
+            "run.sh": "#!/bin/sh\necho hello\n",
+        })
+        original = pathlib.Path(self.source).read_bytes()
+        self.assertTrue(MDC.install_mdc(self.source))
+        installed = os.path.join(MDC.APPS_DIR, "Hello.MDC")
+        self.assertTrue(os.path.isfile(installed))
+        self.assertEqual(pathlib.Path(self.source).read_bytes(), original)
+        self.assertEqual(pathlib.Path(installed).read_bytes(), original)
+
+    def test_rejects_zip_slip_archive(self):
+        self.make_archive(self.source, {"../escape.txt": "not allowed"})
+        self.assertFalse(MDC.install_mdc(self.source))
+        self.assertFalse(os.path.exists(os.path.join(TEST_ROOT, "escape.txt")))
+
+    def test_startup_setting_is_removed_on_uninstall(self):
+        self.make_archive(self.source, {"run.sh": "echo hello"})
+        self.assertTrue(MDC.install_mdc(self.source))
+        self.assertTrue(MDC.set_startup_app("Hello.MDC"))
+        self.assertEqual(MDC.get_startup_app(), "Hello.MDC")
+        self.assertTrue(MDC.uninstall_mdc("Hello"))
+        self.assertIsNone(MDC.get_startup_app())
+
+    def test_rejects_invalid_application_names(self):
+        for name in ("../system", "/tmp/evil", "", ".."):
+            with self.assertRaises(ValueError):
+                MDC.clean_app_name(name)
+
+
+if __name__ == "__main__":
+    unittest.main()
