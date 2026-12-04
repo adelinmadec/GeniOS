@@ -118,13 +118,52 @@ def run_mdc(target):
             print(f"  * {name}")
 
 
+def interactive_mdc_menu():
+    ensure_dirs()
+    while True:
+        apps = [f[:-4] for f in sorted(os.listdir(APPS_DIR)) if f.lower().endswith(".mdc")]
+        print("\n=== RUNTIME .MDC — GENIOS ===")
+        print(f"Dossier applications : {APPS_DIR}")
+        if not apps:
+            print("Aucune application .MDC installée.")
+        else:
+            for idx, app in enumerate(apps, start=1):
+                print(f"  [{idx}] Lancer {app}.MDC")
+
+        print("  [i] Installer un fichier .MDC (chemin)")
+        print("  [d] Désinstaller une application .MDC")
+        print("  [s] Ouvrir le shell système (/bin/sh)")
+        print("  [q] Quitter vers /bin/sh")
+
+        choice = input("\nChoix : ").strip()
+        if choice == "s" or choice == "q":
+            subprocess.run(["/bin/sh"], check=False)
+            break
+        elif choice == "i":
+            src = input("Chemin du fichier .MDC : ").strip()
+            install_mdc(src)
+        elif choice == "d":
+            name = input("Nom de l'application .MDC à supprimer : ").strip()
+            uninstall_mdc(name)
+        elif choice.isdigit():
+            pos = int(choice) - 1
+            if 0 <= pos < len(apps):
+                run_mdc(apps[pos])
+            else:
+                print("Numéro hors limites.")
+        else:
+            print("Choix invalide.")
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage: genios_mdc.py <list|install|uninstall|run> [cible]")
+        interactive_mdc_menu()
         return
 
     cmd = sys.argv[1].lower()
-    if cmd == "list":
+    if cmd == "menu":
+        interactive_mdc_menu()
+    elif cmd == "list":
         list_mdc()
     elif cmd == "install" and len(sys.argv) >= 3:
         install_mdc(sys.argv[2])
@@ -133,7 +172,7 @@ def main():
     elif cmd == "run" and len(sys.argv) >= 3:
         run_mdc(sys.argv[2])
     else:
-        print("Commande invalide.")
+        print("Usage: genios_mdc.py <menu|list|install|uninstall|run> [cible]")
 
 
 if __name__ == "__main__":
