@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GeniOS Futuristic Desktop</title>
+  <title>GeniOS Nebula</title>
   <style>
     * {
       box-sizing: border-box;
       user-select: none;
       margin: 0;
       padding: 0;
-      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      font-family: system-ui, "Noto Sans", Arial, sans-serif;
     }
 
     body {
@@ -697,6 +697,14 @@
       border-color: rgba(125, 211, 252, 0.45);
     }
 
+    .viewer-layout{display:flex;flex-direction:column;gap:10px;height:100%}
+    .viewer-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .viewer-stage{flex:1;min-height:180px;display:flex;align-items:center;justify-content:center;overflow:auto;background:rgba(2,8,18,.72);border:1px solid rgba(56,189,248,.18);border-radius:10px;padding:12px}
+    .viewer-stage img{max-width:100%;max-height:100%;object-fit:contain}
+    .viewer-stage audio,.viewer-stage video{width:100%;max-height:100%}
+    .viewer-stage iframe{width:100%;height:100%;min-height:320px;border:0;background:#fff;border-radius:6px}
+    .viewer-text{width:100%;height:100%;min-height:260px;resize:none;color:#e2e8f0;background:#08111f;border:1px solid rgba(56,189,248,.2);border-radius:8px;padding:14px;font:13px/1.55 ui-monospace,monospace;user-select:text}
+    .viewer-note{color:#94a3b8;font-size:12px;text-align:center;padding:18px}
     .taskbar {
       position: fixed;
       bottom: 0;
@@ -991,9 +999,22 @@
     </div>
   </div>
 
+  <div class="window" id="win-viewer" style="top:34px;left:120px;width:min(820px,calc(100vw - 24px));height:min(600px,calc(100vh - 68px));">
+    <div class="win-header" onmousedown="startDrag(event, 'win-viewer')">
+      <span class="win-title" id="viewerTitle">LECTEUR GENIOS</span>
+      <div class="win-controls"><button class="win-btn close" onclick="closeWindow('win-viewer')">✕</button></div>
+    </div>
+    <div class="win-body" style="display:flex;flex-direction:column;min-height:0;">
+      <div class="viewer-layout">
+        <div class="viewer-toolbar"><span id="viewerFileName" style="color:#bae6fd;overflow-wrap:anywhere;"></span><button class="run-btn" id="viewerDownload" type="button">Télécharger</button></div>
+        <div class="viewer-stage" id="viewerStage"><div class="viewer-note">Sélectionne un fichier dans l'explorateur.</div></div>
+      </div>
+    </div>
+  </div>
+
   <div class="taskbar">
     <div class="taskbar-left">
-      <button class="win-start-btn" onclick="toggleStart()" title="Menu GeniOS / Windows">
+      <button class="win-start-btn" onclick="toggleStart()" title="Centre GeniOS">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
           <rect x="2" y="2" width="9" height="9" fill="#38bdf8"/>
           <rect x="13" y="2" width="9" height="9" fill="#7dd3fc"/>
@@ -1902,7 +1923,7 @@
             ? `toggleItemSelection(${nameArg}, event)`
             : (item.type === "dir"
               ? `navigateExp(${pathArg})`
-              : `launchApp(${nameArg})`);
+              : `openFile(${htmlArg(nextDirPath)}, ${nameArg})`);
 
           const visual = item.type === "dir"
             ? `<div class="exp-yellow-folder"></div>`
@@ -2040,6 +2061,35 @@
       } catch (error) {
         log.textContent = "Échec de l'installation : " + error.message;
       }
+    }
+
+    async function openFile(path, name) {
+      const stage=document.getElementById("viewerStage");
+      const ext=String(name).split(".").pop().toLowerCase();
+      const url=`${FS_API_BASE}/api/file?path=${encodeURIComponent(path)}`;
+      document.getElementById("viewerTitle").textContent="LECTEUR GENIOS // "+ext.toUpperCase();
+      document.getElementById("viewerFileName").textContent=name;
+      document.getElementById("viewerDownload").onclick=()=>{const a=document.createElement("a");a.href=url;a.download=name;a.click();};
+      stage.replaceChildren(); openWindow("win-viewer");
+      try {
+        if(["txt","md","log","csv","json"].includes(ext)){
+          const response=await fetch(url,{cache:"no-store"});
+          if(!response.ok)throw new Error("Lecture impossible ("+response.status+")");
+          const value=await response.text();
+          if(value.length>2*1024*1024)throw new Error("Aperçu texte limité à 2 Mo.");
+          const area=document.createElement("textarea");area.className="viewer-text";area.readOnly=true;area.value=value;area.setAttribute("aria-label","Contenu de "+name);stage.appendChild(area);
+        } else if(ext==="pdf"){
+          const frame=document.createElement("iframe");frame.title="Document PDF "+name;frame.src=url;stage.appendChild(frame);
+        } else if(["png","jpg","jpeg","gif","webp","bmp"].includes(ext)){
+          const img=document.createElement("img");img.alt=name;img.src=url;stage.appendChild(img);
+        } else if(["mp3","wav","ogg","flac","m4a"].includes(ext)){
+          const audio=document.createElement("audio");audio.controls=true;audio.preload="metadata";audio.src=url;stage.appendChild(audio);
+        } else if(["mp4","webm","ogv","mov"].includes(ext)){
+          const video=document.createElement("video");video.controls=true;video.preload="metadata";video.playsInline=true;video.src=url;stage.appendChild(video);
+        } else {
+          const note=document.createElement("div");note.className="viewer-note";note.textContent="Aucun lecteur intégré pour ce format. Le téléchargement reste disponible.";stage.appendChild(note);
+        }
+      } catch(error){const note=document.createElement("div");note.className="viewer-note";note.textContent="Impossible d'ouvrir ce fichier : "+error.message;stage.appendChild(note);}
     }
 
     async function launchApp(name) {
