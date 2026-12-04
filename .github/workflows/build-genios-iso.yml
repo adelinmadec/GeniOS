@@ -71,6 +71,13 @@ jobs:
             fi
           done
 
+          # Linux requests kernel modules through /sbin/modprobe by default.
+          for cmd in modprobe insmod rmmod lsmod; do
+            if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
+              ln -sf /bin/busybox "work/rootfs/sbin/$cmd"
+            fi
+          done
+
           MKFS_BIN="$(command -v mkfs.ext4 || true)"
           [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
           if [ ! -e "$MKFS_BIN" ]; then
