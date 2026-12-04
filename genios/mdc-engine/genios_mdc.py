@@ -442,7 +442,7 @@ def interactive_mdc_menu():
 
 
 def autoboot():
-    """Launch the configured startup app in the background, then return to init."""
+    """Launch the configured startup app after the graphical session is ready."""
     startup = get_startup_app()
     if not startup:
         return 0
