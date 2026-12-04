@@ -93,6 +93,12 @@ else
     printf "${RED}Python 3 absent : les services GeniOS ne peuvent pas démarrer. ${RESET}\n"
 fi
 
+# Launch the configured .MDC startup application without blocking the console.
+if command -v python3 >/dev/null 2>&1 && [ -f /opt/genios/Settings/startup.cfg ]; then
+    python3 /usr/local/bin/genios_mdc.py autoboot \
+        >/opt/genios/Cache/autoboot.log 2>&1 || true
+fi
+
 # 4. Optional optical media mount; never mount an internal disk automatically.
 for cddev in /dev/sr0 /dev/cdrom /dev/hdc; do
     if [ -b "$cddev" ] && mount -t iso9660 -o ro "$cddev" /mnt/iso 2>/dev/null; then
