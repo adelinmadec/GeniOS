@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start Xorg, a lightweight window manager and the GeniOS WebKit desktop.
+# Start Xorg, Openbox and the native Java GeniOS desktop.
 set -u
 LOG=/opt/genios/Cache/graphical-session.log
 mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
@@ -19,9 +19,12 @@ fi
 
 "$XORG" :0 vt1 -keeptty -nolisten tcp -noreset >>"$LOG" 2>&1 &
 X_PID=$!
+WM_PID=""
 cleanup() {
-    kill "$WM_PID" "$X_PID" 2>/dev/null || true
-    wait "$WM_PID" "$X_PID" 2>/dev/null || true
+    [ -z "$WM_PID" ] || kill "$WM_PID" 2>/dev/null || true
+    kill "$X_PID" 2>/dev/null || true
+    [ -z "$WM_PID" ] || wait "$WM_PID" 2>/dev/null || true
+    wait "$X_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
@@ -41,8 +44,8 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
-# WebKit subprocesses run without root privileges.
-su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1; dbus-run-session -- /usr/bin/python3 /usr/local/bin/genios-nebula.py' >>"$LOG" 2>&1
+# The desktop and its native applications run as the unprivileged GeniOS user.
+su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; exec /usr/bin/java -Dfile.encoding=UTF-8 -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
-echo "Nebula terminé : $STATUS" >>"$LOG"
+echo "Bureau Java GeniOS terminé : $STATUS" >>"$LOG"
 exit "$STATUS"
