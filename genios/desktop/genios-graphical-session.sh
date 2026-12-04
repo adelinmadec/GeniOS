@@ -2,7 +2,7 @@
 # Start Xorg, a lightweight window manager and the GeniOS WebKit desktop.
 set -u
 LOG=/opt/genios/Cache/graphical-session.log
-mkdir -p /run /tmp/.X11-unix /opt/genios/Cache
+mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
 : > "$LOG"
 export DISPLAY=:0
 export XDG_RUNTIME_DIR=/run/user/1000
