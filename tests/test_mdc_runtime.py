@@ -55,7 +55,7 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertIsNone(MDC.get_startup_app())
 
     def test_runs_a_shell_entrypoint(self):
-        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\nexit 0\\n"})
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\nexit 0\n"})
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertEqual(MDC.run_mdc("Hello"), 0)
 
