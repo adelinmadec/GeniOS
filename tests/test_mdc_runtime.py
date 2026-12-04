@@ -61,7 +61,7 @@ class MdcRuntimeTests(unittest.TestCase):
 
     def test_autoboot_spawns_the_configured_application(self):
         from unittest.mock import patch
-        self.make_archive(self.source, {"run.sh": "#!/bin/sh\\necho startup\\n"})
+        self.make_archive(self.source, {"run.sh": "#!/bin/sh\necho startup\n"})
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertTrue(MDC.set_startup_app("Hello.MDC"))
         with patch.object(MDC.subprocess, "Popen") as spawn:
