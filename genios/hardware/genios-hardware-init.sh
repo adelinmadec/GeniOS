@@ -16,7 +16,7 @@ for bus in pci usb; do
         alias="$(cat "$device/modalias" 2>/dev/null)"
         [ -n "$alias" ] || continue
         if command -v modprobe >/dev/null 2>&1; then
-            modprobe -b "$alias" >>"$LOG" 2>&1 || true
+            modprobe "$alias" >>"$LOG" 2>&1 || true
         fi
     done
 done
