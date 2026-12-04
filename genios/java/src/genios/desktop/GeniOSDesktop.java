@@ -453,38 +453,54 @@ public final class GeniOSDesktop {
         output.setCaretColor(CYAN);
         output.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
         JTextField input=new JTextField();
+        Path[] workingDirectory={HOME};
         panel.add(new JScrollPane(output),BorderLayout.CENTER);
         panel.add(input,BorderLayout.SOUTH);
         w.setContentPane(panel);
-        try {
-            ProcessBuilder builder=new ProcessBuilder("/bin/sh","-i");
-            builder.directory(HOME.toFile());
-            builder.redirectErrorStream(true);
-            builder.environment().put("HOME",HOME.toString());
-            Process process=builder.start();
-            Thread reader=new Thread(()->{
-                try(BufferedReader stream=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
-                    String line;
-                    while((line=stream.readLine())!=null){
-                        String text=line;
-                        SwingUtilities.invokeLater(()->{output.append(text+"\\n");output.setCaretPosition(output.getDocument().getLength());});
+        output.append("Terminal GeniOS — utilisateur genios\n");
+        input.addActionListener(event->{
+            String command=input.getText().trim();
+            input.setText("");
+            if(command.isEmpty())return;
+            output.append(workingDirectory[0]+" $ "+command+"\n");
+            if(command.equals("exit")){w.dispose();return;}
+            if(command.equals("pwd")){
+                output.append(workingDirectory[0]+"\n");
+                return;
+            }
+            if(command.equals("cd")||command.startsWith("cd ")){
+                String target=command.length()>2?command.substring(3).trim():HOME.toString();
+                try{
+                    Path candidate=Paths.get(target);
+                    if(!candidate.isAbsolute())candidate=workingDirectory[0].resolve(candidate);
+                    Path resolved=candidate.toRealPath();
+                    if(!Files.isDirectory(resolved))throw new IOException("Ce chemin n'est pas un dossier.");
+                    if(!safePath(resolved))throw new IOException("Accès refusé hors des dossiers utilisateur et du stockage externe.");
+                    workingDirectory[0]=resolved;
+                }catch(Exception ex){output.append("cd : "+ex.getMessage()+"\n");}
+                return;
+            }
+            final Path directory=workingDirectory[0];
+            Thread worker=new Thread(()->{
+                try{
+                    ProcessBuilder builder=new ProcessBuilder("/bin/sh","-c",command);
+                    builder.directory(directory.toFile());
+                    builder.redirectErrorStream(true);
+                    Process process=builder.start();
+                    try(BufferedReader stream=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                        String line;
+                        while((line=stream.readLine())!=null){
+                            String text=line;
+                            SwingUtilities.invokeLater(()->{output.append(text+"\n");output.setCaretPosition(output.getDocument().getLength());});
+                        }
                     }
-                }catch(IOException ex){SwingUtilities.invokeLater(()->output.append("Terminal : "+ex.getMessage()+"\\n"));}
-            },"GeniOS-Terminal-Reader");
-            reader.setDaemon(true);reader.start();
-            input.addActionListener(event->{
-                String command=input.getText();
-                input.setText("");
-                try {
-                    process.getOutputStream().write((command+"\\n").getBytes(StandardCharsets.UTF_8));
-                    process.getOutputStream().flush();
-                }catch(IOException ex){output.append("Terminal fermé : "+ex.getMessage()+"\\n");}
-            });
-            w.addInternalFrameListener(new InternalFrameAdapter(){
-                @Override public void internalFrameClosed(InternalFrameEvent event){process.destroy();}
-            });
-            output.append("Terminal GeniOS — utilisateur genios\\n");
-        }catch(IOException ex){output.setText("Impossible de démarrer le terminal : "+ex.getMessage());}
+                    int status=process.waitFor();
+                    SwingUtilities.invokeLater(()->output.append("[code "+status+"]\n"));
+                }catch(Exception ex){SwingUtilities.invokeLater(()->output.append("Erreur : "+ex.getMessage()+"\n"));}
+            },"GeniOS-Terminal-Command");
+            worker.setDaemon(true);
+            worker.start();
+        });
         w.revalidate();w.repaint();
     }
 
