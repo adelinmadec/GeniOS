@@ -212,6 +212,45 @@ jobs:
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
+          sudo chroot work/rootfs /usr/bin/python3 - <<'PY'
+          import json, os, subprocess, sys, time, urllib.request
+          os.chdir("/")
+          env = os.environ.copy()
+          env["GENIOS_FS_PORT"] = "18080"
+          api = subprocess.Popen([sys.executable, "/usr/local/bin/genios_fs_api.py"], env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          env_ui = os.environ.copy()
+          env_ui["GENIOS_UI_PORT"] = "18081"
+          ui = subprocess.Popen([sys.executable, "/usr/local/bin/genios_ui_server.py"], env=env_ui,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          try:
+              checks = [
+                  ("http://127.0.0.1:18080/api/ping", "GeniOS"),
+                  ("http://127.0.0.1:18081/healthz", "GeniOS UI"),
+              ]
+              for url, expected in checks:
+                  last_error = None
+                  for attempt in range(30):
+                      try:
+                          with urllib.request.urlopen(url, timeout=1) as response:
+                              data = json.loads(response.read().decode("utf-8"))
+                          if expected not in json.dumps(data):
+                              raise RuntimeError("Réponse inattendue : " + repr(data))
+                          print("Service OK :", url)
+                          break
+                      except Exception as exc:
+                          last_error = exc
+                          time.sleep(0.2)
+                  else:
+                      raise RuntimeError("Service inaccessible : " + url + " / " + repr(last_error))
+          finally:
+              for process in (api, ui):
+                  process.terminate()
+                  try:
+                      process.wait(timeout=3)
+                  except subprocess.TimeoutExpired:
+                      process.kill()
+          PY
           test -f work/rootfs/init
 
           cat << 'EOF' > work/iso/boot/grub/grub.cfg
