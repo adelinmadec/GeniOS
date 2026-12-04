@@ -116,6 +116,10 @@ printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 
 # 5. Give the interactive console a real controlling terminal.
 if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
+    # Become a session leader before acquiring the real controlling terminal.
+    if /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx setsid; then
+        exec /bin/busybox setsid /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
+    fi
     exec /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
 fi
 
