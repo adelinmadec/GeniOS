@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[1];GAME=ROOT/"games/frontier3d"
 class FrontierPackageTests(unittest.TestCase):
  def test_manifest_declares_threejs_game(self):
   t=(GAME/"manifest.txt").read_text(encoding="utf-8")
-  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.1.0",t)
+  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.2.0",t)
   self.assertIn("ENGINE=THREEJS_WEBGL1",t)
  def test_real_models_are_embedded_glb(self):
   for n in ("CesiumMan.glb","Fox.glb"):
