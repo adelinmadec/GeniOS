@@ -2,7 +2,9 @@ name: Build GeniOS ISO
 
 on:
   workflow_dispatch:
-
+  push:
+    branches:
+      - main
 concurrency:
   group: genios-iso-build-${{ github.ref }}
   cancel-in-progress: true
