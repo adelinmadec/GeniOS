@@ -1,0 +1,24 @@
+name: Inspect Frontier 3D character pack
+on:
+  push:
+    branches: [frontier3d-pc-mobile]
+    paths:
+      - 'tools/inspect_frontier3d_character_pack.py'
+      - '.github/workflows/inspect-frontier3d-character-pack.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and inspect avatar archive
+        run: python3 tools/inspect_frontier3d_character_pack.py
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frontier3D-character-pack-report
+          path: build/frontier3d-character-pack/character-pack-report.json
+          if-no-files-found: error
+          retention-days: 14
