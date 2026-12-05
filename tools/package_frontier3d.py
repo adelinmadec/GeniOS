@@ -10,7 +10,7 @@ def main():
   p=SOURCE/name
   if not p.is_file() or not p.stat().st_size:raise SystemExit(f"Missing required asset: {p}")
  html=(SOURCE/"index.html").read_text(encoding="utf-8")
- if "GLTFLoader" not in html or "assets/CesiumMan.glb" not in html or "assets/Fox.glb" not in html:raise SystemExit("Real local GLB models are not loaded")
+ if "GLTFLoader" not in html or "loadLocalModel" not in html or "parseAsync" not in html:raise SystemExit("Embedded local GLB model loader is missing")
  if "function attack()" not in html or 'id="joy"' not in html:raise SystemExit("Combat or touch controls missing")
  if "getContext('webgl'" not in html and "getContext('webgl2'" not in html:raise SystemExit("WebGL 1/2 compatibility context missing")
  for name in REQUIRED:
