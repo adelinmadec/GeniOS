@@ -35,3 +35,10 @@ Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans Geni
 - Le joystick reste à gauche et les boutons d'action à droite en paysage.
 - L'animation de marche du personnage est arrêtée lorsque le joystick et le clavier ne demandent aucun déplacement.
 - En portrait, l'écran de rotation s'affiche dès l'ouverture, avant le menu de démarrage.
+
+
+## Correctifs gameplay 2.2.5
+- Déplacement tactile plus réactif avec accélération/freinage progressifs, vitesse de marche et sprint augmentées.
+- Axe horizontal du joystick inversé pour que pousser à droite déplace le personnage à droite.
+- Animation de coup au corps à corps avec mouvement du torse et des os de bras détectés sur le modèle.
+- Aucun message/toast n'apparaît lorsqu'une attaque ne touche aucune créature.
