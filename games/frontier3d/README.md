@@ -1,22 +1,28 @@
-# FRONTIER 3D — jeu monde ouvert pour GeniOS
+# FRONTIER 3D — GeniOS
 
-FRONTIER est un prototype jouable en 3D conçu comme application Web .MDC autonome.
-Il utilise WebGL natif du navigateur intégré de GeniOS : aucune bibliothèque distante,
-aucun compte et aucune connexion Internet ne sont nécessaires.
+FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone.
 
-## Fonctionnalités
-- Monde ouvert procédural : plaines, forêt, rivière, village, ruines et relais ancien.
-- Personnage 3D à la troisième personne avec déplacement, course et caméra orientable.
-- Objets 3D : arbres, rochers, maisons, piliers, cristaux, animaux, eau et structures.
-- Exploration et interaction : cristaux à collecter, PNJ, relais et mission principale.
-- Cycle jour/crépuscule/nuit, mini-carte, HUD et commandes tactiles.
-- Commandes clavier : WASD, souris, E et Shift.
+## Gameplay
+- Personnage humanoïde 3D animé (Cesium Man, vrai modèle GLB riggé).
+- Meute de renards hostiles 3D avec animations Survey / Walk / Run.
+- IA de poursuite et attaques au contact, santé, combat, éliminations et victoire.
+- Monde généré en JavaScript : terrain vallonné, rivière, forêt, village, ruines et relais.
+- Cristaux à récupérer, mini-carte et mission principale.
+- PC : WASD, souris, clic gauche / ESPACE pour attaquer, E pour utiliser, Shift pour courir.
+- Téléphone : joystick à gauche, glissement à droite pour orienter la caméra,
+  boutons tactiles Attaque / Courir / Utiliser. Interface portrait et paysage.
 
-## Construire le paquet
-Le paquet final est dist/Frontier3D.MDC. Il s'agit d'une archive ZIP avec extension
-.MDC, conformément au moteur GeniOS. Le manifeste texte est prioritaire.
+## Modèles, moteur et licences
+- Cesium Man : © 2017 Cesium, CC BY 4.0.
+- Fox : modèle PixelMannen (CC0), rigging/animation tomkranis (CC BY 4.0),
+  conversion glTF AsoboStudio et scurest (CC BY 4.0).
+- Three.js r180 : MIT License.
+Les modèles GLB et le moteur Three.js sont embarqués dans le paquet .MDC :
+aucune ressource distante n'est nécessaire au lancement. Les scripts de téléchargement
+vérifient les empreintes Git blob des fichiers sources.
 
+## Construction
+    python3 tools/fetch_frontier3d_assets.py
     python3 tools/package_frontier3d.py
 
-Dans GeniOS : Applications → Installer → choisir Frontier3D.MDC.
-Le rendu 3D dépend du support WebGL du pilote graphique et de WebKitGTK installé.
+Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans GeniOS.

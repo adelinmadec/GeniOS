@@ -1,13 +1,21 @@
 from pathlib import Path
 import unittest
-ROOT = Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[1];GAME=ROOT/"games/frontier3d"
 class FrontierPackageTests(unittest.TestCase):
-    def test_manifest_declares_html_entrypoint(self):
-        text = (ROOT / "games/frontier3d/manifest.txt").read_text()
-        self.assertIn("ENTRY=index.html", text)
-        self.assertIn("TYPE=GAME", text)
-    def test_game_has_local_webgl_runtime_and_controls(self):
-        html = (ROOT / "games/frontier3d/index.html").read_text()
-        for token in ("getContext('webgl'", "requestAnimationFrame", "crystalObjects", "terrainHeight", "function interact()"):
-            self.assertIn(token, html)
-        self.assertNotIn("https://", html)
+ def test_manifest_declares_threejs_game(self):
+  t=(GAME/"manifest.txt").read_text(encoding="utf-8")
+  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.0.0",t)
+ def test_real_models_are_embedded_glb(self):
+  for n in ("CesiumMan.glb","Fox.glb"):
+   p=GAME/"assets"/n
+   if p.exists():self.assertTrue(p.read_bytes().startswith(b"glTF"))
+ def test_combat_mobile_and_local_models(self):
+  h=(GAME/"index.html").read_text(encoding="utf-8")
+  for token in ("GLTFLoader","assets/CesiumMan.glb","assets/Fox.glb","function attack()",'id="joy"','id="attack"',"function useAction()"):self.assertIn(token,h)
+  self.assertNotIn("https://",h)
+ def test_asset_fetcher_pins_sources(self):
+  s=(ROOT/"tools/fetch_frontier3d_assets.py").read_text(encoding="utf-8")
+  self.assertIn("git_blob_sha",s);self.assertIn("GLTFLoader.js",s)
+ def test_package_script_contains_models_and_engine(self):
+  s=(ROOT/"tools/package_frontier3d.py").read_text(encoding="utf-8")
+  self.assertIn("assets/CesiumMan.glb",s);self.assertIn("vendor/three.module.js",s)

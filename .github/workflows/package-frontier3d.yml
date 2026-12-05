@@ -5,6 +5,7 @@ on:
     paths:
       - 'games/frontier3d/**'
       - 'tools/package_frontier3d.py'
+      - 'tools/fetch_frontier3d_assets.py'
       - 'tests/test_frontier3d.py'
       - '.github/workflows/package-frontier3d.yml'
   workflow_dispatch:
@@ -15,19 +16,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate source and package
+      - name: Fetch pinned offline 3D runtime and models
+        run: python3 tools/fetch_frontier3d_assets.py
+      - name: Validate and package
         run: |
           python3 -m unittest tests/test_frontier3d.py -v
           python3 tools/package_frontier3d.py
           python3 - <<'PY'
           from zipfile import ZipFile
-          p='dist/Frontier3D.MDC'
-          with ZipFile(p) as z:
+          with ZipFile('dist/Frontier3D.MDC') as z:
               assert z.testzip() is None
               names=set(z.namelist())
-              assert {'manifest.txt','index.html'} <= names
+              assert {'manifest.txt','index.html','assets/CesiumMan.glb','assets/Fox.glb'} <= names
               assert 'ENTRY=index.html' in z.read('manifest.txt').decode()
-          print('MDC archive integrity and manifest: OK')
+          print('MDC archive, real GLB models and manifest: OK')
           PY
       - name: Upload Frontier3D.MDC
         uses: actions/upload-artifact@v4
