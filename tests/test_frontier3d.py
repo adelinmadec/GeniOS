@@ -21,3 +21,11 @@ class FrontierPackageTests(unittest.TestCase):
  def test_package_script_contains_models_and_engine(self):
   s=(ROOT/"tools/package_frontier3d.py").read_text(encoding="utf-8")
   self.assertIn("assets/CesiumMan.glb",s);self.assertIn("vendor/three.module.js",s)
+ def test_modern_combat_hud_and_restart_regressions(self):
+  h=(GAME/"index.html").read_text(encoding="utf-8")
+  self.assertIn("#toast{position:absolute;top:255px;left:12px;",h)
+  self.assertIn("if(!target)return;",h)
+  self.assertIn("if(!started||mobile)return;",h)
+  self.assertIn("function animatePlayer(",h)
+  self.assertIn("function resetGame()",h)
+  self.assertNotIn("Aucune créature dans ta portée",h)
