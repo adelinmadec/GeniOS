@@ -372,7 +372,7 @@ class GeniFSHandler(BaseHTTPRequestHandler):
                     if move:
                         shutil.move(source, target)
                     elif os.path.isdir(source):
-                        shutil.copytree(source, target, symlinks=False)
+                        shutil.copytree(source, target, symlinks=True)
                     else:
                         shutil.copy2(source, target)
                 self._send_json(200, {"ok": True, "transferred": len(resolved)})
