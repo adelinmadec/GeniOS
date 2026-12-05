@@ -16,7 +16,7 @@ FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone.
 - Cesium Man : © 2017 Cesium, CC BY 4.0.
 - Fox : modèle PixelMannen (CC0), rigging/animation tomkranis (CC BY 4.0),
   conversion glTF AsoboStudio et scurest (CC BY 4.0).
-- Three.js r180 : MIT License.
+- Three.js r160 : MIT License, version retenue pour garder la compatibilité WebGL 1 sur les anciens GPU.
 Les modèles GLB et le moteur Three.js sont embarqués dans le paquet .MDC :
 aucune ressource distante n'est nécessaire au lancement. Les scripts de téléchargement
 vérifient les empreintes Git blob des fichiers sources.
