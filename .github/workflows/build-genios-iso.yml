@@ -276,7 +276,7 @@ jobs:
           done
           test -S work/rootfs/tmp/.X11-unix/X97
           sudo chroot work/rootfs /bin/sh -c \
-            'DISPLAY=:97 exec /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test'
+            'JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export JAVA_HOME; export LD_LIBRARY_PATH="$JAVA_HOME/lib:$JAVA_HOME/lib/server"; DISPLAY=:97 exec "$JAVA_HOME/bin/java" -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test'
           sudo kill "$XVFB_PID" 2>/dev/null || true
           trap - EXIT
 
