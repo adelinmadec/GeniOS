@@ -9,6 +9,7 @@ export GDK_BACKEND=x11
 export XDG_RUNTIME_DIR=/run/user/1000
 mkdir -p "$XDG_RUNTIME_DIR"
 chown 1000:1000 "$XDG_RUNTIME_DIR"
+rm -f "$XDG_RUNTIME_DIR/genios-desktop.ready"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 XORG=/usr/bin/Xorg
@@ -52,9 +53,17 @@ sleep 1
 # optional startup .MDC app so its window appears above the ready desktop.
 su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1 &
 JAVA_PID=$!
-sleep 2
-if kill -0 "$JAVA_PID" 2>/dev/null && [ -x /usr/local/bin/genios_mdc.py ]; then
+# Wait for the Java desktop to report that its main window is visible.
+i=0
+while [ ! -f "$XDG_RUNTIME_DIR/genios-desktop.ready" ] && [ "$i" -lt 20 ]; do
+    kill -0 "$JAVA_PID" 2>/dev/null || { echo "Bureau Java arrêté avant son initialisation" >>"$LOG"; break; }
+    sleep 0.5
+    i=$((i + 1))
+done
+if [ -f "$XDG_RUNTIME_DIR/genios-desktop.ready" ] && kill -0 "$JAVA_PID" 2>/dev/null && [ -x /usr/local/bin/genios_mdc.py ]; then
     su -s /bin/sh genios -c '/usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' >>"$LOG" 2>&1 || true
+else
+    echo "Application de démarrage ignorée : bureau Java non prêt." >>"$LOG"
 fi
 wait "$JAVA_PID"
 STATUS=$?
