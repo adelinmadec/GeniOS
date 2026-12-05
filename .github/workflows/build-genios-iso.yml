@@ -67,7 +67,8 @@ jobs:
             xfonts-base \
             mpv \
             poppler-utils \
-            squashfs-tools \\\n            openjdk-21-jdk \\\n            xvfb
+            squashfs-tools \
+            openjdk-21-jdk \\\n            xvfb
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
