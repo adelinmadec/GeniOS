@@ -326,12 +326,21 @@ jobs:
             echo "Attention : modules noyau absents pour $KERNEL_VERSION"
           fi
 
-          # Include firmware blobs for common laptop Wi-Fi, Bluetooth, audio and GPU devices.
-          # The kernel loads only the firmware it needs at runtime.
+          # Include firmware for common laptop hardware without copying every
+          # server/datacenter device blob. Keeping the initramfs compact is
+          # essential: very large initrds can exceed bootloader memory limits.
           if [ -d /lib/firmware ]; then
-            mkdir -p work/rootfs/lib
-            cp -a /lib/firmware work/rootfs/lib/
-            echo "Firmware embarqué : $(find work/rootfs/lib/firmware -type f | wc -l) fichiers"
+            mkdir -p work/rootfs/lib/firmware
+            for pattern in b43 b43legacy brcm intel i915 amdgpu radeon nouveau \
+                           ath* rtl* rtw* iwlwifi-* mediatek* mt* qca qcom \
+                           ti-connectivity; do
+              for firmware_path in /lib/firmware/$pattern; do
+                [ -e "$firmware_path" ] || continue
+                cp -a "$firmware_path" work/rootfs/lib/firmware/
+              done
+            done
+            echo "Firmware sélectionné : $(find work/rootfs/lib/firmware -type f | wc -l) fichiers"
+            du -sh work/rootfs/lib/firmware
           else
             echo "Attention : /lib/firmware absent sur le runner"
           fi
@@ -348,6 +357,12 @@ jobs:
           # Create the initramfs only after all runtime files have been copied.
           sudo bash -o pipefail -c 'cd work/rootfs && find . -print0 | cpio --null -o --format=newc | gzip -9 > ../iso/boot/initrd.img'
           test -s work/iso/boot/initrd.img
+          INITRD_BYTES=$(stat -c '%s' work/iso/boot/initrd.img)
+          echo "Taille initramfs compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
+          if [ "$INITRD_BYTES" -gt 858993459 ]; then
+            echo "Erreur : initramfs supérieur à 819 MiB ; risque de dépasser les limites de chargement du bootloader."
+            exit 1
+          fi
           gzip -t work/iso/boot/initrd.img
           gzip -dc work/iso/boot/initrd.img | cpio -it --quiet | awk '($0 == "init" || $0 == "./init") { found=1 } END { exit !found }'
           echo "Initramfs vérifié : archive gzip et /init présents"
