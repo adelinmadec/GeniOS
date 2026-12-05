@@ -1,10 +1,11 @@
 #!/bin/sh
-# Start Xorg, Openbox and the native Java GeniOS desktop.
+# Start Xorg, Openbox and the HTML/CSS/JavaScript GeniOS Nebula desktop.
 set -u
 LOG=/opt/genios/Cache/graphical-session.log
 mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
 : > "$LOG"
 export DISPLAY=:0
+export GDK_BACKEND=x11
 export XDG_RUNTIME_DIR=/run/user/1000
 mkdir -p "$XDG_RUNTIME_DIR"
 chown 1000:1000 "$XDG_RUNTIME_DIR"
@@ -29,13 +30,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 i=0
-while [ ! -S /tmp/.X11-unix/X0 ] && [ "$i" -lt 20 ]; do
+while [ ! -S /tmp/.X11-unix/X0 ] && [ "$i" -lt 25 ]; do
     kill -0 "$X_PID" 2>/dev/null || { echo "Xorg a échoué" >>"$LOG"; exit 1; }
     sleep 1
     i=$((i + 1))
 done
 if [ ! -S /tmp/.X11-unix/X0 ]; then
-    echo "Socket X11 absent après 20 secondes" >>"$LOG"
+    echo "Socket X11 absent après 25 secondes" >>"$LOG"
     exit 1
 fi
 
@@ -44,15 +45,8 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
-# Launch the selected .MDC only after Xorg is ready. This is essential for
-# HTML applications because WebKit needs the graphical DISPLAY.
-if [ -f /opt/genios/Settings/startup.cfg ]; then
-    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; /usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' \
-        >>"$LOG" 2>&1 || true
-fi
-
-# The desktop and its native applications run as the unprivileged GeniOS user.
-su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; exec /usr/bin/java -Dfile.encoding=UTF-8 -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
+# Nebula is the original web desktop, rendered by WebKitGTK.
+su -s /bin/sh genios -c 'export DISPLAY=:0 GDK_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users; exec /usr/bin/python3 /usr/local/bin/genios-nebula.py' >>"$LOG" 2>&1
 STATUS=$?
-echo "Bureau Java GeniOS terminé : $STATUS" >>"$LOG"
+echo "Bureau HTML GeniOS Nebula terminé : $STATUS" >>"$LOG"
 exit "$STATUS"
