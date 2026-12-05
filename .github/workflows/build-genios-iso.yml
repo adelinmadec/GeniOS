@@ -355,7 +355,7 @@ jobs:
           sudo chown -R 0:0 work/rootfs
 
           # Create the initramfs only after all runtime files have been copied.
-          sudo bash -o pipefail -c 'cd work/rootfs && find . -print0 | cpio --null -o --format=newc | xz -T0 -9e > ../iso/boot/initrd.img'
+          sudo bash -o pipefail -c 'cd work/rootfs && find . -print0 | cpio --null -o --format=newc | xz -T1 -6 --check=crc32 > ../iso/boot/initrd.img'
           test -s work/iso/boot/initrd.img
           INITRD_BYTES=$(stat -c '%s' work/iso/boot/initrd.img)
           echo "Taille initramfs XZ compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
