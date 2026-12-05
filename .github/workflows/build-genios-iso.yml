@@ -1,7 +1,13 @@
 name: Build GeniOS ISO
 
-# Manual builds only: finish source/preflight checks before spending runner time.
+# Build automatically when the OS source or its regression tests change.
 on:
+  push:
+    branches: [java-nebula-launcher-2026-12-05]
+    paths:
+      - 'genios/**'
+      - 'tests/**'
+      - '.github/workflows/build-genios-iso.yml'
   workflow_dispatch:
 
 concurrency:
