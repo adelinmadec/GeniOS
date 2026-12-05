@@ -252,10 +252,14 @@ jobs:
           # tree once so cp never copies a file onto itself and symlinks stay local.
           sudo rm -rf work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
           sudo install -d work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
-          sudo cp -aL "$JVM_ROOT/bin" "$JVM_ROOT/lib" "$JVM_ROOT/conf" \
+          # Preserve JRE-internal symlinks instead of dereferencing optional
+          # broken links (e.g. libatk-wrapper.so/src.zip on hosted runners).
+          # Required runtime libraries are copied separately by copy_deps.
+          sudo cp -a "$JVM_ROOT/bin" "$JVM_ROOT/lib" "$JVM_ROOT/conf" \
             work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/
           copy_deps "$JVM_ROOT/bin/java"
-          test -f work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
+          test -x work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/bin/java
+          test -e work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
           # Exercise Swing with a virtual X server inside the chroot.
           # This avoids relying on host X11 sockets being visible in the rootfs.
           sudo mkdir -p work/rootfs/tmp/.X11-unix
