@@ -237,9 +237,6 @@ jobs:
             echo "Erreur : runtime Java introuvable"; exit 1
           fi
           copy_deps "$JAVA_BIN"
-          mkdir -p work/rootfs/usr/bin
-          cp -L "$JAVA_BIN" work/rootfs/usr/bin/java
-          chmod 755 work/rootfs/usr/bin/java
 
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
