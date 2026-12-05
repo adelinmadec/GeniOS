@@ -1,8 +1,8 @@
 NAME=Frontier 3D
 ID=com.genios.frontier3d
-VERSION=2.0.0
+VERSION=2.1.0
 TYPE=GAME
-ENGINE=THREEJS
+ENGINE=THREEJS_WEBGL1
 ENTRY=index.html
 DESCRIPTION=Jeu 3D de survie avec vrais modèles GLB animés, ennemis, combat et commandes tactiles.
 AUTHOR=GeniOS
