@@ -4,19 +4,20 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED,ZipFile
 import sys
 ROOT=Path(__file__).resolve().parents[1];SOURCE=ROOT/"games"/"frontier3d";OUTPUT=ROOT/"dist"/"Frontier3D.MDC"
-REQUIRED=("manifest.txt","index.html","vendor/three.module.js","vendor/three.core.js","vendor/GLTFLoader.js","vendor/BufferGeometryUtils.js","vendor/SkeletonUtils.js","assets/CesiumMan.glb","assets/Fox.glb","LICENSE-CESIUM.txt","LICENSE-FOX.txt")
+REQUIRED=("manifest.txt","index.html","vendor/three.module.js","vendor/GLTFLoader.js","vendor/BufferGeometryUtils.js","vendor/SkeletonUtils.js","assets/CesiumMan.glb","assets/Fox.glb","LICENSE-THREE.txt","LICENSE-CESIUM.txt","LICENSE-FOX.txt")
 def main():
  for name in REQUIRED:
   p=SOURCE/name
   if not p.is_file() or not p.stat().st_size:raise SystemExit(f"Missing required asset: {p}")
  html=(SOURCE/"index.html").read_text(encoding="utf-8")
  if "GLTFLoader" not in html or "assets/CesiumMan.glb" not in html or "assets/Fox.glb" not in html:raise SystemExit("Real local GLB models are not loaded")
- if "function attack()" not in html or "id=\"joy\"" not in html:raise SystemExit("Combat or touch controls missing")
+ if "function attack()" not in html or 'id="joy"' not in html:raise SystemExit("Combat or touch controls missing")
+ if "getContext('webgl'" not in html and "getContext('webgl2'" not in html:raise SystemExit("WebGL 1/2 compatibility context missing")
  for name in REQUIRED:
   p=SOURCE/name
   if p.suffix==".js":
    text=p.read_text(encoding="utf-8")
-   if "from 'three'" in text or "from 'https://'" in text or 'from "https://' in text:raise SystemExit(f"Remote/unresolved import in {name}")
+   if "from 'three'" in text or "from 'https://" in text or 'from "https://' in text:raise SystemExit(f"Remote/unresolved import in {name}")
  for name in ("assets/CesiumMan.glb","assets/Fox.glb"):
   if (SOURCE/name).read_bytes()[:4]!=b"glTF":raise SystemExit(f"Invalid GLB: {name}")
  OUTPUT.parent.mkdir(parents=True,exist_ok=True)
