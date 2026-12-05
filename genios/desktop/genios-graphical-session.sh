@@ -52,7 +52,7 @@ if [ -f /opt/genios/Settings/startup.cfg ]; then
 fi
 
 # The desktop and its native applications run as the unprivileged GeniOS user.
-su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; exec /usr/bin/java -Dfile.encoding=UTF-8 -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
+su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export LD_LIBRARY_PATH="$JAVA_HOME/lib:$JAVA_HOME/lib/server${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; exec /usr/bin/java -Dfile.encoding=UTF-8 -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
 echo "Bureau Java GeniOS terminé : $STATUS" >>"$LOG"
 exit "$STATUS"
