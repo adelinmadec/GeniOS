@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start Xorg, Openbox and the HTML/CSS/JavaScript GeniOS Nebula desktop.
+# Start Xorg, Openbox and the native Java GeniOS Nebula desktop.
 set -u
 LOG=/opt/genios/Cache/graphical-session.log
 mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
@@ -45,8 +45,8 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
-# Nebula is the original web desktop, rendered by WebKitGTK.
-su -s /bin/sh genios -c 'export DISPLAY=:0 GDK_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users; exec /usr/bin/python3 /usr/local/bin/genios-nebula.py' >>"$LOG" 2>&1
+# Java/Swing is the primary desktop shell. WebKitGTK remains available to .MDC apps.
+su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
-echo "Bureau HTML GeniOS Nebula terminé : $STATUS" >>"$LOG"
+echo "Bureau Java GeniOS Nebula terminé : $STATUS" >>"$LOG"
 exit "$STATUS"
