@@ -51,7 +51,7 @@ sleep 1
 
 # Java/Swing is the primary desktop shell. Start it first, then launch the
 # optional startup .MDC app so its window appears above the ready desktop.
-su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1 &
+su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin LD_LIBRARY_PATH=/usr/lib/jvm/java-21-openjdk-amd64/lib:/usr/lib/jvm/java-21-openjdk-amd64/lib/server; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1 &
 JAVA_PID=$!
 # Wait for the Java desktop to report that its main window is visible.
 i=0
