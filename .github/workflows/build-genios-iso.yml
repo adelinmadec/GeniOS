@@ -242,7 +242,10 @@ jobs:
           # the chroot never points back to files on the GitHub runner.
           JVM_ROOT="/usr/lib/jvm/java-21-openjdk-amd64"
           test -x "$JVM_ROOT/bin/java"
-          mkdir -p work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
+          # Package payloads may already contain part of this JRE; replace that
+          # tree once so cp never copies a file onto itself and symlinks stay local.
+          sudo rm -rf work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
+          sudo install -d work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
           sudo cp -aL "$JVM_ROOT/bin" "$JVM_ROOT/lib" "$JVM_ROOT/conf" \
             work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/
           copy_deps "$JVM_ROOT/bin/java"
