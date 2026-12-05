@@ -21,6 +21,8 @@ Les modèles GLB et le moteur Three.js sont embarqués dans le paquet .MDC :
 aucune ressource distante n'est nécessaire au lancement. Les scripts de téléchargement
 vérifient les empreintes Git blob des fichiers sources.
 
+Les deux modèles GLB sont également encodés dans le HTML final du MDC et chargés avec `GLTFLoader.parseAsync` : cela évite les erreurs `Failed to fetch` des WebView Android lorsque le paquet est ouvert depuis un URI local ou sans accès réseau. Le chargement depuis `assets/` reste disponible pour les tests de développement.
+
 ## Construction
     python3 tools/fetch_frontier3d_assets.py
     python3 tools/package_frontier3d.py
