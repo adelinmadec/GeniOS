@@ -21,8 +21,18 @@ def main():
  for name in ("assets/CesiumMan.glb","assets/Fox.glb"):
   if (SOURCE/name).read_bytes()[:4]!=b"glTF":raise SystemExit(f"Invalid GLB: {name}")
  OUTPUT.parent.mkdir(parents=True,exist_ok=True)
+ # Embed both GLB models directly in the HTML. This avoids WebView "Failed to fetch"
+ # errors when an MDC is opened from a file/content URI or without network access.
+ import base64,json
+ embedded={"CesiumMan":base64.b64encode((SOURCE/"assets/CesiumMan.glb").read_bytes()).decode("ascii"),
+           "Fox":base64.b64encode((SOURCE/"assets/Fox.glb").read_bytes()).decode("ascii")}
+ embedded_tag='<script id="frontier-models" type="application/json">'+json.dumps(embedded,separators=(",",":"))+'</script>'
+ packaged_html=html.replace("</head>",embedded_tag+"</head>",1)
+ if packaged_html==html:raise SystemExit("Could not inject embedded local 3D models into HTML")
  with ZipFile(OUTPUT,"w",ZIP_DEFLATED,compresslevel=6) as z:
-  for name in REQUIRED:z.write(SOURCE/name,arcname=name)
+  for name in REQUIRED:
+   if name=="index.html":z.writestr(name,packaged_html)
+   else:z.write(SOURCE/name,arcname=name)
  with ZipFile(OUTPUT) as z:
   assert z.testzip() is None
   assert set(z.namelist())==set(REQUIRED)
