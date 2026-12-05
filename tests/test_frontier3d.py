@@ -15,7 +15,7 @@ class FrontierPackageTests(unittest.TestCase):
   for token in ("GLTFLoader","loadLocalModel","parseAsync","function attack()",'id="joy"','id="attack"',"function useAction()","getContext('webgl'"):
    self.assertIn(token,h)
   self.assertNotIn("https://",h)
-  self.assertIn("loadLocalModel",h);self.assertIn("parseAsync",h);self.assertIn('content="landscape"',h);self.assertIn("orientation:portrait",h);self.assertIn("screen.orientation?.lock?.('landscape')",h);self.assertIn("@media (pointer:coarse){",h);self.assertIn("player.mixer.timeScale=l>.08?(speed>7?1.35:1):0;",h);self.assertIn("#menu{display:none!important}",h);self.assertIn("Téléphone (PAYSAGE)",h);self.assertIn("-state.moveX",h);self.assertIn("state.velX",h);self.assertIn("state.attackAnim",h);self.assertIn("player.armBones",h);self.assertIn("if(!target)return;",h)
+  self.assertIn("loadLocalModel",h);self.assertIn("parseAsync",h);self.assertIn('content="landscape"',h);self.assertIn("orientation:portrait",h);self.assertIn("screen.orientation?.lock?.('landscape')",h);self.assertIn("@media (pointer:coarse){",h);self.assertIn("player.mixer.timeScale=l>.015?(sprint?1.55:1.2):0;",h);self.assertIn("#menu{display:none!important}",h);self.assertIn("Téléphone (PAYSAGE)",h);self.assertIn("-state.moveX",h);self.assertIn("state.velX",h);self.assertIn("state.attackAnim",h);self.assertIn("player.armBones",h);self.assertIn("if(!target)return;",h)
  def test_asset_fetcher_pins_sources(self):
   s=(ROOT/"tools/fetch_frontier3d_assets.py").read_text(encoding="utf-8")
   self.assertIn("git_blob_sha",s);self.assertIn("GLTFLoader.js",s);self.assertIn("r160",s)
