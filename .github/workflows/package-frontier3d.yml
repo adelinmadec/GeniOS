@@ -1,7 +1,7 @@
 name: Package Frontier 3D MDC
 on:
   push:
-    branches: [open-world-mdc-demo]
+    branches: [open-world-mdc-demo, frontier3d-pc-mobile]
     paths:
       - 'games/frontier3d/**'
       - 'tools/package_frontier3d.py'
