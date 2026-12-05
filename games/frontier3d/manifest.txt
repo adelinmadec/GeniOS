@@ -1,8 +1,8 @@
 NAME=Frontier 3D
 ID=com.genios.frontier3d
-VERSION=2.2.5
+VERSION=2.2.6
 TYPE=GAME
 ENGINE=THREEJS_WEBGL1
 ENTRY=index.html
-DESCRIPTION=Jeu 3D de survie PC et mobile paysage avec commandes tactiles fluides, joystick corrigé, animation d'attaque, modèles GLB hors ligne et IA ennemie.
+DESCRIPTION=Jeu 3D de survie PC et mobile paysage avec commandes tactiles fluides, monde vivant avec faune et végétation, audio procédural hors ligne, modèles GLB et IA ennemie.
 AUTHOR=GeniOS
