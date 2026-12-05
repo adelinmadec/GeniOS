@@ -1,6 +1,6 @@
 # FRONTIER 3D — GeniOS
 
-FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone.
+FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone. Sur mobile, le jeu se joue obligatoirement en paysage (horizontal).
 
 ## Gameplay
 - Personnage humanoïde 3D animé (Cesium Man, vrai modèle GLB riggé).
@@ -10,7 +10,7 @@ FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone.
 - Cristaux à récupérer, mini-carte, saut permettant d'esquiver les morsures, mission principale, écran de victoire et record sauvegardé localement et affiché dans le HUD.
 - Réglages adaptatifs pour limiter la résolution et l'antialiasing sur les téléphones; rendu plus détaillé sur PC.
 - PC : WASD, souris pour regarder, clic gauche pour attaquer, E pour utiliser, Espace pour sauter, Shift pour sprinter. Interface large dédiée ordinateur.
-- Téléphone : interface optimisée portrait, joystick analogique à gauche, glissement à droite pour orienter la caméra, boutons tactiles Attaque / Saut / Sprint / Utiliser. Verrouillage portrait Android lorsque le WebView l'autorise, avec écran de rotation si le téléphone reste en paysage.
+- Téléphone : interface optimisée paysage, joystick analogique à gauche, glissement à droite pour orienter la caméra, boutons tactiles Attaque / Saut / Sprint / Utiliser. Verrouillage paysage Android lorsque le WebView l'autorise, avec écran de rotation si le téléphone reste en portrait.
 
 ## Modèles, moteur et licences
 - Cesium Man : © 2017 Cesium, CC BY 4.0.
