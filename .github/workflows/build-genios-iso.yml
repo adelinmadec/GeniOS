@@ -250,18 +250,21 @@ jobs:
           test -f work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
           sudo chroot work/rootfs /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
             -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
-          # Exercise Swing with a virtual X server, not merely class loading.
-          Xvfb :97 -screen 0 1280x800x24 -nolisten tcp >/tmp/genios-xvfb.log 2>&1 &
+          # Exercise Swing with a virtual X server inside the chroot.
+          # This avoids relying on host X11 sockets being visible in the rootfs.
+          sudo mkdir -p work/rootfs/tmp/.X11-unix
+          sudo chroot work/rootfs /usr/bin/Xvfb :97 -screen 0 1280x800x24 -nolisten tcp \
+            >/tmp/genios-xvfb.log 2>&1 &
           XVFB_PID=$!
-          trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do
-            [ -S /tmp/.X11-unix/X97 ] && break
-            sleep 0.2
+          trap 'sudo kill "$XVFB_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            [ -S work/rootfs/tmp/.X11-unix/X97 ] && break
+            sleep 0.25
           done
-          sudo chroot work/rootfs /usr/bin/env DISPLAY=:97 \
-            /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
-            -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
-          kill "$XVFB_PID" 2>/dev/null || true
+          test -S work/rootfs/tmp/.X11-unix/X97
+          sudo chroot work/rootfs /bin/sh -c \
+            'DISPLAY=:97 exec /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test'
+          sudo kill "$XVFB_PID" 2>/dev/null || true
           trap - EXIT
 
           cp genios/init/genios-init.sh work/rootfs/init
