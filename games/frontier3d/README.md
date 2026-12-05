@@ -42,3 +42,11 @@ Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans Geni
 - Axe horizontal du joystick inversé pour que pousser à droite déplace le personnage à droite.
 - Animation de coup au corps à corps avec mouvement du torse et des os de bras détectés sur le modèle.
 - Aucun message/toast n'apparaît lorsqu'une attaque ne touche aucune créature.
+
+
+## Améliorations environnement et audio — 2.2.6
+- Végétation plus dense : herbes hautes et fleurs sauvages, avec un chemin de rendu de secours pour les anciens appareils WebGL 1 sans instancing.
+- Faune animée : oiseaux qui tournent au-dessus de la vallée et papillons qui dérivent près du joueur.
+- Ambiance sonore générée localement avec Web Audio : souffle du vent, chants d'oiseaux, pas, coups, impacts, cristaux et activation du relais.
+- Aucun fichier audio distant ni téléchargement au lancement : les sons sont synthétisés par le navigateur après le premier appui sur COMMENCER, pour respecter les restrictions audio des navigateurs mobiles.
+- Audio facultatif : si le navigateur ou la WebView ne prend pas en charge Web Audio, le jeu reste jouable sans son.
