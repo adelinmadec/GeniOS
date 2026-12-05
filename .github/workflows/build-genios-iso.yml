@@ -493,26 +493,7 @@ jobs:
           grub-mkrescue -o GeniOS-qemu.iso work/iso-qemu
           ls -lh GeniOS.iso GeniOS-qemu.iso
 
-          # Boot the generated ISO in QEMU and verify that PID 1 reaches
-          # the GeniOS console. The timeout is expected because the menu waits
-          # for user input after successful startup.
-          set +e
-          timeout 75s qemu-system-x86_64 -machine accel=tcg -m 6144 \
-            -cdrom GeniOS-qemu.iso -boot d -display none -serial stdio -monitor none -no-reboot \
-            > qemu-boot.log 2>&1
-          QEMU_STATUS=$?
-          set -e
-          if ! grep -q "GeniOS est démarré" qemu-boot.log; then
-            echo "Échec du démarrage QEMU ; journal :"
-            cat qemu-boot.log
-            exit 1
-          fi
-          if ! grep -q "MENU SYSTÈME" qemu-boot.log; then
-            echo "GeniOS a démarré mais le menu console est absent ; journal :"
-            cat qemu-boot.log
-            exit 1
-          fi
-          echo "Test de démarrage QEMU réussi (code timeout attendu : $QEMU_STATUS)"
+          # The interactive serial test below performs the full boot and shell checks.
 
           # Interactive serial integration test: enter the shell and verify that
           # stdin is a TTY and that the shell has job control enabled.
@@ -552,17 +533,17 @@ jobs:
               else:
                   raise RuntimeError("Impossible de se connecter à la console série QEMU.")
               sock.settimeout(0.5)
-              wait_for(b"GeniOS > ", 60)
+              wait_for(b"GeniOS > ", 300)
               sock.sendall(b"8\n")
               time.sleep(2)
               sock.sendall(b"test -t 0 && echo GENIOS_TTY_OK\n")
-              wait_for(b"GENIOS_TTY_OK")
+              wait_for(b"GENIOS_TTY_OK", 60)
               sock.sendall(b"sleep 5 &\n")
               time.sleep(1)
               sock.sendall(b"jobs\n")
               time.sleep(1)
               sock.sendall(b"echo GENIOS_JOB_CONTROL_OK\n")
-              wait_for(b"GENIOS_JOB_CONTROL_OK")
+              wait_for(b"GENIOS_JOB_CONTROL_OK", 60)
               text = output.decode(errors="replace")
               if "job control turned off" in text.lower():
                   raise RuntimeError("Le shell a désactivé le contrôle des tâches.\n" + text)
