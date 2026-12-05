@@ -7,10 +7,10 @@ FRONTIER est un jeu d'action-survie 3D pour ordinateur et téléphone.
 - Meute de renards hostiles 3D avec animations Survey / Walk / Run.
 - IA de poursuite et attaques au contact, santé, combat, éliminations et victoire.
 - Monde généré en JavaScript : terrain vallonné, rivière, forêt, village, ruines et relais.
-- Cristaux à récupérer, mini-carte et mission principale.
-- PC : WASD, souris, clic gauche / ESPACE pour attaquer, E pour utiliser, Shift pour courir.
-- Téléphone : joystick à gauche, glissement à droite pour orienter la caméra,
-  boutons tactiles Attaque / Courir / Utiliser. Interface portrait et paysage.
+- Cristaux à récupérer, mini-carte, saut, mission principale, écran de victoire et meilleur score sauvegardé localement.
+- Réglages adaptatifs pour limiter la résolution et l'antialiasing sur les téléphones; rendu plus détaillé sur PC.
+- PC : WASD, souris pour regarder, clic gauche pour attaquer, E pour utiliser, Espace pour sauter, Shift pour sprinter. Interface large dédiée ordinateur.
+- Téléphone : interface optimisée portrait, joystick analogique à gauche, glissement à droite pour orienter la caméra, boutons tactiles Attaque / Saut / Sprint / Utiliser. Verrouillage portrait Android lorsque le WebView l'autorise, avec écran de rotation si le téléphone reste en paysage.
 
 ## Modèles, moteur et licences
 - Cesium Man : © 2017 Cesium, CC BY 4.0.
