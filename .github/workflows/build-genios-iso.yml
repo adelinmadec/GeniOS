@@ -239,6 +239,9 @@ jobs:
             echo "Erreur : runtime Java introuvable"; exit 1
           fi
           copy_deps "$JAVA_BIN"
+          test -x work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/bin/java
+          sudo chroot work/rootfs /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
+            -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
 
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
@@ -346,8 +349,10 @@ jobs:
           sudo chown -R 0:0 work/rootfs
 
           # Keep the full desktop compressed on the ISO; only boot tools and kernel modules stay in RAM.
-          mkdir -p work/rootfs/sbin work/iso/live work/early/{bin,sbin,dev,proc,sys,run,mnt/iso,mnt/root,lib/modules}
-          cp work/rootfs/init work/rootfs/sbin/init
+          sudo mkdir -p work/rootfs/sbin
+          mkdir -p work/iso/live work/early/{bin,sbin,dev,proc,sys,run,mnt/iso,mnt/root,lib/modules}
+          sudo cp work/rootfs/init work/rootfs/sbin/init
+          test -x work/rootfs/sbin/init
           mksquashfs work/rootfs work/iso/live/rootfs.squashfs -comp xz -b 1M -noappend -no-progress
           cp -L "$BUSYBOX_BIN" work/early/bin/busybox
           chmod 755 work/early/bin/busybox
