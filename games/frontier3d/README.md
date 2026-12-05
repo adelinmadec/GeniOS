@@ -28,3 +28,10 @@ Les deux modèles GLB sont également encodés dans le HTML final du MDC et char
     python3 tools/package_frontier3d.py
 
 Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans GeniOS.
+
+
+## Correctifs mobiles 2.2.4
+- Les commandes tactiles sont activées selon la capacité tactile, même lorsque le téléphone en paysage dépasse 680 px CSS.
+- Le joystick reste à gauche et les boutons d'action à droite en paysage.
+- L'animation de marche du personnage est arrêtée lorsque le joystick et le clavier ne demandent aucun déplacement.
+- En portrait, l'écran de rotation s'affiche dès l'ouverture, avant le menu de démarrage.
