@@ -102,18 +102,42 @@ public final class GeniOSDesktop {
     }
 
     private JPanel buildTaskbar() {
-        JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(new Color(5, 12, 24));
-        bar.setBorder(new MatteBorder(1, 0, 0, 0, CYAN));
-        bar.setPreferredSize(new Dimension(10, 46));
-        JButton launcher = button("◈  GENI");
-        launcher.addActionListener(e -> showLauncher());
-        bar.add(launcher, BorderLayout.WEST);
+        JPanel bar = new JPanel(new BorderLayout(8, 0));
+        bar.setBackground(new Color(5, 9, 22, 245));
+        bar.setBorder(new MatteBorder(1, 0, 0, 0, new Color(217, 70, 239, 150)));
+        bar.setPreferredSize(new Dimension(10, 58));
         taskApps.setOpaque(false);
-        bar.add(taskApps, BorderLayout.CENTER);
+        taskApps.setBorder(new EmptyBorder(0, 10, 0, 0));
+        bar.add(taskApps, BorderLayout.WEST);
+        JPanel center = new JPanel(new GridBagLayout());
+        center.setOpaque(false);
+        JButton launcher = new JButton("✦") {
+            private static final long serialVersionUID = 1L;
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth(), h = getHeight();
+                java.awt.geom.Path2D dome = new java.awt.geom.Path2D.Float();
+                dome.moveTo(3, h - 2); dome.lineTo(3, h - 15);
+                dome.quadTo(w / 2.0, -13, w - 3, h - 15);
+                dome.lineTo(w - 3, h - 2); dome.closePath();
+                g.setPaint(new GradientPaint(0, 4, new Color(30, 41, 90), 0, h, new Color(190, 24, 170)));
+                g.fill(dome);
+                g.setColor(new Color(232, 121, 249, 210)); g.setStroke(new BasicStroke(1.5f)); g.draw(dome);
+                g.setFont(new Font("SansSerif", Font.BOLD, 25));
+                FontMetrics fm = g.getFontMetrics(); g.setColor(Color.WHITE);
+                g.drawString("✦", (w - fm.stringWidth("✦")) / 2, h - 17);
+                g.dispose();
+            }
+        };
+        launcher.setPreferredSize(new Dimension(78, 58));
+        launcher.setContentAreaFilled(false); launcher.setBorderPainted(false); launcher.setFocusPainted(false);
+        launcher.setToolTipText("Ouvrir le lanceur GeniOS");
+        launcher.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        launcher.addActionListener(e -> showLauncher());
+        center.add(launcher); bar.add(center, BorderLayout.CENTER);
         clockLabel = new JLabel();
-        clockLabel.setForeground(TEXT);
-        clockLabel.setBorder(new EmptyBorder(0, 12, 0, 18));
+        clockLabel.setForeground(TEXT); clockLabel.setBorder(new EmptyBorder(0, 12, 0, 18));
         clockLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
         clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
         bar.add(clockLabel, BorderLayout.EAST);
@@ -146,15 +170,66 @@ public final class GeniOSDesktop {
     }
 
     private void showLauncher() {
-        JPopupMenu menu = new JPopupMenu();
-        addMenu(menu,"Explorateur",() -> openExplorer(HOME));
-        addMenu(menu,"Applications .MDC",this::openMdcManager);
-        addMenu(menu,"Paramètres",this::openSettings);
-        addMenu(menu,"Terminal",this::openTerminal);
-        addMenu(menu,"À propos de GeniOS",this::about);
-        menu.show(frame, 8, frame.getHeight()-menu.getPreferredSize().height-48);
+        JDialog dialog = new JDialog(frame, "GeniOS Nebula", false);
+        dialog.setUndecorated(true);
+        JPanel shell = new JPanel(new BorderLayout(0, 12));
+        shell.setBackground(new Color(8, 13, 30, 248));
+        shell.setBorder(new CompoundBorder(new LineBorder(new Color(217, 70, 239, 190), 1, true),
+                new EmptyBorder(16, 18, 16, 18)));
+        JPanel heading = new JPanel(new BorderLayout()); heading.setOpaque(false);
+        JLabel title = new JLabel("✦  GENIOS NEBULA");
+        title.setForeground(new Color(244, 114, 252)); title.setFont(new Font("SansSerif", Font.BOLD, 17));
+        JLabel subtitle = new JLabel("Espace des applications");
+        subtitle.setForeground(new Color(165, 190, 220)); subtitle.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2)); titles.setOpaque(false);
+        titles.add(title); titles.add(subtitle); heading.add(titles, BorderLayout.WEST);
+        JTextField search = new JTextField(); search.setToolTipText("Rechercher une application");
+        search.setBackground(PANEL); search.setForeground(TEXT); search.setCaretColor(Color.WHITE);
+        search.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,90),1,true), new EmptyBorder(8,10,8,10)));
+        heading.add(search, BorderLayout.SOUTH); shell.add(heading, BorderLayout.NORTH);
+        JPanel grid = new JPanel(new GridLayout(0, 3, 10, 10)); grid.setOpaque(false);
+        JScrollPane scroll = new JScrollPane(grid); scroll.setBorder(null);
+        scroll.getViewport().setOpaque(false); scroll.setOpaque(false); scroll.setPreferredSize(new Dimension(390, 220));
+        shell.add(scroll, BorderLayout.CENTER);
+        String[][] apps = {
+            {"📁", "Explorateur", "Fichiers et dossiers"},
+            {"▦", "Applications MDC", "Installer et lancer"},
+            {"⚙", "Paramètres", "Personnaliser GeniOS"},
+            {"⌘", "Terminal", "Console système"},
+            {"▤", "Documents", "Espace personnel"},
+            {"✧", "À propos", "Informations GeniOS"}
+        };
+        Runnable[] actions = { () -> openExplorer(HOME), this::openMdcManager, this::openSettings,
+                this::openTerminal, () -> openExplorer(HOME.resolve("Documents")), this::about };
+        for (int n = 0; n < apps.length; n++) {
+            final int index = n;
+            JButton card = new JButton("<html><div style='font-size:25px;color:#e879f9'>" + apps[n][0] +
+                    "</div><div style='font-weight:bold;color:#f8fafc'>" + apps[n][1] +
+                    "</div><div style='font-size:10px;color:#a5b4fc'>" + apps[n][2] + "</div></html>");
+            card.setHorizontalAlignment(SwingConstants.CENTER); card.setBackground(new Color(20, 28, 55, 230));
+            card.setForeground(TEXT); card.setFocusPainted(false);
+            card.setBorder(new CompoundBorder(new LineBorder(new Color(99,102,241,105),1,true), new EmptyBorder(10,5,10,5)));
+            card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            card.addActionListener(e -> { dialog.dispose(); actions[index].run(); }); grid.add(card);
+        }
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            private void filter() {
+                String q = search.getText().trim().toLowerCase(Locale.ROOT);
+                for (Component component : grid.getComponents()) {
+                    JButton card = (JButton) component;
+                    card.setVisible(q.isEmpty() || card.getText().toLowerCase(Locale.ROOT).contains(q));
+                }
+                grid.revalidate(); grid.repaint();
+            }
+            public void insertUpdate(DocumentEvent e) { filter(); }
+            public void removeUpdate(DocumentEvent e) { filter(); }
+            public void changedUpdate(DocumentEvent e) { filter(); }
+        });
+        dialog.setContentPane(shell); dialog.pack();
+        dialog.setLocation(Math.max(8, (frame.getWidth() - dialog.getWidth()) / 2),
+                Math.max(8, frame.getHeight() - dialog.getHeight() - 52));
+        dialog.setVisible(true); search.requestFocusInWindow();
     }
-    private void addMenu(JPopupMenu m,String label,Runnable r){ JMenuItem i=new JMenuItem(label); i.addActionListener(e->r.run()); m.add(i); }
 
     private JInternalFrame createWindow(String id, String title, int width, int height) {
         JInternalFrame old = windows.get(id);
