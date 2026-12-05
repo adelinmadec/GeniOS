@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import tempfile
@@ -42,6 +43,40 @@ class FilesystemApiSafetyTests(unittest.TestCase):
         self.assertTrue(API.is_writable_path(user_file))
         self.assertFalse(API.is_writable_path(system_file))
 
+
+    def test_transfer_does_not_follow_nested_symlinks(self):
+        source = os.path.join(API.GENIOS_ROOT, "Users", "source")
+        destination = os.path.join(API.GENIOS_ROOT, "Users", "destination")
+        os.makedirs(source, exist_ok=True)
+        os.makedirs(destination, exist_ok=True)
+        outside_file = os.path.join(self.outside, "secret.txt")
+        with open(outside_file, "w", encoding="utf-8") as handle:
+            handle.write("outside")
+        link = os.path.join(source, "outside-link")
+        try:
+            os.symlink(outside_file, link)
+        except FileExistsError:
+            pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), API.GeniFSHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            payload = json.dumps({"paths": [source], "destDir": destination, "move": False}).encode("utf-8")
+            request = urllib.request.Request(
+                "http://127.0.0.1:%d/api/transfer" % server.server_port,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+            copied_link = os.path.join(destination, "source", "outside-link")
+            self.assertTrue(os.path.islink(copied_link))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_native_reader_streams_text_from_user_storage(self):
         path = os.path.join(API.GENIOS_ROOT, "Users", "reader-test.txt")
