@@ -30,6 +30,15 @@ class FrontierPackageTests(unittest.TestCase):
   self.assertIn("function resetGame()",h)
   self.assertNotIn("Aucune créature dans ta portée",h)
 
+ def test_models_load_without_web_fetch_in_mdc_webview(self):
+  h=(GAME/"index.html").read_text(encoding="utf-8")
+  p=(ROOT/"tools/package_frontier3d.py").read_text(encoding="utf-8")
+  self.assertIn("parseEmbedded",h)
+  self.assertIn("window.__FRONTIER_MODELS__",h)
+  self.assertNotIn("loader.loadAsync(",h)
+  self.assertIn("b64encode(hero)",p)
+  self.assertIn("b64encode(enemy)",p)
+
  def test_selectable_heroes_and_startup_safety(self):
   h=(GAME/"index.html").read_text(encoding="utf-8")
   for token in ('data-hero="aurion"','data-hero="nyx"','data-hero="kael"',"function equipHero(","player.sword"):
