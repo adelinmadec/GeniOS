@@ -14,7 +14,7 @@ FILES={
  "assets/Fox.glb":("https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb","1ef5c0d05658caea339680fe581aa2c8302b3365"),
 }
 def git_blob_sha(data):
- return sha1(b"blob "+str(len(data)).encode()+b"\\0"+data).hexdigest()
+ return sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
 def main():
  for name,(url,expected) in FILES.items():
   target=ROOT/name;target.parent.mkdir(parents=True,exist_ok=True)
@@ -28,6 +28,6 @@ def main():
    text=text.replace("../utils/BufferGeometryUtils.js","./BufferGeometryUtils.js")
    data=text.encode("utf-8")
   target.write_bytes(data);print(f"OK {name}: {len(data)} bytes")
- (ROOT/"LICENSE-CESIUM.txt").write_text("Cesium Man © 2017 Cesium. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). Source: KhronosGroup/glTF-Sample-Assets, Models/CesiumMan.\\n",encoding="utf-8")
- (ROOT/"LICENSE-FOX.txt").write_text("Fox model: PixelMannen, CC0 1.0 Universal. Rigging and animation: tomkranis, CC BY 4.0. glTF conversion: AsoboStudio and scurest, CC BY 4.0. Source: KhronosGroup/glTF-Sample-Assets, Models/Fox.\\n",encoding="utf-8")
+ (ROOT/"LICENSE-CESIUM.txt").write_text("Cesium Man © 2017 Cesium. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). Source: KhronosGroup/glTF-Sample-Assets, Models/CesiumMan.\n",encoding="utf-8")
+ (ROOT/"LICENSE-FOX.txt").write_text("Fox model: PixelMannen, CC0 1.0 Universal. Rigging and animation: tomkranis, CC BY 4.0. glTF conversion: AsoboStudio and scurest, CC BY 4.0. Source: KhronosGroup/glTF-Sample-Assets, Models/Fox.\n",encoding="utf-8")
 if __name__=="__main__":main()
