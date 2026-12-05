@@ -108,6 +108,14 @@ public final class GeniOSDesktop {
         addDesktopIcon("⬇", "Téléchargements", () -> openExplorer(HOME.resolve("Downloads")));
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        // Signal the graphical session only after the native desktop is visible.
+        try {
+            Path ready = Paths.get("/run/user/1000/genios-desktop.ready");
+            Files.createDirectories(ready.getParent());
+            Files.writeString(ready, "ready\\n", StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            System.err.println("Impossible de signaler le démarrage du bureau : " + ex.getMessage());
+        }
         Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
         try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> {
