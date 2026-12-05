@@ -250,8 +250,6 @@ jobs:
             work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/
           copy_deps "$JVM_ROOT/bin/java"
           test -f work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
-          sudo chroot work/rootfs /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
-            -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
           # Exercise Swing with a virtual X server inside the chroot.
           # This avoids relying on host X11 sockets being visible in the rootfs.
           sudo mkdir -p work/rootfs/tmp/.X11-unix
