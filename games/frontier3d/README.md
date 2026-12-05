@@ -26,3 +26,7 @@ vérifient les empreintes Git blob des fichiers sources.
     python3 tools/package_frontier3d.py
 
 Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans GeniOS.
+
+
+## Choix du héros
+L'écran de départ propose Aurion, Nyx et Kaël, avec des palettes, armures, capes, armes et effets distincts. Dans cette version, les trois variantes utilisent encore le même modèle humanoïde Cesium Man comme base : ce ne sont pas encore trois modèles de personnages indépendants. Le bouton de départ reste désactivé tant que les deux modèles locaux ne sont pas chargés.
