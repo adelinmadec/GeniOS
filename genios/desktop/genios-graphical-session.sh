@@ -21,9 +21,12 @@ fi
 "$XORG" :0 vt1 -keeptty -nolisten tcp -noreset >>"$LOG" 2>&1 &
 X_PID=$!
 WM_PID=""
+JAVA_PID=""
 cleanup() {
+    [ -z "$JAVA_PID" ] || kill "$JAVA_PID" 2>/dev/null || true
     [ -z "$WM_PID" ] || kill "$WM_PID" 2>/dev/null || true
     kill "$X_PID" 2>/dev/null || true
+    [ -z "$JAVA_PID" ] || wait "$JAVA_PID" 2>/dev/null || true
     [ -z "$WM_PID" ] || wait "$WM_PID" 2>/dev/null || true
     wait "$X_PID" 2>/dev/null || true
 }
@@ -45,8 +48,15 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
-# Java/Swing is the primary desktop shell. WebKitGTK remains available to .MDC apps.
-su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
+# Java/Swing is the primary desktop shell. Start it first, then launch the
+# optional startup .MDC app so its window appears above the ready desktop.
+su -s /bin/sh genios -c 'export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 HOME=/opt/genios/Users JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:/usr/bin:/bin; exec "$JAVA_HOME/bin/java" -Dsun.java2d.opengl=false -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1 &
+JAVA_PID=$!
+sleep 2
+if kill -0 "$JAVA_PID" 2>/dev/null && [ -x /usr/local/bin/genios_mdc.py ]; then
+    su -s /bin/sh genios -c '/usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' >>"$LOG" 2>&1 || true
+fi
+wait "$JAVA_PID"
 STATUS=$?
 echo "Bureau Java GeniOS Nebula terminé : $STATUS" >>"$LOG"
 exit "$STATUS"
