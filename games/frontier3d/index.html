@@ -31,7 +31,7 @@ function add(geo,material,x,y,z,sx=1,sy=1,sz=1,rot=0){const m=new THREE.Mesh(geo
 function makeWorld(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0x91b5b5);scene.fog=new THREE.Fog(0x91b5b5,65,190);
  camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,240);
- renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,alpha:false,powerPreference:'low-power'});
+ const gl=canvas.getContext('webgl2',{antialias:!mobile})||canvas.getContext('webgl',{antialias:!mobile})||canvas.getContext('experimental-webgl',{antialias:!mobile});if(!gl)throw new Error('WebGL 1/2 indisponible sur cet appareil.');renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:!mobile,alpha:false,powerPreference:'low-power'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1:1.35));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=false;
  scene.add(new THREE.HemisphereLight(0xc9e8f0,0x35422b,2));const sun=new THREE.DirectionalLight(0xffe3b0,2.1);sun.position.set(-35,65,20);scene.add(sun);
  const ground=new THREE.PlaneGeometry(360,360,90,90);ground.rotateX(-Math.PI/2);const p=ground.attributes.position,c=[];
@@ -40,11 +40,9 @@ function makeWorld(){
  const riverPts=[];for(let z=-155;z<=155;z+=12)riverPts.push(new THREE.Vector3(32+Math.sin(z*.018)*13,heightAt(32,z)+.18,z));
  scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(riverPts),100,3.5,7,false),new THREE.MeshStandardMaterial({color:0x238d9a,roughness:.24,transparent:true,opacity:.86})));
  const trunkGeo=new THREE.CylinderGeometry(.28,.42,3.2,7),leafGeo=new THREE.ConeGeometry(2.25,5.4,7),trunkMat=mat(0x59402a),leafM=[mat(0x245b3b),mat(0x34704a),mat(0x1c4a34)];
- const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,145),leaves=leafM.map(m=>new THREE.InstancedMesh(leafGeo,m,145)),dummy=new THREE.Object3D();let count=0;
- for(let i=0;i<145;i++){const x=Math.sin(i*127.1)*142,z=Math.sin(i*311.7+4)*142;if(Math.hypot(x,z)<20||Math.abs(x-(32+Math.sin(z*.018)*13))<8)continue;const y=heightAt(x,z),s=.75+(i%5)*.12;
- dummy.position.set(x,y+1.6*s,z);dummy.scale.set(s,s,s);dummy.rotation.y=i*1.7;dummy.updateMatrix();trunks.setMatrixAt(count,dummy.matrix);
- dummy.position.set(x,y+4.3*s,z);dummy.updateMatrix();leaves[i%3].setMatrixAt(count,dummy.matrix);count++;}
- trunks.count=count;trunks.instanceMatrix.needsUpdate=true;scene.add(trunks);for(const l of leaves){l.count=count;l.instanceMatrix.needsUpdate=true;scene.add(l);}
+ const canInstance=renderer.capabilities.isWebGL2||renderer.extensions.has('ANGLE_instanced_arrays');if(canInstance){const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,145),leaves=leafM.map(m=>new THREE.InstancedMesh(leafGeo,m,145)),dummy=new THREE.Object3D();let count=0;
+ for(let i=0;i<145;i++){const x=Math.sin(i*127.1)*142,z=Math.sin(i*311.7+4)*142;if(Math.hypot(x,z)<20||Math.abs(x-(32+Math.sin(z*.018)*13))<8)continue;const y=heightAt(x,z),s=.75+(i%5)*.12;dummy.position.set(x,y+1.6*s,z);dummy.scale.set(s,s,s);dummy.rotation.y=i*1.7;dummy.updateMatrix();trunks.setMatrixAt(count,dummy.matrix);dummy.position.set(x,y+4.3*s,z);dummy.updateMatrix();leaves[i%3].setMatrixAt(count,dummy.matrix);count++;}
+ trunks.count=count;trunks.instanceMatrix.needsUpdate=true;scene.add(trunks);for(const l of leaves){l.count=count;l.instanceMatrix.needsUpdate=true;scene.add(l);}}else{for(let i=0;i<75;i++){const x=Math.sin(i*127.1)*142,z=Math.sin(i*311.7+4)*142;if(Math.hypot(x,z)<20||Math.abs(x-(32+Math.sin(z*.018)*13))<8)continue;const y=heightAt(x,z),s=.75+(i%5)*.12;add(trunkGeo,trunkMat,x,y+1.6*s,z,.8*s,s,.8*s);add(leafGeo,leafM[i%3],x,y+4.3*s,z,s,s,s,i*1.7);}}
  const rockGeo=new THREE.DodecahedronGeometry(1,0),rockMat=mat(0x68736d);for(let i=0;i<70;i++){const x=Math.sin(i*42.2)*137,z=Math.sin(i*19.8+3)*137;if(Math.hypot(x,z)<16)continue;const y=heightAt(x,z);add(rockGeo,rockMat,x,y+.55,z,.6+(i%4)*.25,.45+(i%3)*.22,.7+(i%5)*.13,i*.3);}
  const house=mat(0x8a7355),roof=mat(0x713e34),stone=mat(0x7e8983);for(let i=0;i<6;i++){const x=-48+(i%3)*15,z=42+Math.floor(i/3)*17,y=heightAt(x,z);add(new THREE.BoxGeometry(7,4,7),house,x,y+2,z);const r=add(new THREE.ConeGeometry(5.8,3.4,4),roof,x,y+5.6,z);r.rotation.y=Math.PI/4;add(new THREE.BoxGeometry(1.2,2.1,.15),mat(0x302b28),x,y+1.1,z+3.56);}
  for(let i=0;i<12;i++){const x=Math.sin(i*67)*120,z=Math.sin(i*13+1)*120,y=heightAt(x,z);add(new THREE.CylinderGeometry(.55,.7,4.8,7),stone,x,y+2.4,z);}
