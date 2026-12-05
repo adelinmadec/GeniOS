@@ -42,7 +42,7 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(MDC.APPS_DIR, "Hello.MDC")))
 
     def test_manifest_txt_accepts_utf8_bom(self):
-        manifest = MDC.parse_manifest_txt("\\ufeffNAME=Hello\\nENTRY=index.html\\n")
+        manifest = MDC.parse_manifest_txt("\ufeffNAME=Hello\nENTRY=index.html\n")
         self.assertEqual(manifest["NAME"], "Hello")
         self.assertEqual(manifest["ENTRY"], "index.html")
 
