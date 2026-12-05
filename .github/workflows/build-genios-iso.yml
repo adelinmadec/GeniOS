@@ -65,11 +65,9 @@ jobs:
             dbus \
             fonts-dejavu-core \
             xfonts-base \
-            openjdk-21-jdk-headless \
-            openjdk-21-jre \
-            xvfb \
             mpv \
-            poppler-utils
+            poppler-utils \
+            squashfs-tools
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -154,7 +152,7 @@ jobs:
           # Build a self-contained lightweight graphical runtime (Xorg + Openbox + WebKitGTK).
           # apt-rdepends gives the complete Depends/PreDepends closure; copy every package
           # payload so dynamically loaded WebKit, GTK, Mesa, XKB and GIO modules are present.
-          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre mpv poppler-utils"
+          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base mpv poppler-utils"
           apt-rdepends $GUI_PACKAGES |
             awk '/^[^ ]/ && $1 !~ /^(Reading|Building|Package|Reverse|Dependency)/ {print $1}' |
             sort -u > work/gui-packages.txt
@@ -227,27 +225,7 @@ jobs:
           cp genios/desktop/genios-graphical-session.sh work/rootfs/usr/local/bin/genios-graphical-session.sh
           chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
 
-          # Select the installed OpenJDK 21 explicitly; runner defaults may point to Java 17.
-          JAVA_HOME_DIR="/usr/lib/jvm/java-21-openjdk-amd64"
-          JAVA_BIN="$JAVA_HOME_DIR/bin/java"
-          if [ ! -x "$JAVA_BIN" ] || [ ! -x "$JAVA_HOME_DIR/bin/javac" ] || [ ! -d "$JAVA_HOME_DIR/lib" ]; then
-            echo "Erreur : JDK 21 introuvable dans $JAVA_HOME_DIR"
-            exit 1
-          fi
-          "$JAVA_BIN" -version 2>&1 | grep -q 'version "21' || {
-            echo "Erreur : GeniOS exige Java 21 ; runtime détecté :"
-            "$JAVA_BIN" -version
-            exit 1
-          }
-
-          # Compile and package the native Java desktop with the same JDK as the embedded runtime.
-          mkdir -p work/java-classes work/rootfs/usr/share/genios work/rootfs/usr/lib/jvm
-          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
-          "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
-          mkdir -p "work/rootfs$JAVA_HOME_DIR"
-          cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
-          ln -sf "$JAVA_HOME_DIR/bin/java" work/rootfs/usr/bin/java
-          echo "Bureau Java compilé ; runtime embarqué depuis $JAVA_HOME_DIR"
+          # GeniOS Nebula is the HTML/CSS/JavaScript desktop; no Java desktop is built.
 
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
@@ -354,18 +332,53 @@ jobs:
           # Normalize ownership after assembly so the live initramfs starts as root.
           sudo chown -R 0:0 work/rootfs
 
-          # Create the initramfs only after all runtime files have been copied.
-          sudo bash -o pipefail -c 'cd work/rootfs && find . -print0 | cpio --null -o --format=newc | xz -T1 -6 --check=crc32 > ../iso/boot/initrd.img'
-          test -s work/iso/boot/initrd.img
-          INITRD_BYTES=$(stat -c '%s' work/iso/boot/initrd.img)
-          echo "Taille initramfs XZ compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
-          if [ "$INITRD_BYTES" -gt 858993459 ]; then
-            echo "Erreur : initramfs supérieur à 819 MiB ; il faut réduire le contenu embarqué."
-            exit 1
+          # Keep the full desktop compressed on the ISO; only boot tools and kernel modules stay in RAM.
+          mkdir -p work/rootfs/sbin work/iso/live work/early/{bin,sbin,dev,proc,sys,run,mnt/iso,mnt/root,lib/modules}
+          cp work/rootfs/init work/rootfs/sbin/init
+          mksquashfs work/rootfs work/iso/live/rootfs.squashfs -comp xz -b 1M -noappend -no-progress
+          cp -L "$BUSYBOX_BIN" work/early/bin/busybox
+          chmod 755 work/early/bin/busybox
+          work/early/bin/busybox --install -s work/early/bin
+          cp -a "/lib/modules/$KERNEL_VERSION" work/early/lib/modules/
+          cat > work/early/init <<'EARLY_INIT'
+          #!/bin/sh
+          export PATH=/bin:/sbin
+          mount -t proc proc /proc 2>/dev/null || true
+          mount -t sysfs sysfs /sys 2>/dev/null || true
+          mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+          mkdir -p /dev/pts /run /mnt/iso /mnt/root
+          mount -t devpts devpts /dev/pts 2>/dev/null || true
+          [ -x /bin/mdev ] && { echo /bin/mdev > /proc/sys/kernel/hotplug 2>/dev/null || true; /bin/mdev -s 2>/dev/null || true; }
+          for module in cdrom sr_mod isofs loop squashfs; do modprobe "$module" 2>/dev/null || true; done
+          n=0
+          while [ ! -b /dev/sr0 ] && [ "$n" -lt 30 ]; do
+              [ -x /bin/mdev ] && /bin/mdev -s 2>/dev/null || true
+              sleep 1
+              n=$((n + 1))
+          done
+          if [ ! -b /dev/sr0 ]; then echo "GeniOS: lecteur ISO /dev/sr0 introuvable."; exec sh; fi
+          n=0
+          until mount -t iso9660 -o ro /dev/sr0 /mnt/iso 2>/dev/null; do
+              n=$((n + 1))
+              [ "$n" -ge 15 ] && { echo "GeniOS: impossible de monter le support ISO."; exec sh; }
+              sleep 1
+          done
+          if [ ! -f /mnt/iso/live/rootfs.squashfs ]; then echo "GeniOS: rootfs.squashfs absent."; exec sh; fi
+          modprobe squashfs 2>/dev/null || true
+          modprobe loop 2>/dev/null || true
+          if ! mount -t squashfs -o loop,ro /mnt/iso/live/rootfs.squashfs /mnt/root; then
+              echo "GeniOS: impossible de monter le système SquashFS."
+              exec sh
           fi
+          exec switch_root /mnt/root /sbin/init
+          EARLY_INIT
+          chmod 755 work/early/init
+          sudo bash -o pipefail -c 'cd work/early && find . -print0 | cpio --null -o --format=newc | xz -T1 -6 --check=crc32 > ../iso/boot/initrd.img'
+          test -s work/iso/boot/initrd.img
           xz -t work/iso/boot/initrd.img
-          xz -dc work/iso/boot/initrd.img | cpio -it --quiet | awk '($0 == "init" || $0 == "./init") { found=1 } END { exit !found }'
-          echo "Initramfs vérifié : archive XZ et /init présents"
+          xz -dc work/iso/boot/initrd.img | cpio -it --quiet | grep -qx './init'
+          echo "Initramfs minimal vérifié; rootfs SquashFS stocké sur l'ISO"
+          du -h work/iso/boot/initrd.img work/iso/live/rootfs.squashfs
 
           python3 -m py_compile \
             genios/mdc-engine/genios_mdc.py \
@@ -389,23 +402,8 @@ jobs:
           Path("work/genios-ui.js").write_text(scripts[-1], encoding="utf-8")
           PY
           node --check work/genios-ui.js
-          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java
-          "$JAVA_HOME_DIR/bin/jar" --create --file work/genios-desktop-test.jar -C work/java-test-classes .
-          "$JAVA_BIN" -Djava.awt.headless=true -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop --self-test
-          timeout 8s xvfb-run -a "$JAVA_BIN" -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop > work/java-gui-test.log 2>&1 || JAVA_GUI_STATUS=$?
-          if [ "${JAVA_GUI_STATUS:-0}" != "124" ]; then
-            cat work/java-gui-test.log
-            echo "Échec du démarrage de l'interface Java sous Xvfb (code ${JAVA_GUI_STATUS:-0})"
-            exit 1
-          fi
-          echo "Démarrage de l'interface Java sous Xvfb : OK"
-          test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
-          test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
-          test -x work/rootfs/usr/bin/java
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
-          JAVA_ROOTFS_HOME="${JAVA_HOME_DIR}"
-          sudo chroot work/rootfs /bin/sh -c "LD_LIBRARY_PATH=${JAVA_ROOTFS_HOME}/lib:${JAVA_ROOTFS_HOME}/lib/server exec /usr/bin/java -Djava.awt.headless=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop --self-test"
           sudo chroot work/rootfs /usr/bin/python3 -c 'import http.server, zipfile, json, shutil, tempfile, subprocess; print("Python embarqué : OK")'
           sudo chroot work/rootfs /usr/bin/python3 - <<'PY'
           import json, os, subprocess, sys, time, urllib.request
@@ -464,22 +462,22 @@ jobs:
           set timeout=3
 
           menuentry "GeniOS (Boot PC)" {
-              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
+              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 quiet splash
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (QEMU serial test)" {
-              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 nomodeset
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 nomodeset
               initrd /boot/initrd.img
           }
 
           menuentry "GeniOS (Shell /bin/sh Debug)" {
-              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              linux /boot/vmlinuz init=/bin/sh rdinit=/bin/sh nomodeset
               initrd /boot/initrd.img
           }
           EOF
