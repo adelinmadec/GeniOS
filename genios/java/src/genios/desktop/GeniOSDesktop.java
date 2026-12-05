@@ -64,9 +64,21 @@ public final class GeniOSDesktop {
 
     public static void main(String[] args) {
         if (args.length > 0 && "--self-test".equals(args[0])) {
-            try { Class.forName("javax.swing.JDesktopPane"); Class.forName("java.nio.file.Files");
-                System.out.println("GeniOS Java desktop runtime: OK"); return;
-            } catch (ClassNotFoundException ex) { ex.printStackTrace(); System.exit(1); }
+            try {
+                Class.forName("javax.swing.JDesktopPane");
+                Class.forName("java.nio.file.Files");
+                SwingUtilities.invokeAndWait(() -> {
+                    JFrame probe = new JFrame("GeniOS Nebula self-test");
+                    probe.setSize(320, 200);
+                    probe.setContentPane(new JPanel());
+                    probe.dispose();
+                });
+                System.out.println("GeniOS Java/Swing graphical runtime: OK");
+                return;
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                System.exit(1);
+            }
         }
         SwingUtilities.invokeLater(() -> new GeniOSDesktop().start());
     }
