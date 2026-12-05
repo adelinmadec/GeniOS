@@ -13,6 +13,7 @@
 <div id="touch"><div id="joy"><div id="knob"></div></div><div id="touchButtons"><button id="run">COURIR</button><button id="use">UTILISER</button><button id="attack">ATTAQUE</button></div></div></div>
 <div id="loading">CHARGEMENT DES MODÈLES 3D…</div><div id="rotateNotice"><div><span>↻</span>TOURNE TON TÉLÉPHONE<br>EN MODE PAYSAGE<br><small style="display:block;margin-top:12px;font-weight:500;letter-spacing:.5px">FRONTIER se joue uniquement à l’horizontale.</small></div></div>
 <div id="menu"><div class="card"><h1>FRONTIER</h1><div class="sub">THE LOST VALLEY • CHAPITRE 01</div><p>Une véritable expédition de survie. Explore une vallée sauvage, combats une meute de créatures 3D animées, récupère des cristaux et rallume le relais oublié.</p><p><b>Choisis ton héros avant de partir :</b> chaque combattant possède son armure, ses couleurs et son équipement visuel.</p><div id="heroSelect" aria-label="Choix du personnage"><button class="heroChoice" data-hero="aurion" aria-pressed="true"><span class="heroSigil" style="--hero-glow:#e8b95c">⚔️</span><strong>AURION</strong><small>Chevalier solaire<br>Or • turquoise</small></button><button class="heroChoice" data-hero="nyx" aria-pressed="false"><span class="heroSigil" style="--hero-glow:#a78bfa">🗡️</span><strong>NYX</strong><small>Ombre rapide<br>Violet • argent</small></button><button class="heroChoice" data-hero="kael" aria-pressed="false"><span class="heroSigil" style="--hero-glow:#5ee0a0">🛡️</span><strong>KAËL</strong><small>Gardien sauvage<br>Émeraude • bronze</small></button></div><p><b>PC :</b> WASD, souris, clic gauche ou ESPACE pour attaquer, E pour utiliser, Shift pour courir.<br><b>Téléphone :</b> joystick à gauche, glisse à droite pour regarder, boutons à droite pour attaquer et interagir.</p><button id="start" disabled>CHARGEMENT…</button></div></div>
+<!-- FRONTIER_EMBEDDED_MODELS -->
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
@@ -108,17 +109,23 @@ async function boot(){
  try{
   loading.style.display='flex';loading.textContent='INITIALISATION DU MOTEUR 3D…';
   makeWorld();controls();
-  const manager=new THREE.LoadingManager();
-  manager.onProgress=(url,loaded,total)=>{loading.textContent='CHARGEMENT DES MODÈLES 3D… '+loaded+'/'+total;};
-  manager.onError=url=>console.error('Ressource 3D introuvable :',url);
-  const loader=new GLTFLoader(manager);
-  const loadModels=Promise.all([
-   loader.loadAsync(new URL('assets/CesiumMan.glb',document.baseURI).href),
-   loader.loadAsync(new URL('assets/Fox.glb',document.baseURI).href)
-  ]);
-  const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('Délai dépassé : les fichiers 3D ne répondent pas. Vérifie que le moteur MDC donne accès au dossier assets/.')),25000));
+  const loader=new GLTFLoader();
+  // Les GLB sont intégrés dans le HTML du paquet .MDC : aucun fetch/XHR
+  // vers assets/ n'est nécessaire (compatibilité WebView/file://).
+  const embedded=window.__FRONTIER_MODELS__;
+  if(!embedded?.hero||!embedded?.enemy)throw new Error('Modèles 3D intégrés absents du paquet. Recompile Frontier3D.MDC.');
+  const parseEmbedded=(base64,label)=>new Promise((resolve,reject)=>{
+   try{
+    const binary=atob(base64),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    loader.parse(bytes.buffer,'',resolve,error=>reject(new Error(label+' : '+(error?.message||'modèle GLB invalide'))));
+   }catch(error){reject(new Error(label+' : '+(error?.message||String(error))));}
+  });
   loading.textContent='CHARGEMENT DES MODÈLES 3D… 0/2';
-  const models=await Promise.race([loadModels,timeout]);
+  const models=await Promise.all([
+   parseEmbedded(embedded.hero,'Héros 3D'),
+   parseEmbedded(embedded.enemy,'Ennemi 3D')
+  ]);
   createPlayer(models[0]);foxAsset=models[1];spawnEnemies();hud();
   loading.style.display='none';
   document.getElementById('start').disabled=false;
