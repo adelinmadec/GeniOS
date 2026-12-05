@@ -12,7 +12,7 @@ class FrontierPackageTests(unittest.TestCase):
    if p.exists():self.assertTrue(p.read_bytes().startswith(b"glTF"))
  def test_combat_mobile_and_local_models(self):
   h=(GAME/"index.html").read_text(encoding="utf-8")
-  for token in ("GLTFLoader","assets/CesiumMan.glb","assets/Fox.glb","function attack()",'id="joy"','id="attack"',"function useAction()","getContext('webgl'"):
+  for token in ("GLTFLoader","parseEmbedded","function attack()",'id="joy"','id="attack"',"function useAction()","getContext('webgl'"):
    self.assertIn(token,h)
   self.assertNotIn("https://",h)
  def test_asset_fetcher_pins_sources(self):
