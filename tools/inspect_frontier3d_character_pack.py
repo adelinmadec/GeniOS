@@ -44,9 +44,10 @@ def inspect_glb(data):
 rows = []
 with ZipFile(zip_path) as z:
     candidates = sorted(n for n in z.namelist()
-                        if n.lower().endswith(".glb") and not n.startswith("__MACOSX/"))
+                        if n.lower().endswith((".glb", ".vrm")) and not n.startswith("__MACOSX/"))
+    candidates = [n for n in candidates if len(z.read(n)) > 4096]
     if len(candidates) < 4:
-        raise SystemExit(f"Expected at least 4 GLB avatars, found {len(candidates)}: {candidates}")
+        raise SystemExit(f"Expected at least 4 full VRM/GLB avatars, found {len(candidates)}: {candidates}")
     print("ARCHIVE_FILES_BEGIN")
     for item in z.namelist():
         print(item)
