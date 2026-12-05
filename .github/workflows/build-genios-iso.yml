@@ -257,6 +257,9 @@ jobs:
           # Required runtime libraries are copied separately by copy_deps.
           sudo cp -a "$JVM_ROOT/bin" "$JVM_ROOT/lib" "$JVM_ROOT/conf" \
             work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/
+          # cp -a preserves root ownership; restore runner write access because
+          # copy_deps must recreate the JRE's $ORIGIN-relative symlink tree.
+          sudo chown -R "$(id -u):$(id -g)" work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
           copy_deps "$JVM_ROOT/bin/java"
           test -x work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/bin/java
           test -e work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
