@@ -346,10 +346,10 @@ jobs:
           mount -t proc proc /proc 2>/dev/null || true
           mount -t sysfs sysfs /sys 2>/dev/null || true
           mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
-          mkdir -p /dev/pts /run /mnt/iso /mnt/root
+          mkdir -p /dev/pts /run /mnt/iso /mnt/root /mnt/rw /mnt/newroot
           mount -t devpts devpts /dev/pts 2>/dev/null || true
           [ -x /bin/mdev ] && { echo /bin/mdev > /proc/sys/kernel/hotplug 2>/dev/null || true; /bin/mdev -s 2>/dev/null || true; }
-          for module in cdrom sr_mod isofs loop squashfs; do modprobe "$module" 2>/dev/null || true; done
+          for module in cdrom sr_mod isofs loop squashfs overlay; do modprobe "$module" 2>/dev/null || true; done
           n=0
           while [ ! -b /dev/sr0 ] && [ "$n" -lt 30 ]; do
               [ -x /bin/mdev ] && /bin/mdev -s 2>/dev/null || true
@@ -370,7 +370,13 @@ jobs:
               echo "GeniOS: impossible de monter le système SquashFS."
               exec sh
           fi
-          exec switch_root /mnt/root /sbin/init
+          mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /mnt/rw
+          mkdir -p /mnt/rw/upper /mnt/rw/work
+          if ! mount -t overlay overlay -o lowerdir=/mnt/root,upperdir=/mnt/rw/upper,workdir=/mnt/rw/work /mnt/newroot; then
+              echo "GeniOS: impossible de préparer le système de fichiers inscriptible."
+              exec sh
+          fi
+          exec switch_root /mnt/newroot /sbin/init
           EARLY_INIT
           chmod 755 work/early/init
           sudo bash -o pipefail -c 'cd work/early && find . -print0 | cpio --null -o --format=newc | xz -T1 -6 --check=crc32 > ../iso/boot/initrd.img'
@@ -498,7 +504,7 @@ jobs:
           python3 - <<'PY'
           import socket, subprocess, time
           qemu = subprocess.Popen([
-              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "6144",
+              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "1024",
               "-cdrom", "GeniOS-qemu.iso", "-boot", "d", "-display", "none",
               "-serial", "tcp:127.0.0.1:4444,server=on,wait=off",
               "-monitor", "none", "-no-reboot"
