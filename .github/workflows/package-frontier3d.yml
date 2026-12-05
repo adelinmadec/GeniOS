@@ -18,6 +18,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch pinned offline 3D runtime and models
         run: python3 tools/fetch_frontier3d_assets.py
+      - name: Check JavaScript module syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('games/frontier3d/index.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, flags=re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one game module, found {len(scripts)}')
+          Path('frontier3d-check.mjs').write_text(scripts[0], encoding='utf-8')
+          PY
+          node --check frontier3d-check.mjs
       - name: Validate and package
         run: |
           python3 -m unittest tests/test_frontier3d.py -v
