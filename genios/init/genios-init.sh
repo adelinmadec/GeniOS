@@ -124,7 +124,7 @@ printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 # Serial QEMU tests and recovery boots deliberately keep the console shell.
 if ! grep -q 'console=ttyS0' /proc/cmdline 2>/dev/null &&
    [ -x /usr/local/bin/genios-graphical-session.sh ]; then
-    printf "${CYAN}Démarrage du bureau natif Java GeniOS... ${RESET}\n"
+    printf "${CYAN}Démarrage du bureau HTML GeniOS Nebula... ${RESET}\n"
     /usr/local/bin/genios-graphical-session.sh
     GRAPHICS_STATUS=$?
     printf "${YELLOW}Session graphique terminée (code $GRAPHICS_STATUS), retour au terminal. ${RESET}\n"
