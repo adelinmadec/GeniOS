@@ -235,7 +235,7 @@ def safe_extract(archive_path, destination):
 def parse_manifest_txt(content):
     """Parse the simple KEY=VALUE manifest format used by GeniOS apps."""
     manifest = {}
-    for number, raw_line in enumerate(content.lstrip("\\ufeff").splitlines(), start=1):
+    for number, raw_line in enumerate(content.lstrip("\ufeff").splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
