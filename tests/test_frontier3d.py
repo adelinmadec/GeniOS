@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[1];GAME=ROOT/"games/frontier3d"
 class FrontierPackageTests(unittest.TestCase):
  def test_manifest_declares_threejs_game(self):
   t=(GAME/"manifest.txt").read_text(encoding="utf-8")
-  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.2.2",t)
+  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.2.3",t)
   self.assertIn("ENGINE=THREEJS_WEBGL1",t)
  def test_real_models_are_embedded_glb(self):
   for n in ("CesiumMan.glb","Fox.glb"):
@@ -15,7 +15,7 @@ class FrontierPackageTests(unittest.TestCase):
   for token in ("GLTFLoader","loadLocalModel","parseAsync","function attack()",'id="joy"','id="attack"',"function useAction()","getContext('webgl'"):
    self.assertIn(token,h)
   self.assertNotIn("https://",h)
-  self.assertIn("loadLocalModel",h);self.assertIn("parseAsync",h)
+  self.assertIn("loadLocalModel",h);self.assertIn("parseAsync",h);self.assertIn('content="landscape"',h);self.assertIn("orientation:portrait",h);self.assertIn("screen.orientation?.lock?.('landscape')",h)
  def test_asset_fetcher_pins_sources(self):
   s=(ROOT/"tools/fetch_frontier3d_assets.py").read_text(encoding="utf-8")
   self.assertIn("git_blob_sha",s);self.assertIn("GLTFLoader.js",s);self.assertIn("r160",s)
