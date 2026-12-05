@@ -47,11 +47,17 @@ with ZipFile(zip_path) as z:
                         if n.lower().endswith(".glb") and not n.startswith("__MACOSX/"))
     if len(candidates) < 4:
         raise SystemExit(f"Expected at least 4 GLB avatars, found {len(candidates)}: {candidates}")
+    print("ARCHIVE_FILES_BEGIN")
+    for item in z.namelist():
+        print(item)
+    print("ARCHIVE_FILES_END")
     for name in candidates:
         data = z.read(name)
         info = inspect_glb(data)
         rows.append({"file": name, "bytes": len(data), **info})
         print(json.dumps(rows[-1], ensure_ascii=False))
+        if len(data) < 4096:
+            print("SMALL_GLB_JSON", name, data[20:].decode("utf-8", errors="replace"))
 report = {"archive_sha256": actual, "archive_bytes": len(archive), "models": rows}
 (OUT / "character-pack-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
 print(f"INSPECTION_OK: {len(rows)} GLB files; SHA-256 verified.")
