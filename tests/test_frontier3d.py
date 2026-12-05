@@ -29,3 +29,10 @@ class FrontierPackageTests(unittest.TestCase):
   self.assertIn("function animatePlayer(",h)
   self.assertIn("function resetGame()",h)
   self.assertNotIn("Aucune créature dans ta portée",h)
+
+ def test_selectable_heroes_and_startup_safety(self):
+  h=(GAME/"index.html").read_text(encoding="utf-8")
+  for token in ('data-hero="aurion"','data-hero="nyx"','data-hero="kael"',"function equipHero(","player.sword"):
+   self.assertIn(token,h)
+  self.assertIn("document.getElementById('start').disabled=false",h)
+  self.assertIn("a.mixer.stopAllAction()",h)
