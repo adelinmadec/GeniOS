@@ -13,6 +13,8 @@ class GraphicalSessionTests(unittest.TestCase):
         self.assertLess(java_start, mdc_start)
         self.assertLess(mdc_start, wait_desktop)
         self.assertIn("kill -0 \"$JAVA_PID\"", script)
+        self.assertIn("genios-desktop.ready", script)
+        self.assertIn("genios-desktop.ready", (ROOT / "genios" / "java" / "src" / "genios" / "desktop" / "GeniOSDesktop.java").read_text(encoding="utf-8"))
 
     def test_session_cleanup_tracks_java_desktop_process(self):
         script = (ROOT / "genios" / "desktop" / "genios-graphical-session.sh").read_text(encoding="utf-8")
