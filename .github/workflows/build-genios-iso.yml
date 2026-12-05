@@ -238,10 +238,31 @@ jobs:
           if [ -z "$JAVA_BIN" ] || [ ! -x "$JAVA_BIN" ]; then
             echo "Erreur : runtime Java introuvable"; exit 1
           fi
-          copy_deps "$JAVA_BIN"
-          test -x work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/bin/java
+          # The JRE uses $ORIGIN-relative libraries (notably libjli.so).
+          # Copy the complete runtime directories and dereference symlinks so
+          # the chroot never points back to files on the GitHub runner.
+          JVM_ROOT="/usr/lib/jvm/java-21-openjdk-amd64"
+          test -x "$JVM_ROOT/bin/java"
+          mkdir -p work/rootfs/usr/lib/jvm/java-21-openjdk-amd64
+          sudo cp -aL "$JVM_ROOT/bin" "$JVM_ROOT/lib" "$JVM_ROOT/conf" \
+            work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/
+          copy_deps "$JVM_ROOT/bin/java"
+          test -f work/rootfs/usr/lib/jvm/java-21-openjdk-amd64/lib/libjli.so
           sudo chroot work/rootfs /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
             -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
+          # Exercise Swing with a virtual X server, not merely class loading.
+          Xvfb :97 -screen 0 1280x800x24 -nolisten tcp >/tmp/genios-xvfb.log 2>&1 &
+          XVFB_PID=$!
+          trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            [ -S /tmp/.X11-unix/X97 ] && break
+            sleep 0.2
+          done
+          sudo chroot work/rootfs /usr/bin/env DISPLAY=:97 \
+            /usr/lib/jvm/java-21-openjdk-amd64/bin/java \
+            -cp /opt/genios/java/classes genios.desktop.GeniOSDesktop --self-test
+          kill "$XVFB_PID" 2>/dev/null || true
+          trap - EXIT
 
           cp genios/init/genios-init.sh work/rootfs/init
           cp genios/init/genios-init.sh work/rootfs/usr/local/bin/genios-init.sh
