@@ -3,7 +3,7 @@ name: Build GeniOS ISO
 on:
   workflow_dispatch:
   push:
-    branches: [ "iso-validation-2026-12-04" ]
+    branches: [ "iso-validation-2026-12-04", "java-nebula-launcher-2026-12-05" ]
 
 concurrency:
   group: genios-iso-build-${{ github.ref }}
