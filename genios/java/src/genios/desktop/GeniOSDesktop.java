@@ -34,7 +34,8 @@ public final class GeniOSDesktop {
     private static final Path HOME = Paths.get(System.getenv().getOrDefault("HOME", "/opt/genios/Users"));
     private static final Path APPS = ROOT.resolve("Applications");
     private static final class WallpaperDesktop extends JDesktopPane {
-        private Image wallpaper;
+        private static final long serialVersionUID = 1L;
+        private transient Image wallpaper;
         WallpaperDesktop() { setOpaque(true); setBackground(BG); }
         void setWallpaper(Path imagePath) throws IOException {
             Image loaded = javax.imageio.ImageIO.read(imagePath.toFile());
@@ -207,14 +208,15 @@ public final class GeniOSDesktop {
     }
 
     private final class ExplorerPanel extends JPanel {
-        private Path current;
+        private static final long serialVersionUID = 1L;
+        private transient Path current;
         private final JTextField location = new JTextField();
         private final DefaultListModel<Path> model = new DefaultListModel<>();
         private final JList<Path> list = new JList<>(model);
         private final JLabel status = new JLabel("Prêt");
         private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste"});
         private final JComboBox<String> category = new JComboBox<>(new String[]{"Tous les fichiers","Dossiers","Documents","Images","Audio","Vidéos","Applications .MDC","Autres"});
-        private final List<Path> allEntries = new ArrayList<>();
+        private transient List<Path> allEntries = new ArrayList<>();
         ExplorerPanel(Path start) {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
