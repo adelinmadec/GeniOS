@@ -71,6 +71,11 @@ public final class GeniOSDesktop {
                     JFrame probe = new JFrame("GeniOS Nebula self-test");
                     probe.setSize(320, 200);
                     probe.setContentPane(new JPanel());
+                    probe.setLocationRelativeTo(null);
+                    probe.setVisible(true);
+                    if (!probe.isDisplayable() || !probe.isShowing()) {
+                        throw new IllegalStateException("La fenêtre Swing ne s'affiche pas sur le serveur X.");
+                    }
                     probe.dispose();
                 });
                 System.out.println("GeniOS Java/Swing graphical runtime: OK");
