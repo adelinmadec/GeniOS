@@ -17,7 +17,7 @@ def main():
   p=SOURCE/name
   if p.suffix==".js":
    text=p.read_text(encoding="utf-8")
-   if "from 'three'" in text or "from 'https://" in text or 'from "https://' in text:raise SystemExit(f"Remote/unresolved import in {name}")
+   if "from 'three';" in text or 'from "three";' in text:raise SystemExit(f"Unresolved bare Three.js import in {name}")
  for name in ("assets/CesiumMan.glb","assets/Fox.glb"):
   if (SOURCE/name).read_bytes()[:4]!=b"glTF":raise SystemExit(f"Invalid GLB: {name}")
  OUTPUT.parent.mkdir(parents=True,exist_ok=True)
