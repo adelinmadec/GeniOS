@@ -408,7 +408,7 @@ jobs:
               cp -L "$ld" "work/initrd$ld"
             fi
           done
-          ldd "$KMOD_BIN" | awk '/=> \\// {print $3} /^\\// {print $1}' | sort -u |
+          ldd "$KMOD_BIN" | awk '/=> \// {print $3} /^\// {print $1}' | sort -u |
             while IFS= read -r lib; do
               [ -f "$lib" ] || continue
               mkdir -p "work/initrd$(dirname "$lib")"
