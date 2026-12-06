@@ -102,7 +102,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci bochs_drm; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio_gpu; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -452,7 +452,7 @@ jobs:
 
           # Load optical-media, USB host-controller, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci bochs_drm; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio_gpu; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
@@ -816,7 +816,7 @@ jobs:
           fi
           if ! grep -q "/dev/dri/card0" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
-            echo "Le pilote graphique QEMU n'a pas créé /dev/dri/card0 (bochs_drm)."
+            echo "Le pilote graphique virtio de QEMU n'a pas créé /dev/dri/card0."
             exit 1
           fi
           if ! grep -q "\[GENIOS_DESKTOP\] Interface Swing affichée" gui-qemu-boot.log; then
