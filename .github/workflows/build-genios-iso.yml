@@ -285,6 +285,10 @@ jobs:
           "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
           mkdir -p "work/rootfs$JAVA_HOME_DIR"
           cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
+          # AWT/Swing loads native JNI libraries lazily; copy their ELF dependencies too.
+          find "$JAVA_HOME_DIR/lib" -type f -name '*.so' -print0 | while IFS= read -r -d '' native_lib; do
+            copy_deps "$native_lib"
+          done
           ln -sf "$JAVA_HOME_DIR/bin/java" work/rootfs/usr/bin/java
           echo "Bureau Java compilé ; runtime embarqué depuis $JAVA_HOME_DIR"
 
