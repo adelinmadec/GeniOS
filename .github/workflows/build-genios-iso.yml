@@ -713,7 +713,12 @@ jobs:
           }
 
           menuentry "GeniOS (QEMU serial test)" {
-              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              linux /boot/vmlinuz init=/init rdinit=/init console=ttyS0,115200n8 genios.nogui=1 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+              initrd /boot/initrd.img
+          }
+
+          menuentry "GeniOS (QEMU graphical validation)" {
+              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 console=ttyS0,115200n8 clearcpuid=avx,avx2,sse4_2 noxsave
               initrd /boot/initrd.img
           }
 
@@ -770,6 +775,38 @@ jobs:
             exit 1
           fi
           echo "Test de démarrage QEMU optique réussi (code timeout attendu : $QEMU_STATUS)"
+
+          # Boot the normal graphical session in QEMU while mirroring PID1
+          # output to serial. This catches failures after the text-only boot test.
+          cp -a work/iso work/iso-gui-qemu
+          sed -i 's/set default=0/set default=2/' work/iso-gui-qemu/boot/grub/grub.cfg
+          sed -i '/^set default=2/a serial --unit=0 --speed=115200' work/iso-gui-qemu/boot/grub/grub.cfg
+          sed -i '/^serial --unit=0/a terminal_input serial' work/iso-gui-qemu/boot/grub/grub.cfg
+          sed -i '/^terminal_input serial/a terminal_output serial' work/iso-gui-qemu/boot/grub/grub.cfg
+          grub-mkrescue -o GeniOS-gui-qemu.iso work/iso-gui-qemu
+          set +e
+          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga std \
+            -cdrom GeniOS-gui-qemu.iso -boot d -display none -serial stdio -monitor none -no-reboot \
+            > gui-qemu-boot.log 2>&1
+          GUI_QEMU_STATUS=$?
+          set -e
+          if ! grep -q "Démarrage du bureau natif Java GeniOS" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "QEMU n'a pas atteint le lancement du bureau graphique."
+            exit 1
+          fi
+          if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "La session graphique Java s'est arrêtée et GeniOS est retombé sur le terminal."
+            exit 1
+          fi
+          if [ "$GUI_QEMU_STATUS" != "124" ]; then
+            cat gui-qemu-boot.log
+            echo "QEMU graphique s'est arrêté prématurément (code $GUI_QEMU_STATUS)."
+            exit 1
+          fi
+          echo "Démarrage Xorg + bureau Java GeniOS Nebula dans QEMU : session maintenue jusqu'au timeout attendu."
+
 
 
 
