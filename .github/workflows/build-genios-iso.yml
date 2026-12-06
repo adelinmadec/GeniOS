@@ -74,7 +74,7 @@ jobs:
 
           # Ubuntu publishes extra kernel modules as versioned packages, not
           # a reliable generic metapackage on every runner image.
-          KERNEL_VERSION="$(find /lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort -V | tail -n 1)"
+          KERNEL_VERSION="$(find /lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
           if [ -z "$KERNEL_VERSION" ]; then
             echo "Erreur : aucun répertoire de modules noyau après installation"
             exit 1
@@ -87,7 +87,7 @@ jobs:
             echo "Paquet supplémentaire absent : $EXTRA_KERNEL_PACKAGE ; vérification des modules essentiels..."
           fi
           for module in isofs sr_mod cdrom loop squashfs overlay; do
-            if ! find "/lib/modules/$KERNEL_VERSION" -type f \\( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \\) | grep -q .; then
+            if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \) | grep -q .; then
               echo "Erreur : module noyau indispensable introuvable : $module"
               exit 1
             fi
