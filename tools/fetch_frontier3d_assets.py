@@ -73,6 +73,8 @@ def main():
         hashes[name] = {"bytes": len(data), "sha256": sha256(data).hexdigest(), "source": url}
         print(f"OK {name}: {len(data)} bytes")
 
+    (ROOT / "assets").mkdir(parents=True, exist_ok=True)
+
     # Fetch and validate all five CC0 enemy models first. The previous Chase
     # URL points to a separate repository that is not publicly reachable from
     # GitHub Actions (HTTP 404), so it must not block creation of the MDC.
