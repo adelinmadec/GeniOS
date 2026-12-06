@@ -44,6 +44,16 @@ log "[GRAPHICS] Matériel d'affichage :"
 for node in /dev/dri/card* /dev/dri/renderD*; do
     [ -e "$node" ] && log "  $node"
 done
+# Refresh input discovery immediately before Xorg starts; this also covers
+# QEMU hotplug and laptops whose PS/2 devices appear after initramfs startup.
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm trigger --action=add --subsystem-match=input >>"$LOG" 2>&1 || true
+    udevadm settle --timeout=10 >>"$LOG" 2>&1 || true
+fi
+log "[GRAPHICS] Périphériques souris/clavier :"
+for node in /dev/input/event* /dev/input/mice; do
+    [ -e "$node" ] && log "  $node"
+done
 log "[GRAPHICS] Préparation d'une vraie session VT1 pour Xorg"
 command -v setsid >/dev/null 2>&1 || fail "setsid absent : impossible de créer une session de terminal graphique"
 # PID 1 has no controlling terminal. Give Xorg an actual VT1 before using
