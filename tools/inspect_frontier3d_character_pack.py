@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 import json, struct
 
 URL = "https://raw.githubusercontent.com/adelinmadec/Frontier3D/main/chase_-_epic_conquest_2.glb"
-EXPECTED = "1507bd0820dc0cf9c8476e986a57fed5be0bd2c0"
+EXPECTED = "b05f305a9d2617afbf4155595fed6a54e738fdc2"
 OUT = Path("build/frontier3d-character-pack")
 OUT.mkdir(parents=True, exist_ok=True)
 req = Request(URL, headers={"User-Agent": "GeniOS-Frontier3D-builder"})
