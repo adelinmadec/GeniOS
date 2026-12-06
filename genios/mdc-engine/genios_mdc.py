@@ -235,7 +235,7 @@ def safe_extract(archive_path, destination):
 def parse_manifest_txt(content):
     """Parse the simple KEY=VALUE manifest format used by GeniOS apps."""
     manifest = {}
-    for number, raw_line in enumerate(content.lstrip("\\ufeff").splitlines(), start=1):
+    for number, raw_line in enumerate(content.lstrip("\ufeff").splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -378,7 +378,8 @@ def run_mdc(target):
     try:
         with zipfile.ZipFile(archive_path, "r") as package:
             manifest = read_archive_manifest(package)
-        runtime = str(manifest.get("TYPE", manifest.get("RUNTIME", ""))).strip().upper()
+        runtime = str(manifest.get("TYPE", manifest.get("RUNTIME",
+                    manifest.get("type", manifest.get("runtime", ""))))).strip().upper()
         if runtime in ("JAVA", "JVM", "JAVAFX") or entry.lower().endswith(".jar"):
             java = shutil.which("java") or "/usr/bin/java"
             if not os.path.isfile(java):
