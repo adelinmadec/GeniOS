@@ -154,6 +154,20 @@ jobs:
             fi
           done
 
+          # The rootfs kernel tree contains .ko.zst modules. BusyBox insmod
+          # cannot decompress them (it reports "Invalid ELF header magic").
+          # Use the real kmod frontend in the running system, just as the
+          # initramfs does, and copy its complete shared-library closure.
+          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
+          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
+            echo "Erreur : binaire kmod/modprobe introuvable sur le runner"
+            exit 1
+          fi
+          cp -L "$KMOD_BIN" work/rootfs/sbin/modprobe
+          chmod 755 work/rootfs/sbin/modprobe
+          copy_deps "$KMOD_BIN"
+          echo "modprobe rootfs utilise kmod : $KMOD_BIN"
+
           MKFS_BIN="$(command -v mkfs.ext4 || true)"
           [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
           if [ ! -e "$MKFS_BIN" ]; then
@@ -797,7 +811,7 @@ jobs:
           fi
           if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
-            echo "La session graphique Java s'est arrêtée et GeniOS est retombé sur le terminal."
+            echo "La session graphique s'est arrêtée ; les journaux Xorg et Java doivent être récupérés."
             exit 1
           fi
           if [ "$GUI_QEMU_STATUS" != "124" ]; then
