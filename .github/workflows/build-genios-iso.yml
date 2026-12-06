@@ -415,7 +415,7 @@ jobs:
               cp -L "$lib" "work/initrd$lib"
             done
           depmod -b work/initrd "$KERNEL_VERSION"
-          chroot work/initrd /sbin/modprobe --version
+          sudo chroot work/initrd /sbin/modprobe --version
           ln -sf /bin/busybox work/initrd/sbin/mdev
 
           cat > work/initrd/init <<'INIT_EOF'
