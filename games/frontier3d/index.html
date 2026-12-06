@@ -132,8 +132,35 @@ function normalize(root,h){root.updateMatrixWorld(true);const b=new THREE.Box3()
 function actor(gltf,h){const root=cloneSkinned(gltf.scene);normalize(root,h);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(root);mixers.push(mixer);}return {root,mixer,clips:gltf.animations||[]};}
 function animateActor(e,pattern){if(!e.mixer)return;const clip=e.clips.find(c=>pattern.test(c.name));if(!clip||e.mode===clip.name)return;e.mixer.stopAllAction();e.mixer.clipAction(clip).reset().play();e.mode=clip.name;}
 function colorizePlayer(root){
- const palette=[0x263f55,0x315f70,0x9b6848,0x4b555d,0xb8783e,0x202a35,0x587b87];let index=0;
- root.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];const next=mats.map(source=>{if(!source)return source;const m=source.clone();const name=((o.name||'')+' '+(m.name||'')).toLowerCase();let color;if(/skin|face|head|hand|body/.test(name))color=0x9b6848;else if(/metal|armor|armour|plate|helmet/.test(name))color=0x4b6475;else if(/cloth|shirt|pants|fabric|boot/.test(name))color=0x263f55;else if(/weapon|blade|gun|detail|trim/.test(name))color=0xb8783e;else color=palette[index%palette.length];m.color.setHex(color);index++;m.roughness=Math.max(.42,m.roughness??.8);m.needsUpdate=true;return m;});o.material=Array.isArray(o.material)?next:next[0];});
+ // Chase.glb ships its main materials with a BLACK baseColorFactor and a WHITE
+ // emissiveFactor. Tinting only material.color therefore leaves the hero dark.
+ // Rebuild a clear, saturated palette and tint the emissive channel as well.
+ const palette=[0x18a9b5,0x2456a6,0xdda06c,0x344b68,0xe5a13c,0x26364d,0x55c9c4];let index=0;
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  const mats=Array.isArray(o.material)?o.material:[o.material];
+  const next=mats.map(source=>{
+   if(!source)return source;
+   const m=source.clone(),name=((o.name||'')+' '+(m.name||'')).toLowerCase();
+   let color;
+   if(/hair/.test(name))color=0x244d83;
+   else if(/head|face|skin|hand/.test(name))color=0xe0a477;
+   else if(/body|cloth|shirt|pants|fabric|boot/.test(name))color=0x168f9c;
+   else if(/metal|armor|armour|plate|helmet/.test(name))color=0x426b91;
+   else if(/weapon|blade|gun|detail|trim/.test(name))color=0xe5a13c;
+   else color=palette[index%palette.length];
+   index++;
+   m.color.setHex(0xffffff);
+   if(m.emissive){m.emissive.setHex(color);m.emissiveIntensity=.22;}
+   m.color.setHex(color);
+   m.vertexColors=false;
+   m.roughness=.72;
+   m.metalness=0;
+   m.needsUpdate=true;
+   return m;
+  });
+  o.material=Array.isArray(o.material)?next:next[0];
+ });
 }
 function createPlayer(gltf){
  const a=actor(gltf,1.9);colorizePlayer(a.root);const group=new THREE.Group();group.add(a.root);group.position.set(0,heightAt(0,0),0);scene.add(group);
