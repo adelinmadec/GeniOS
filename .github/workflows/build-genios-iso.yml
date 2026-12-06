@@ -45,6 +45,7 @@ jobs:
             ca-certificates \
             busybox-static \
             linux-image-generic \
+            linux-modules-extra-generic \
             qemu-system-x86 \
             apt-rdepends \
             xserver-xorg-core \
@@ -385,11 +386,20 @@ jobs:
           mount -t devpts devpts /dev/pts 2>/dev/null || true
           /bin/mdev -s 2>/dev/null || true
 
-          # Load optical-media, filesystem, loop and overlay support when modular.
+          # Load optical-media, filesystem, loop and overlay support.
+          # ISO9660 support is required to read /live/rootfs.squashfs.
           for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
-              /sbin/modprobe "$module" 2>/dev/null || true
+              if ! /sbin/modprobe "$module"; then
+                  echo "[GeniOS] AVERTISSEMENT : module $module non chargé"
+              fi
           done
           /bin/mdev -s 2>/dev/null || true
+          if ! grep -q 'iso9660' /proc/filesystems; then
+              echo "[GeniOS] ERREUR : pilote ISO9660 absent du noyau"
+              echo "[GeniOS] Modules disponibles :"
+              find /lib/modules -type f | grep -E '/(isofs|sr_mod|cdrom)\\.ko' | head -20
+              exec /bin/sh
+          fi
 
           LIVE_DEVICE=""
           attempt=0
