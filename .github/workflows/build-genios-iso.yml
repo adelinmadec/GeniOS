@@ -84,9 +84,9 @@ jobs:
           fi
           EXTRA_KERNEL_PACKAGE="linux-modules-extra-$KERNEL_VERSION"
           echo "Noyau ISO sélectionné : $KERNEL_VERSION"
-          if apt-cache show "$EXTRA_KERNEL_PACKAGE" >/dev/null 2>&1; then
-            sudo timeout --signal=TERM --kill-after=30s 10m apt-get install -y --no-install-recommends "$EXTRA_KERNEL_PACKAGE"
-          fi
+          echo "Installation obligatoire des modules supplémentaires : $EXTRA_KERNEL_PACKAGE"
+          sudo timeout --signal=TERM --kill-after=30s 10m apt-get install -y --no-install-recommends "$EXTRA_KERNEL_PACKAGE"
+          dpkg-query -W -f='${Status}\n' "$EXTRA_KERNEL_PACKAGE" | grep -q 'install ok installed'
           for module in isofs cdrom loop squashfs overlay; do
             if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \) | grep -q .; then
               echo "Erreur : module noyau indispensable introuvable : $module pour $KERNEL_VERSION"
