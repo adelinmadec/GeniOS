@@ -376,19 +376,52 @@ def run_mdc(target):
     cwd = os.path.dirname(entry)
     privilege_drop = drop_app_privileges if os.geteuid() == 0 else None
     try:
+        with zipfile.ZipFile(archive_path, "r") as package:
+            manifest = read_archive_manifest(package)
+        runtime = str(manifest.get("TYPE", manifest.get("RUNTIME", ""))).strip().upper()
+        if runtime in ("JAVA", "JVM", "JAVAFX") or entry.lower().endswith(".jar"):
+            java = shutil.which("java") or "/usr/bin/java"
+            if not os.path.isfile(java):
+                raise OSError("Runtime Java introuvable dans GeniOS.")
+            if not entry.lower().endswith(".jar"):
+                raise ValueError("Une application Java doit déclarer un fichier JAR comme ENTRY.")
+            command = [java]
+            if runtime == "JAVAFX":
+                fx_path = os.environ.get("GENIOS_FX_MODULE_PATH", "/usr/share/openjfx/lib")
+                if not os.path.isdir(fx_path):
+                    raise OSError("Runtime JavaFX/FXML absent de cette installation GeniOS.")
+                command += ["--module-path", fx_path, "--add-modules", "javafx.controls,javafx.fxml",
+                            "-Dprism.order=sw"]
+            command += ["-jar", entry]
+            log_path = os.path.join(CACHE_DIR, name + ".log")
+            with open(log_path, "ab") as log:
+                process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
+                                           stdout=log, stderr=subprocess.STDOUT,
+                                           close_fds=True, start_new_session=True,
+                                           preexec_fn=privilege_drop)
+            print(f"Application Java lancée (PID {process.pid}).")
+            return 0
+        if entry.endswith(".html") or runtime == "WEB":
+            webview = "/usr/local/bin/genios_mdc_webview.py"
+            if not os.path.isfile(webview):
+                raise OSError("Moteur Web .MDC introuvable.")
+            log_path = os.path.join(CACHE_DIR, name + ".log")
+            with open(log_path, "ab") as log:
+                process = subprocess.Popen([sys.executable, webview, archive_path], cwd=cwd,
+                                           stdin=subprocess.DEVNULL, stdout=log,
+                                           stderr=subprocess.STDOUT, close_fds=True,
+                                           start_new_session=True, preexec_fn=privilege_drop)
+            print(f"Application Web lancée (PID {process.pid}).")
+            return 0
         if entry.endswith(".sh"):
             result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
         elif entry.endswith(".py"):
             result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
-        elif entry.endswith(".html"):
-            print("Application Web détectée : " + entry)
-            print("Elle nécessite un navigateur Web pour être affichée.")
-            return 0
         else:
             print("Type de point d'entrée non pris en charge.")
             return 2
         return result.returncode
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print("Impossible de lancer l'application :", exc)
         return 127
 
@@ -442,7 +475,7 @@ def interactive_mdc_menu():
 
 
 def autoboot():
-    """Launch the configured startup app after the graphical session is ready."""
+    """Launch the configured .MDC app through its declared runtime."""
     startup = get_startup_app()
     if not startup:
         return 0
@@ -450,11 +483,8 @@ def autoboot():
     log_path = os.path.join(CACHE_DIR, "startup.log")
     try:
         with open(log_path, "ab") as log:
-            webview = "/usr/local/bin/genios_mdc_webview.py"
-            if not os.path.isfile(webview):
-                raise OSError("Moteur de lancement .MDC introuvable.")
             process = subprocess.Popen(
-                [sys.executable, webview, os.path.join(APPS_DIR, startup)],
+                [sys.executable, __file__, "run", startup],
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
