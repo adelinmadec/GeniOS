@@ -84,6 +84,18 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertTrue(MDC.install_mdc(self.source))
         self.assertEqual(MDC.run_mdc("Hello"), 0)
 
+    def test_java_mdc_uses_native_java_runtime(self):
+        from unittest.mock import patch
+        self.make_archive(self.source, {
+            "manifest.txt": "NAME=Hello Java\\nTYPE=JAVA\\nENTRY=app.jar\\n",
+            "app.jar": "test jar payload",
+        })
+        self.assertTrue(MDC.install_mdc(self.source))
+        with patch.object(MDC.subprocess, "Popen") as spawn:
+            self.assertEqual(MDC.run_mdc("Hello"), 0)
+        command = spawn.call_args.args[0]
+        self.assertEqual(command[-2:], ["-jar", os.path.join(MDC.CACHE_DIR, "Hello", "app.jar")])
+
     def test_autoboot_spawns_the_configured_application(self):
         from unittest.mock import patch
         self.make_archive(self.source, {"run.sh": "#!/bin/sh\necho startup\n"})
