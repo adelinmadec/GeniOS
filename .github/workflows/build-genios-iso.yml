@@ -330,7 +330,12 @@ jobs:
           gzip -t work/iso/boot/initrd.img
           gzip -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
           echo "Entrées initramfs : $(wc -l < work/initramfs.list)"
-          if ! grep -Eq '(^|/)init
+          if ! grep -Eq '(^|/)init$' work/initramfs.list; then
+            echo "Erreur : /init absent de l’archive. Premières entrées :"
+            head -n 40 work/initramfs.list
+            exit 1
+          fi
+          echo "Initramfs validé : /init présent"
 
           python3 -m py_compile \
             genios/mdc-engine/genios_mdc.py \
