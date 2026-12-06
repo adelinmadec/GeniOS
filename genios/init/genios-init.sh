@@ -224,7 +224,15 @@ if grep -q 'genios.ttytest=1' /proc/cmdline 2>/dev/null; then
     '
     TEST_STATUS=$?
     echo "[TTYTEST] status=$TEST_STATUS"
-    exit "$TEST_STATUS"
+    # PID 1 must never exit: the CI harness terminates QEMU after reading
+    # the success markers. Keep init alive so a successful test is not
+    # misreported as a kernel panic (Attempted to kill init).
+    if [ "$TEST_STATUS" -ne 0 ]; then
+        echo "[TTYTEST] validation failed; entering recovery shell"
+        exec /bin/sh
+    fi
+    echo "[TTYTEST] waiting for CI harness shutdown"
+    sleep 300
 fi
 
 # 6. Give the interactive console a real controlling terminal.
