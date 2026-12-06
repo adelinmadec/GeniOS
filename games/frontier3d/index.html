@@ -64,7 +64,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('#touchButtons,#
 const canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||('ontouchstart' in window),mobile=touchDevice||innerWidth<700,keys=Object.create(null),enemies=[],crystals=[],mixers=[];
 document.body.classList.toggle('touch-device',touchDevice);
-let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;const shots=[],shotGeo=new THREE.SphereGeometry(.16,10,8),shotMat=new THREE.MeshBasicMaterial({color:0x7fffee}),shotGlow=new THREE.MeshBasicMaterial({color:0x22c9ff,transparent:true,opacity:.25});
+let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;const shots=[],effects=[],shotGeo=new THREE.SphereGeometry(.12,10,8),shotMat=new THREE.MeshBasicMaterial({color:0xffd36a}),shotGlow=new THREE.MeshBasicMaterial({color:0xff7b32,transparent:true,opacity:.32});
 const state={x:0,z:0,yaw:0,pitch:.18,hp:100,kills:0,crystalCount:0,attackCd:0,attackAnim:0,invuln:0,run:false,moveX:0,moveY:0,velX:0,velZ:0,jumpY:0,jumpV:0};
 const world={relay:null},toastEl=document.getElementById('toast');
 const heightAt=(x,z)=>Math.sin(x*.035)*1.25+Math.cos(z*.041)*1.1+Math.sin((x+z)*.021)*1.5;
@@ -73,7 +73,8 @@ let audioCtx=null,audioMaster=null,stepTimer=0;
 function tone(freq,duration,type='sine',volume=.06,slide=0){if(!audioCtx||!audioMaster)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain(),now=audioCtx.currentTime;o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),now+duration);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(volume,now+.02);g.gain.exponentialRampToValueAtTime(.0001,now+duration);o.connect(g);g.connect(audioMaster);o.start(now);o.stop(now+duration+.03);}
 function sound(name){if(!audioCtx||audioCtx.state!=='running')return;
  if(name==='attack'){tone(155,.12,'sawtooth',.07,-90);tone(430,.07,'triangle',.03,-180);}
- else if(name==='hit'){tone(95,.18,'square',.08,-45);}
+ else if(name==='hit'){tone(120,.11,'square',.07,-75);tone(680,.055,'triangle',.025,-420);}
+ else if(name==='explosion'){tone(82,.42,'sawtooth',.11,-58);tone(240,.24,'triangle',.055,-190);}
  else if(name==='crystal'){tone(660,.22,'sine',.07,260);setTimeout(()=>tone(990,.28,'sine',.05,180),75);}
  else if(name==='hurt'){tone(110,.3,'sawtooth',.07,-55);}
  else if(name==='step'){tone(75,.055,'triangle',.022,-25);}
@@ -130,8 +131,12 @@ function makeWorld(){
 function normalize(root,h){root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),f=h/Math.max(.001,s.y);root.scale.setScalar(f);root.position.y=-b.min.y*f;root.traverse(o=>{if(o.isMesh){o.frustumCulled=true;o.castShadow=false;o.receiveShadow=false;const list=Array.isArray(o.material)?o.material:[o.material];for(const m of list){if(!m)continue;m.side=THREE.DoubleSide;if(m.color){m.color.r=Math.max(m.color.r,.42);m.color.g=Math.max(m.color.g,.42);m.color.b=Math.max(m.color.b,.42);}if(m.emissive){m.emissive.setRGB(.055,.075,.07);m.emissiveIntensity=.65;}m.needsUpdate=true;}}});return root;}
 function actor(gltf,h){const root=cloneSkinned(gltf.scene);normalize(root,h);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(root);mixers.push(mixer);}return {root,mixer,clips:gltf.animations||[]};}
 function animateActor(e,pattern){if(!e.mixer)return;const clip=e.clips.find(c=>pattern.test(c.name));if(!clip||e.mode===clip.name)return;e.mixer.stopAllAction();e.mixer.clipAction(clip).reset().play();e.mode=clip.name;}
+function colorizePlayer(root){
+ const palette=[0x263f55,0x315f70,0x9b6848,0x4b555d,0xb8783e,0x202a35,0x587b87];let index=0;
+ root.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];const next=mats.map(source=>{if(!source)return source;const m=source.clone();if(!m.map){const name=((o.name||'')+' '+(m.name||'')).toLowerCase();let color;if(/skin|face|head|hand|body/.test(name))color=0x9b6848;else if(/metal|armor|armour|plate|helmet/.test(name))color=0x4b6475;else if(/cloth|shirt|pants|fabric|boot/.test(name))color=0x263f55;else if(/weapon|blade|gun|detail|trim/.test(name))color=0xb8783e;else color=palette[index%palette.length];m.color.setHex(color);index++;}else{m.color.setRGB(.92,.96,1);}m.roughness=Math.max(.42,m.roughness??.8);m.needsUpdate=true;return m;});o.material=Array.isArray(o.material)?next:next[0];});
+}
 function createPlayer(gltf){
- const a=actor(gltf,1.9),group=new THREE.Group();group.add(a.root);group.position.set(0,heightAt(0,0),0);scene.add(group);
+ const a=actor(gltf,1.9);colorizePlayer(a.root);const group=new THREE.Group();group.add(a.root);group.position.set(0,heightAt(0,0),0);scene.add(group);
  player={group,root:a.root,mixer:a.mixer,clips:a.clips,activeAction:null};
  playPlayerAnimation(/A\\(Idle\\)|ExploreIDLE_01/i,true);
 }
@@ -169,24 +174,31 @@ function spawnEnemies(){
 function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Tire avec ATTAQUE, récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
 function jump(){if(!started||state.jumpY>0||state.hp<=0)return;state.jumpV=7.2;}
 let comboIndex=0,dodgeCd=0;
-function comboAttack(){if(!started||state.attackCd>0||state.hp<=0)return;state.attackCd=.62;state.attackAnim=.72;comboIndex=(comboIndex%3)+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+comboIndex,'i'),false);sound('attack');for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz),a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(d<4.2&&Math.abs(diff)<.9){e.hp-=e.def.boss?28:55;if(e.hp<=0){e.alive=false;scene.remove(e.group);state.kills++;}else toast('Coup au corps-à-corps !');}}hud();}
+function spawnExplosion(position,boss=false){
+ const count=boss?42:24,colors=[0xffb347,0xff6b35,0xffe7a1,0x8cefe4];
+ for(let i=0;i<count;i++){const material=new THREE.MeshBasicMaterial({color:colors[i%colors.length],transparent:true,opacity:.95});const mesh=new THREE.Mesh(new THREE.SphereGeometry(.09+Math.random()*.12,6,5),material);mesh.position.copy(position);scene.add(mesh);const v=new THREE.Vector3(Math.random()*2-1,Math.random()*1.5+.2,Math.random()*2-1).normalize().multiplyScalar(3+Math.random()*(boss?9:6));effects.push({mesh,velocity:v,life:.45+Math.random()*.55,maxLife:.9});}
+ const flash=new THREE.Mesh(new THREE.SphereGeometry(boss?1.1:.65,8,6),new THREE.MeshBasicMaterial({color:0xffa34d,transparent:true,opacity:.65}));flash.position.copy(position);scene.add(flash);effects.push({mesh:flash,velocity:new THREE.Vector3(0,1.2,0),life:.22,maxLife:.22,flash:true});sound('explosion');
+}
+function killEnemy(e){if(!e.alive)return;e.alive=false;const pos=new THREE.Vector3(e.x,heightAt(e.x,e.z)+(e.def.flying?2:1.1),e.z);spawnExplosion(pos,!!e.def.boss);scene.remove(e.group);state.kills++;toast(e.def.boss?'BOSS ÉLIMINÉ !':'Créature éliminée !');hud();}
+function updateEffects(dt){for(let i=effects.length-1;i>=0;i--){const p=effects[i];p.life-=dt;p.mesh.position.addScaledVector(p.velocity,dt);p.velocity.y-=p.flash?0:9*dt;const t=Math.max(0,p.life/(p.maxLife||1));p.mesh.scale.setScalar(p.flash?1+(1-t)*3:.6+t);if(p.mesh.material.transparent)p.mesh.material.opacity=t;if(p.life<=0){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();effects.splice(i,1);}}}
+function comboAttack(){if(!started||state.attackCd>0||state.hp<=0)return;state.attackCd=.62;state.attackAnim=.72;comboIndex=(comboIndex%3)+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+comboIndex,'i'),false);sound('attack');for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz),a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(d<4.2&&Math.abs(diff)<.9){e.hp-=e.def.boss?28:55;if(e.hp<=0){killEnemy(e);}else toast('Coup au corps-à-corps !');}}hud();}
 function dodge(){if(!started||dodgeCd>0||state.hp<=0)return;dodgeCd=.9;state.invuln=.65;state.attackAnim=.5;playPlayerAnimation(/CombatDodge\\._0[12]/i,false);const dx=Math.sin(state.yaw),dz=Math.cos(state.yaw);state.x=Math.max(-165,Math.min(165,state.x+dx*4.2));state.z=Math.max(-165,Math.min(165,state.z+dz*4.2));if(player)player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);}
 function attack(){
  if(!started||state.attackCd>0||state.hp<=0)return;
- state.attackCd=.34;state.attackAnim=.52;playPlayerAnimation(/Skill_PiercingBullet/i,false);sound('attack');
+ state.attackCd=.22;state.attackAnim=0;sound('attack');
  const origin=new THREE.Vector3(state.x,heightAt(state.x,state.z)+1.38+state.jumpY,state.z);
  const dir=new THREE.Vector3(Math.sin(state.yaw),.015,Math.cos(state.yaw)).normalize();
  const mesh=new THREE.Mesh(shotGeo,shotMat);mesh.position.copy(origin).addScaledVector(dir,1.1);scene.add(mesh);
- const halo=new THREE.Mesh(new THREE.SphereGeometry(.34,8,6),shotGlow);halo.position.copy(mesh.position);scene.add(halo);
- shots.push({mesh,halo,dir,travel:0,life:1.25,damage:72});
+ const halo=new THREE.Mesh(new THREE.SphereGeometry(.23,8,6),shotGlow);halo.position.copy(mesh.position);scene.add(halo);
+ shots.push({mesh,halo,dir,travel:0,life:1.6,damage:72,previous:mesh.position.clone()});
 }
 function updateShots(dt){
  for(let i=shots.length-1;i>=0;i--){
-  const p=shots[i];p.life-=dt;const step=48*dt;p.mesh.position.addScaledVector(p.dir,step);p.halo.position.copy(p.mesh.position);p.travel+=step;
-  let target=null,best=1.25;
-  for(const e of enemies){if(!e.alive)continue;const point=new THREE.Vector3(e.x,heightAt(e.x,e.z)+(e.def.flying?2.05:1.1),e.z);const d=point.distanceTo(p.mesh.position);if(d<best){best=d;target=e;}}
+  const p=shots[i];p.life-=dt;const step=58*dt;p.previous.copy(p.mesh.position);p.mesh.position.addScaledVector(p.dir,step);p.halo.position.copy(p.mesh.position);p.travel+=step;
+  let target=null,best=1.75;
+  for(const e of enemies){if(!e.alive)continue;const point=new THREE.Vector3(e.x,heightAt(e.x,e.z)+(e.def.flying?2.05:1.1),e.z);const segment=p.mesh.position.clone().sub(p.previous),den=segment.lengthSq()||1,t=THREE.MathUtils.clamp(point.clone().sub(p.previous).dot(segment)/den,0,1),closest=p.previous.clone().addScaledVector(segment,t),d=point.distanceTo(closest);if(d<best){best=d;target=e;}}
   if(target||p.life<=0||p.travel>48){
-   if(target){target.hp-=p.damage;sound('hit');if(target.hp<=0){target.alive=false;scene.remove(target.group);state.kills++;toast(target.def.boss?'BOSS ÉLIMINÉ !':'Créature éliminée !');}else toast('Impact confirmé • '+Math.max(0,Math.ceil(target.hp))+' PV restants');hud();}
+   if(target){target.hp-=p.damage;sound('hit');if(target.hp<=0){killEnemy(target);}else toast('Impact confirmé • '+Math.max(0,Math.ceil(target.hp))+' PV restants');hud();}
    scene.remove(p.mesh,p.halo);shots.splice(i,1);
   }
  }
@@ -205,7 +217,7 @@ function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,sta
  if(l<=.015&&Math.hypot(state.velX,state.velZ)<.035){state.velX=0;state.velZ=0;}
  if(state.jumpV!==0||state.jumpY>0){state.jumpV-=18*dt;state.jumpY=Math.max(0,state.jumpY+state.jumpV*dt);if(state.jumpY===0)state.jumpV=0;}
  state.x=Math.max(-165,Math.min(165,state.x+state.velX*dt));state.z=Math.max(-165,Math.min(165,state.z+state.velZ*dt));
- state.attackAnim=Math.max(0,state.attackAnim-dt);updateShots(dt);
+ state.attackAnim=Math.max(0,state.attackAnim-dt);updateShots(dt);updateEffects(dt);
  if(l>.08){stepTimer-=dt;if(stepTimer<=0){sound('step');stepTimer=sprint?.24:.36;}}else stepTimer=0;
  if(player){
   player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);player.group.rotation.y=state.yaw;
