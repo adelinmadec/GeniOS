@@ -55,6 +55,8 @@ jobs:
             libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 \
             xserver-xorg-input-libinput \
             xserver-xorg-video-intel \
+            xserver-xorg-video-fbdev \
+            xserver-xorg-video-vesa \
             libgl1-mesa-dri \
             libglx-mesa0 \
             libegl-mesa0 \
@@ -100,7 +102,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci bochs_drm; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -206,7 +208,7 @@ jobs:
           # Build a self-contained lightweight graphical runtime (Xorg + Openbox + WebKitGTK).
           # apt-rdepends gives the complete Depends/PreDepends closure; copy every package
           # payload so dynamically loaded WebKit, GTK, Mesa, XKB and GIO modules are present.
-          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxinerama1 libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre openjfx mpv poppler-utils"
+          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxinerama1 libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 xserver-xorg-input-libinput xserver-xorg-video-intel xserver-xorg-video-fbdev xserver-xorg-video-vesa libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre openjfx mpv poppler-utils"
           apt-rdepends $GUI_PACKAGES |
             awk '/^[^ ]/ && $1 !~ /^(Reading|Building|Package|Reverse|Dependency)/ {print $1}' |
             sort -u > work/gui-packages.txt
@@ -450,7 +452,7 @@ jobs:
 
           # Load optical-media, USB host-controller, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci bochs_drm; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
