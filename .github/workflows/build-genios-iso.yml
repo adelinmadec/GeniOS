@@ -442,10 +442,10 @@ jobs:
           chmod 755 work/initrd/init
 
           sudo chown -R 0:0 work/initrd
-          sudo bash -o pipefail -c 'cd work/initrd && find . -print0 | cpio --null -o --format=newc | xz -T0 -6 > ../iso/boot/initrd.img'
+          sudo bash -o pipefail -c 'cd work/initrd && find . -print0 | cpio --null -o --format=newc | gzip -1 > ../iso/boot/initrd.img'
           test -s work/iso/boot/initrd.img
-          xz -t work/iso/boot/initrd.img
-          xz -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
+          gzip -t work/iso/boot/initrd.img
+          gzip -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
           echo "Entrées initramfs minimal : $(wc -l < work/initramfs.list)"
           grep -q init work/initramfs.list
           INITRD_BYTES="$(stat -c %s work/iso/boot/initrd.img)"
@@ -593,7 +593,7 @@ jobs:
           # Verify both boot-stage payloads are present and intact in the ISO.
           xorriso -osirrox on -indev GeniOS-qemu.iso -extract /boot/initrd.img work/iso-initrd-check.img
           cmp work/iso/boot/initrd.img work/iso-initrd-check.img
-          xz -t work/iso-initrd-check.img
+          gzip -t work/iso-initrd-check.img
           xorriso -osirrox on -indev GeniOS-qemu.iso -extract /live/rootfs.squashfs work/iso-rootfs-check.squashfs
           cmp work/iso/live/rootfs.squashfs work/iso-rootfs-check.squashfs
           unsquashfs -s work/iso-rootfs-check.squashfs
