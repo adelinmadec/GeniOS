@@ -422,7 +422,7 @@ jobs:
 
           # Load optical-media, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas xhci_hcd xhci_pci; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas xhci_hcd xhci_pci; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
