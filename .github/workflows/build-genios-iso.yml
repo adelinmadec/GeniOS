@@ -809,6 +809,21 @@ jobs:
             echo "QEMU n'a pas atteint le lancement du bureau graphique."
             exit 1
           fi
+          if ! grep -q "\[GRAPHICS\] Xorg prêt" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Xorg n'a pas confirmé que le serveur graphique est prêt."
+            exit 1
+          fi
+          if ! grep -q "/dev/dri/card0" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Le pilote graphique QEMU n'a pas créé /dev/dri/card0 (bochs_drm)."
+            exit 1
+          fi
+          if ! grep -q "\[GENIOS_DESKTOP\] Interface Swing affichée" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "La fenêtre principale Java GeniOS n'a pas confirmé son affichage."
+            exit 1
+          fi
           if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "La session graphique s'est arrêtée ; les journaux Xorg et Java doivent être récupérés."
