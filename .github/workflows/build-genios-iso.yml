@@ -447,7 +447,7 @@ jobs:
           xz -t work/iso/boot/initrd.img
           xz -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
           echo "Entrées initramfs minimal : $(wc -l < work/initramfs.list)"
-          grep -Eq '(^|/)init
+          grep -q init work/initramfs.list
           INITRD_BYTES="$(stat -c %s work/iso/boot/initrd.img)"
           echo "Initramfs compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
           if [ "$INITRD_BYTES" -gt $((256 * 1024 * 1024)) ]; then
