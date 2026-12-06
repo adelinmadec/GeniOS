@@ -10,7 +10,7 @@ class FrontierPackageTests(unittest.TestCase):
         text = (GAME / "manifest.txt").read_text(encoding="utf-8")
         self.assertIn("ENTRY=index.html", text)
         self.assertIn("TYPE=GAME", text)
-        self.assertIn("VERSION=2.3.0", text)
+        self.assertIn("VERSION=2.4.0", text)
         self.assertIn("ENGINE=THREEJS_WEBGL1", text)
         self.assertIn("18 ennemis", text)
 
