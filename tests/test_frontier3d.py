@@ -10,7 +10,7 @@ class FrontierPackageTests(unittest.TestCase):
         text = (GAME / "manifest.txt").read_text(encoding="utf-8")
         self.assertIn("ENTRY=index.html", text)
         self.assertIn("TYPE=GAME", text)
-        self.assertIn("VERSION=2.5.0", text)
+        self.assertIn("VERSION=2.6.0", text)
         self.assertIn("ENGINE=THREEJS_WEBGL1", text)
         self.assertIn("18 ennemis", text)
 
@@ -42,7 +42,8 @@ class FrontierPackageTests(unittest.TestCase):
         self.assertIn("-state.moveX", html)
         self.assertIn("state.velX", html)
         self.assertIn("state.attackAnim", html)
-        self.assertIn("function setupAudio()", "function colorizePlayer(root)", "function spawnExplosion(", "function killEnemy(", "function updateEffects(", "state.attackAnim=0", "previous:mesh.position.clone()", html)
+        for token in ("function setupAudio()", "function colorizePlayer(root)", "function spawnExplosion(", "function killEnemy(", "function updateEffects(", "state.attackAnim=0", "previous:mesh.position.clone()", "baseVisualY", "attackPulse", "const moving=active", "e.visual.rotation.x", "e.visual.rotation.z"):
+            self.assertIn(token, html)
         self.assertIn("function sound(name)", html)
         self.assertIn("scene.userData.wildlife", html)
         self.assertIn("scene.userData.butterflies", html)
