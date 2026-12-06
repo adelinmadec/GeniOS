@@ -103,7 +103,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic hid_multitouch i8042 atkbd psmouse serio_raw evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -226,6 +226,15 @@ jobs:
             sudo cp -a "$path" "work/rootfs$path"
           done < work/gui-files.txt
           echo "Runtime graphique copié : $(wc -l < work/gui-files.txt) chemins de paquets"
+          # Require the real udev daemon and control utility inside the live root.
+          if [ ! -x work/rootfs/usr/lib/systemd/systemd-udevd ] && [ ! -x work/rootfs/lib/systemd/systemd-udevd ] && [ ! -x work/rootfs/sbin/udevd ]; then
+            echo "Erreur : systemd-udevd absent du rootfs live ; clavier/souris ne seront pas découverts"
+            exit 1
+          fi
+          if [ ! -x work/rootfs/usr/bin/udevadm ] && [ ! -x work/rootfs/bin/udevadm ]; then
+            echo "Erreur : udevadm absent du rootfs live"
+            exit 1
+          fi
           sudo chown -R "$(id -u):$(id -g)" work/rootfs
 
           # Embed Python itself and its complete standard library in the live initramfs.
@@ -453,7 +462,7 @@ jobs:
 
           # Load optical-media, USB host-controller, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic hid_multitouch i8042 atkbd psmouse serio_raw evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
@@ -801,6 +810,7 @@ jobs:
           grub-mkrescue -o GeniOS-gui-qemu.iso work/iso-gui-qemu
           set +e
           timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga virtio \
+            -device qemu-xhci -device usb-kbd -device usb-tablet \
             -cdrom GeniOS-gui-qemu.iso -boot d -display vnc=:1 -serial stdio -monitor none -no-reboot \
             > gui-qemu-boot.log 2>&1
           GUI_QEMU_STATUS=$?
@@ -813,6 +823,11 @@ jobs:
           if ! grep -q "\[GRAPHICS\] Xorg prêt" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "Xorg n'a pas confirmé que le serveur graphique est prêt."
+            exit 1
+          fi
+          if ! grep -q "Périphérique d'entrée détecté" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Aucun périphérique clavier/souris Linux n'a été détecté pendant le démarrage graphique QEMU."
             exit 1
           fi
           if ! grep -q "/dev/dri/card0" gui-qemu-boot.log; then
@@ -843,63 +858,51 @@ jobs:
           # Interactive serial integration test: enter the shell and verify that
           # stdin is a TTY and that the shell has job control enabled.
           python3 - <<'PY'
-          import socket, subprocess, time
+          import os, select, subprocess, time
           qemu = subprocess.Popen([
-              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "4096", "-device", "usb-tablet", "-device", "usb-kbd",
+              "qemu-system-x86_64", "-machine", "accel=tcg", "-m", "4096",
+              "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd",
               "-cdrom", "GeniOS-qemu.iso", "-boot", "d", "-display", "none",
-              "-serial", "tcp:127.0.0.1:4444,server=on,wait=off",
-              "-monitor", "none", "-no-reboot"
-          ], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+              "-serial", "stdio", "-monitor", "none", "-no-reboot"
+          ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
           output = bytearray()
           def wait_for(token, timeout=45):
               deadline = time.time() + timeout
               while time.time() < deadline:
-                  try:
-                      chunk = sock.recv(4096)
+                  ready, _, _ = select.select([qemu.stdout], [], [], 0.5)
+                  if ready:
+                      chunk = os.read(qemu.stdout.fileno(), 4096)
                       if not chunk:
-                          time.sleep(0.1)
-                          continue
+                          break
                       output.extend(chunk)
                       if token in output:
                           return
-                  except socket.timeout:
-                      pass
-              raise RuntimeError("Délai dépassé en attendant " + repr(token) +
-                                 "\nSortie série :\n" + output.decode(errors="replace"))
-          try:
-              for attempt in range(100):
-                  try:
-                      sock = socket.create_connection(("127.0.0.1", 4444), timeout=1)
+                  if qemu.poll() is not None:
                       break
-                  except OSError:
-                      if qemu.poll() is not None:
-                          raise RuntimeError("QEMU s'est arrêté avant la connexion série.")
-                      time.sleep(0.2)
-              else:
-                  raise RuntimeError("Impossible de se connecter à la console série QEMU.")
-              sock.settimeout(0.5)
-              wait_for(b"GeniOS > ", 60)
-              sock.sendall(b"8\n")
+              raise RuntimeError("Délai/arrêt QEMU en attendant " + repr(token) +
+                                 "\\nSortie série QEMU :\\n" + output.decode(errors="replace"))
+          def send(command):
+              qemu.stdin.write(command)
+              qemu.stdin.flush()
+          try:
+              wait_for(b"GeniOS > ", 75)
+              send(b"8\\n")
               time.sleep(2)
-              sock.sendall(b"test -t 0 && echo GENIOS_TTY_OK\n")
+              send(b"test -t 0 && echo GENIOS_TTY_OK\\n")
               wait_for(b"GENIOS_TTY_OK")
-              sock.sendall(b"sleep 5 &\n")
+              send(b"sleep 5 &\\n")
               time.sleep(1)
-              sock.sendall(b"jobs\n")
+              send(b"jobs\\n")
               time.sleep(1)
-              sock.sendall(b"echo GENIOS_JOB_CONTROL_OK\n")
+              send(b"echo GENIOS_JOB_CONTROL_OK\\n")
               wait_for(b"GENIOS_JOB_CONTROL_OK")
               text = output.decode(errors="replace")
               if "job control turned off" in text.lower():
-                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\n" + text)
+                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\\n" + text)
               if "GENIOS_TTY_OK" not in text or "GENIOS_JOB_CONTROL_OK" not in text:
-                  raise RuntimeError("Les marqueurs du test terminal sont absents.\n" + text)
+                  raise RuntimeError("Les marqueurs du test terminal sont absents.\\n" + text)
               print("Test terminal interactif réussi : TTY actif et commandes shell exécutées.")
           finally:
-              try:
-                  sock.close()
-              except Exception:
-                  pass
               qemu.terminate()
               try:
                   qemu.wait(timeout=5)
