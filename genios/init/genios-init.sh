@@ -161,7 +161,7 @@ boot_log "BOOT_DIAG_READY"
 
 # 5. Start the graphical GeniOS desktop on normal VGA boots.
 # Serial QEMU tests and recovery boots deliberately keep the console shell.
-if ! grep -q 'console=ttyS0' /proc/cmdline 2>/dev/null &&
+if ! grep -q 'genios.nogui=1' /proc/cmdline 2>/dev/null &&
    [ -x /usr/local/bin/genios-graphical-session.sh ]; then
     printf "${CYAN}Démarrage du bureau natif Java GeniOS... ${RESET}\n"
     /usr/local/bin/genios-graphical-session.sh
