@@ -105,11 +105,7 @@ class MdcRuntimeTests(unittest.TestCase):
             spawn.return_value.pid = 4242
             self.assertEqual(MDC.autoboot(), 4242)
         command = spawn.call_args.args[0]
-        self.assertEqual(command[-3:], ["run", "Hello.MDC"][-3:])
-        self.assertEqual(command[0], MDC.sys.executable)
-        self.assertTrue(command[1].endswith("genios_mdc.py"))
-        self.assertEqual(command[2], "run")
-        self.assertEqual(command[3], "Hello.MDC")
+        self.assertEqual(command, [MDC.sys.executable, MDC.__file__, "run", "Hello.MDC"])
 
     def test_rejects_invalid_application_names(self):
         for name in ("../system", "/tmp/evil", "", ".."):
