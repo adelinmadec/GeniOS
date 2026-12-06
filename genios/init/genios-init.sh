@@ -63,17 +63,32 @@ for candidate in /usr/lib/systemd/systemd-udevd /lib/systemd/systemd-udevd /sbin
 done
 if [ -n "$UDEV_DAEMON" ]; then
     "$UDEV_DAEMON" --daemon 2>>"$BOOT_LOG" || boot_warn "udevd n'a pas démarré correctement"
+    # Explicitly load both legacy laptop PS/2 and USB HID input stacks.
+    # Many older laptops expose the touchpad through psmouse/i8042 rather than USB.
+    for module in i8042 atkbd psmouse serio_raw evdev usbhid hid_generic hid_multitouch; do
+        if command -v modprobe >/dev/null 2>&1; then
+            modprobe "$module" >>"$BOOT_LOG" 2>&1 || true
+        fi
+    done
     if command -v udevadm >/dev/null 2>&1; then
         udevadm trigger --action=add --subsystem-match=input >>"$BOOT_LOG" 2>&1 || true
         udevadm settle --timeout=10 >>"$BOOT_LOG" 2>&1 || true
         boot_ok "Découverte udev des périphériques d'entrée terminée"
+    else
+        boot_warn "udevadm absent : découverte clavier/souris incomplète"
     fi
 else
     boot_warn "udevd absent : les périphériques souris/clavier peuvent ne pas être détectés"
 fi
+INPUT_COUNT=0
 for node in /dev/input/event* /dev/input/mice; do
-    [ -e "$node" ] && boot_log "Périphérique d'entrée détecté : $node"
+    if [ -e "$node" ]; then
+        boot_log "Périphérique d'entrée détecté : $node"
+        printf "${GREEN}[INPUT] Périphérique d'entrée détecté : %s${RESET}\\n" "$node"
+        INPUT_COUNT=$((INPUT_COUNT + 1))
+    fi
 done
+[ "$INPUT_COUNT" -gt 0 ] || boot_warn "Aucun périphérique clavier/souris détecté pour le moment"
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp 2>/dev/null || true
