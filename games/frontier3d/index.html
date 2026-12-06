@@ -43,10 +43,10 @@ body.touch-device #game{touch-action:none}
 <div id="brand" class="panel">FRONTIER <small>GENIOS • SURVIVAL EXPEDITION</small></div>
 <div id="stats" class="panel"><div>SANTÉ <b id="health">100%</b></div><div id="healthbar"><div id="healthfill"></div></div><div>ENNEMIS <b id="kills">0 / 18</b></div><div>CRISTAUX <b id="crystals">0 / 5</b></div><div>RECORD <b id="best">0</b></div></div>
 <div id="quest" class="panel"><strong>MISSION • LA VALLÉE PERDUE</strong><p id="questText">Élimine les créatures hostiles qui rôdent dans la vallée. Ensuite, active le relais ancien.</p></div>
-<canvas id="map" width="180" height="180"></canvas><div id="hint" class="panel">WASD • Souris : regarder • Clic : attaquer • E : utiliser • Espace : sauter • Shift : sprinter</div><div id="toast" class="panel"></div>
+<canvas id="map" width="180" height="180"></canvas><div id="hint" class="panel">WASD • Souris : regarder • Clic : TIRER • E : utiliser • Espace : sauter • Shift : sprinter</div><div id="toast" class="panel"></div>
 <div id="touch"><div id="joy"><div id="knob"></div></div><div id="touchButtons"><button id="run">SPRINT</button><button id="jump">SAUT</button><button id="use">UTILISER</button><button id="attack">ATTAQUE</button></div></div></div>
 <div id="rotate">FRONTIER se joue en mode paysage.<br><br>Tourne ton téléphone horizontalement pour continuer.</div><div id="loading">CHARGEMENT DES MODÈLES 3D…</div>
-<div id="menu"><div class="card"><h1>FRONTIER</h1><div class="sub">THE LOST VALLEY • CHAPITRE 01</div><p>Une expédition de survie dans une vallée extraterrestre. Affronte 18 créatures de cinq espèces différentes et un boss colossal, récupère les cristaux et rallume le relais oublié.</p><p><b>PC :</b> WASD, souris, clic gauche ou ESPACE pour attaquer, E pour utiliser, Shift pour courir.<br><b>Téléphone (PAYSAGE) :</b> tiens le téléphone horizontalement. Joystick à gauche, glisse dans la zone centrale pour regarder, boutons à droite pour attaquer et interagir.</p><button id="start">COMMENCER L'EXPÉDITION</button></div></div>
+<div id="menu"><div class="card"><h1>FRONTIER</h1><div class="sub">THE LOST VALLEY • CHAPITRE 01</div><p>Une expédition de survie dans une vallée extraterrestre. Affronte 18 créatures de cinq espèces différentes et un boss colossal, récupère les cristaux et rallume le relais oublié.</p><p><b>PC :</b> WASD, souris, clic gauche ou ESPACE pour attaquer, E pour utiliser, Shift pour courir.<br><b>Téléphone (PAYSAGE) :</b> tiens le téléphone horizontalement. Joystick à gauche, glisse dans la zone centrale pour regarder, bouton ATTAQUE à droite pour tirer et UTILISER pour interagir.</p><button id="start">COMMENCER L'EXPÉDITION</button></div></div>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
@@ -56,7 +56,7 @@ import {clone as cloneSkinned} from './vendor/SkeletonUtils.js';
 const canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||('ontouchstart' in window),mobile=touchDevice||innerWidth<700,keys=Object.create(null),enemies=[],crystals=[],mixers=[];
 document.body.classList.toggle('touch-device',touchDevice);
-let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;
+let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;const shots=[],shotGeo=new THREE.SphereGeometry(.16,10,8),shotMat=new THREE.MeshBasicMaterial({color:0x7fffee}),shotGlow=new THREE.MeshBasicMaterial({color:0x22c9ff,transparent:true,opacity:.25});
 const state={x:0,z:0,yaw:0,pitch:.18,hp:100,kills:0,crystalCount:0,attackCd:0,attackAnim:0,invuln:0,run:false,moveX:0,moveY:0,velX:0,velZ:0,jumpY:0,jumpV:0};
 const world={relay:null},toastEl=document.getElementById('toast');
 const heightAt=(x,z)=>Math.sin(x*.035)*1.25+Math.cos(z*.041)*1.1+Math.sin((x+z)*.021)*1.5;
@@ -83,17 +83,17 @@ function makeWorld(){
  camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,240);
  const gl=canvas.getContext('webgl2',{antialias:!mobile})||canvas.getContext('webgl',{antialias:!mobile})||canvas.getContext('experimental-webgl',{antialias:!mobile});if(!gl)throw new Error('WebGL 1/2 indisponible sur cet appareil.');renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:!mobile,alpha:false,powerPreference:'low-power'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1:1.35));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=false;
- scene.add(new THREE.HemisphereLight(0xc9e8f0,0x35422b,2));const sun=new THREE.DirectionalLight(0xffe3b0,2.1);sun.position.set(-35,65,20);scene.add(sun);
+ scene.add(new THREE.HemisphereLight(0xe2f8ff,0x526b45,2.8));const sun=new THREE.DirectionalLight(0xffe8c2,3);sun.position.set(-35,65,20);scene.add(sun);const fill=new THREE.DirectionalLight(0x8ccfff,1.15);fill.position.set(45,28,-35);scene.add(fill);
  const ground=new THREE.PlaneGeometry(360,360,90,90);ground.rotateX(-Math.PI/2);const p=ground.attributes.position,c=[];
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=heightAt(x,z),s=.82+Math.sin(x*.15+z*.12)*.06;p.setY(i,h);c.push(.2*s,.34*s,.2*s);}
  ground.setAttribute('color',new THREE.Float32BufferAttribute(c,3));ground.computeVertexNormals();scene.add(new THREE.Mesh(ground,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
  const riverPts=[];for(let z=-155;z<=155;z+=12)riverPts.push(new THREE.Vector3(32+Math.sin(z*.018)*13,heightAt(32,z)+.18,z));
  scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(riverPts),100,3.5,7,false),new THREE.MeshStandardMaterial({color:0x238d9a,roughness:.24,transparent:true,opacity:.86})));
- const trunkGeo=new THREE.CylinderGeometry(.28,.42,3.2,7),leafGeo=new THREE.ConeGeometry(2.25,5.4,7),trunkMat=mat(0x59402a),leafM=[mat(0x245b3b),mat(0x34704a),mat(0x1c4a34)];
+ const trunkGeo=new THREE.CylinderGeometry(.28,.42,3.2,7),leafGeo=new THREE.ConeGeometry(2.25,5.4,7),trunkMat=mat(0x68452d),leafM=[mat(0x2c7545),mat(0x438d50),mat(0x205d3a)];
  const canInstance=renderer.capabilities.isWebGL2||renderer.extensions.has('ANGLE_instanced_arrays');if(canInstance){const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,145),leaves=leafM.map(m=>new THREE.InstancedMesh(leafGeo,m,145)),dummy=new THREE.Object3D();let count=0;
  for(let i=0;i<145;i++){const x=Math.sin(i*127.1)*142,z=Math.sin(i*311.7+4)*142;if(Math.hypot(x,z)<20||Math.abs(x-(32+Math.sin(z*.018)*13))<8)continue;const y=heightAt(x,z),s=.75+(i%5)*.12;dummy.position.set(x,y+1.6*s,z);dummy.scale.set(s,s,s);dummy.rotation.y=i*1.7;dummy.updateMatrix();trunks.setMatrixAt(count,dummy.matrix);dummy.position.set(x,y+4.3*s,z);dummy.updateMatrix();leaves[i%3].setMatrixAt(count,dummy.matrix);count++;}
  trunks.count=count;trunks.instanceMatrix.needsUpdate=true;scene.add(trunks);for(const l of leaves){l.count=count;l.instanceMatrix.needsUpdate=true;scene.add(l);}}else{for(let i=0;i<75;i++){const x=Math.sin(i*127.1)*142,z=Math.sin(i*311.7+4)*142;if(Math.hypot(x,z)<20||Math.abs(x-(32+Math.sin(z*.018)*13))<8)continue;const y=heightAt(x,z),s=.75+(i%5)*.12;add(trunkGeo,trunkMat,x,y+1.6*s,z,.8*s,s,.8*s);add(leafGeo,leafM[i%3],x,y+4.3*s,z,s,s,s,i*1.7);}}
- const rockGeo=new THREE.DodecahedronGeometry(1,0),rockMat=mat(0x68736d);for(let i=0;i<70;i++){const x=Math.sin(i*42.2)*137,z=Math.sin(i*19.8+3)*137;if(Math.hypot(x,z)<16)continue;const y=heightAt(x,z);add(rockGeo,rockMat,x,y+.55,z,.6+(i%4)*.25,.45+(i%3)*.22,.7+(i%5)*.13,i*.3);}
+ const rockGeo=new THREE.DodecahedronGeometry(1,0),rockMat=mat(0x89938e);for(let i=0;i<70;i++){const x=Math.sin(i*42.2)*137,z=Math.sin(i*19.8+3)*137;if(Math.hypot(x,z)<16)continue;const y=heightAt(x,z);add(rockGeo,rockMat,x,y+.55,z,.6+(i%4)*.25,.45+(i%3)*.22,.7+(i%5)*.13,i*.3);}
  // More living scenery: dense grass, wildflowers, birds and butterflies.
  const grassGeo=new THREE.ConeGeometry(.075,.62,4),grassMat=mat(0x527b42),dummy=new THREE.Object3D();
  const grassCanInstance=renderer.capabilities.isWebGL2||renderer.extensions.has('ANGLE_instanced_arrays');
@@ -109,7 +109,7 @@ function makeWorld(){
  const ring=new THREE.Mesh(new THREE.TorusGeometry(3.2,.16,8,40),mat(0x6ce8df,.3));ring.rotation.x=Math.PI/2;ring.position.y=2;relay.add(ring);world.relay={group:relay,core,active:false};
  for(let i=0;i<5;i++){const x=[-55,82,-92,118,12][i],z=[-25,76,92,-105,135][i],g=new THREE.Mesh(new THREE.OctahedronGeometry(.85,0),new THREE.MeshStandardMaterial({color:0x6ce8df,emissive:0x147d82,emissiveIntensity:1.4}));g.position.set(x,heightAt(x,z)+1.5,z);scene.add(g);crystals.push({mesh:g,x,z,got:false});}
 }
-function normalize(root,h){root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),f=h/Math.max(.001,s.y);root.scale.setScalar(f);root.position.y=-b.min.y*f;root.traverse(o=>{if(o.isMesh){o.frustumCulled=true;o.castShadow=false;o.receiveShadow=false;}});return root;}
+function normalize(root,h){root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),f=h/Math.max(.001,s.y);root.scale.setScalar(f);root.position.y=-b.min.y*f;root.traverse(o=>{if(o.isMesh){o.frustumCulled=true;o.castShadow=false;o.receiveShadow=false;const list=Array.isArray(o.material)?o.material:[o.material];for(const m of list){if(!m)continue;m.side=THREE.DoubleSide;if(m.color){m.color.r=Math.max(m.color.r,.42);m.color.g=Math.max(m.color.g,.42);m.color.b=Math.max(m.color.b,.42);}if(m.emissive){m.emissive.setRGB(.055,.075,.07);m.emissiveIntensity=.65;}m.needsUpdate=true;}}});return root;}
 function actor(gltf,h){const root=cloneSkinned(gltf.scene);normalize(root,h);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(root);mixers.push(mixer);}return {root,mixer,clips:gltf.animations||[]};}
 function animateActor(e,pattern){if(!e.mixer)return;const clip=e.clips.find(c=>pattern.test(c.name));if(!clip||e.mode===clip.name)return;e.mixer.stopAllAction();e.mixer.clipAction(clip).reset().play();e.mode=clip.name;}
 function createPlayer(gltf){
@@ -148,21 +148,27 @@ function spawnEnemies(){
   enemies.push({kind,def,group,x:v[0],z:v[1],hp:def.hp,alive:true,mixer:a.mixer,clips:a.clips,mode:'',cooldown:1+i*.11,phase:i*1.73});
  });
 }
-function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
+function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Tire avec ATTAQUE, récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
 function jump(){if(!started||state.jumpY>0||state.hp<=0)return;state.jumpV=7.2;toast('Saut !');}
 function attack(){
  if(!started||state.attackCd>0||state.hp<=0)return;
- state.attackCd=.58;state.attackAnim=.92;state.attackCombo=(state.attackCombo||0)+1;
- const combo=(state.attackCombo-1)%3+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+combo,'i'),false);sound('attack');
- let target=null,best=12.5;
- for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz);if(d<best){const a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(Math.abs(diff)<1.05){best=d;target=e;}}}
- if(!target)return;
- target.hp-=target.def.boss?62:55;sound('hit');
- const dx=target.x-state.x,dz=target.z-state.z,l=Math.hypot(dx,dz)||1,k=target.def.boss?.35:.85;
- target.x+=dx/l*k;target.z+=dz/l*k;target.group.position.set(target.x,heightAt(target.x,target.z)+(target.def.flying?2.2:0),target.z);
- if(target.hp<=0){target.alive=false;scene.remove(target.group);state.kills++;toast(target.def.boss?'BOSS ÉLIMINÉ !':'Créature éliminée !');}
- else toast(target.def.boss?'Le boss résiste !':'Touché ! Continue le combat.');
- hud();
+ state.attackCd=.34;state.attackAnim=.52;playPlayerAnimation(/Skill_PiercingBullet/i,false);sound('attack');
+ const origin=new THREE.Vector3(state.x,heightAt(state.x,state.z)+1.38+state.jumpY,state.z);
+ const dir=new THREE.Vector3(Math.sin(state.yaw),.015,Math.cos(state.yaw)).normalize();
+ const mesh=new THREE.Mesh(shotGeo,shotMat);mesh.position.copy(origin).addScaledVector(dir,1.1);scene.add(mesh);
+ const halo=new THREE.Mesh(new THREE.SphereGeometry(.34,8,6),shotGlow);halo.position.copy(mesh.position);scene.add(halo);
+ shots.push({mesh,halo,dir,travel:0,life:1.25,damage:72});
+}
+function updateShots(dt){
+ for(let i=shots.length-1;i>=0;i--){
+  const p=shots[i];p.life-=dt;const step=48*dt;p.mesh.position.addScaledVector(p.dir,step);p.halo.position.copy(p.mesh.position);p.travel+=step;
+  let target=null,best=1.25;
+  for(const e of enemies){if(!e.alive)continue;const point=new THREE.Vector3(e.x,heightAt(e.x,e.z)+(e.def.flying?2.05:1.1),e.z);const d=point.distanceTo(p.mesh.position);if(d<best){best=d;target=e;}}
+  if(target||p.life<=0||p.travel>48){
+   if(target){target.hp-=p.damage;sound('hit');if(target.hp<=0){target.alive=false;scene.remove(target.group);state.kills++;toast(target.def.boss?'BOSS ÉLIMINÉ !':'Créature éliminée !');}else toast('Impact confirmé • '+Math.max(0,Math.ceil(target.hp))+' PV restants');hud();}
+   scene.remove(p.mesh,p.halo);shots.splice(i,1);
+  }
+ }
 }
 function useAction(){if(!started)return;if(Math.hypot(state.x-65,state.z+62)<9){if(state.kills<enemies.length){toast('Relais bloqué : élimine encore '+(enemies.length-state.kills)+' créature(s).');return;}world.relay.active=true;sound('relay');world.relay.core.material.emissiveIntensity=3;world.relay.core.material.color.set(0x9dffe8);toast('RELAIS RÉACTIVÉ • MISSION ACCOMPLIE !');document.getElementById('questText').textContent='Mission accomplie ! La vallée est de nouveau sûre.';started=false;document.body.classList.remove('playing');try{const old=Number(localStorage.getItem('frontier3d_best')||0);localStorage.setItem('frontier3d_best',String(Math.max(old,state.crystalCount)));}catch(_){}menu.style.display='flex';menu.querySelector('h1').textContent='MISSION ACCOMPLIE';menu.querySelector('.sub').textContent='LA VALLÉE EST LIBÉRÉE';menu.querySelector('.card p').textContent='Le relais ancien est rallumé. Tu as éliminé la meute et récupéré '+state.crystalCount+' cristaux. Ton meilleur score est conservé sur cet appareil.';document.getElementById('start').textContent='NOUVELLE EXPÉDITION';}else toast('Approche-toi du relais ancien pour l’activer.');}
 function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,state.attackCd-dt);state.invuln=Math.max(0,state.invuln-dt);for(const m of mixers)m.update(dt);
@@ -178,7 +184,7 @@ function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,sta
  if(l<=.015&&Math.hypot(state.velX,state.velZ)<.035){state.velX=0;state.velZ=0;}
  if(state.jumpV!==0||state.jumpY>0){state.jumpV-=18*dt;state.jumpY=Math.max(0,state.jumpY+state.jumpV*dt);if(state.jumpY===0)state.jumpV=0;}
  state.x=Math.max(-165,Math.min(165,state.x+state.velX*dt));state.z=Math.max(-165,Math.min(165,state.z+state.velZ*dt));
- state.attackAnim=Math.max(0,state.attackAnim-dt);
+ state.attackAnim=Math.max(0,state.attackAnim-dt);updateShots(dt);
  if(l>.08){stepTimer-=dt;if(stepTimer<=0){sound('step');stepTimer=sprint?.24:.36;}}else stepTimer=0;
  if(player){
   player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);player.group.rotation.y=state.yaw;
