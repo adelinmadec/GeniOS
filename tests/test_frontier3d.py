@@ -42,7 +42,7 @@ class FrontierPackageTests(unittest.TestCase):
         self.assertIn("-state.moveX", html)
         self.assertIn("state.velX", html)
         self.assertIn("state.attackAnim", html)
-        for token in ("function setupAudio()", "m.emissive.setHex(color)", "m.emissiveIntensity=.22", "m.vertexColors=false", "0x168f9c", "0xe0a477", "0x244d83", "function colorizePlayer(root)", "function spawnExplosion(", "function killEnemy(", "function updateEffects(", "state.attackAnim=0", "previous:mesh.position.clone()", "baseVisualY", "attackPulse", "const moving=active", "e.visual.rotation.x", "e.visual.rotation.z"):
+        for token in ("function setupAudio()", "m.emissive.setHex(color)", "m.emissiveIntensity=.22", "m.vertexColors=false", "0x168f9c", "0xe0a477", "0x244d83", "function colorizePlayer(root)", "function spawnExplosion(", "function killEnemy(", "function updateEffects(", "state.attackAnim=0", "previous:mesh.position.clone()", "baseVisualY", "attackPulse", "let moving=false", "e.visual.rotation.x", "e.visual.rotation.z"):
             self.assertIn(token, html)
         self.assertIn("function sound(name)", html)
         self.assertIn("scene.userData.wildlife", html)
