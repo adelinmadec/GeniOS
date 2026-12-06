@@ -87,17 +87,24 @@ jobs:
           echo "Installation obligatoire des modules supplémentaires : $EXTRA_KERNEL_PACKAGE"
           sudo timeout --signal=TERM --kill-after=30s 10m apt-get install -y --no-install-recommends "$EXTRA_KERNEL_PACKAGE"
           dpkg-query -W -f='${Status}\n' "$EXTRA_KERNEL_PACKAGE" | grep -q 'install ok installed'
-          for module in isofs cdrom loop squashfs overlay; do
-            if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \) | grep -q .; then
-              echo "Erreur : module noyau indispensable introuvable : $module pour $KERNEL_VERSION"
+          # A kernel driver can be built into the kernel instead of shipped as a .ko.
+          # Accept either a loadable module or an entry in modules.builtin.
+          module_available() {
+            local module="$1"
+            local module_file="${module//_/-}"
+            find "/lib/modules/$KERNEL_VERSION" -type f \\
+              \\( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \\
+                 -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \\) | grep -q . && return 0
+            grep -Eq "/($module|$module_file)\\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
+          }
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
+            if ! module_available "$module"; then
+              echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
               exit 1
             fi
           done
-          echo "Modules live ISO/Overlay présents pour $KERNEL_VERSION : OK"
-          if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "sr_mod.ko" -o -name "sr_mod.ko.xz" -o -name "sr_mod.ko.zst" \) | grep -q .; then
-            echo "Information : sr_mod absent ; le démarrage QEMU/USB sera validé avec les pilotes réellement disponibles."
-          fi
+          echo "Pilotes live ISO, stockage USB et Overlay présents (modules ou intégrés) pour $KERNEL_VERSION : OK"
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
