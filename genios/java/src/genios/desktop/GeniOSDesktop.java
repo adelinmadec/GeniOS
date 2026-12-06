@@ -117,7 +117,7 @@ public final class GeniOSDesktop {
         System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
-        System.out.println("[GENIOS_DESKTOP] Interface Swing affichée");
+        System.out.println("[GENIOS_DESKTOP] Swing interface visible");
         System.out.flush();
         Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
         try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
