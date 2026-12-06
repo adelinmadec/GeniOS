@@ -1,6 +1,6 @@
 NAME=Frontier 3D
 ID=com.genios.frontier3d
-VERSION=2.5.0
+VERSION=2.6.0
 TYPE=GAME
 ENGINE=THREEJS_WEBGL1
 ENTRY=index.html
