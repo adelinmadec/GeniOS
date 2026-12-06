@@ -37,6 +37,7 @@ jobs:
             xorriso \
             mtools \
             cpio \
+            squashfs-tools \
             xz-utils \
             e2fsprogs \
             python3 \
@@ -323,26 +324,137 @@ jobs:
           # Normalize ownership after assembly so the live initramfs starts as root.
           sudo chown -R 0:0 work/rootfs
 
-          # GRUB BIOS cannot place the previous ~1.2 GB gzip initramfs below its address limit.
-          # XZ compresses the same complete rootfs much more efficiently; Ubuntu's generic kernel
-          # supports CONFIG_RD_XZ and decompresses this initramfs during early boot.
-          if ! grep -q '^CONFIG_RD_XZ=y' "/boot/config-$KERNEL_VERSION"; then
-            echo "Erreur : le noyau ne prend pas en charge les initramfs XZ (CONFIG_RD_XZ)"
+          # Keep the full GeniOS runtime outside the boot initramfs. GRUB BIOS can
+          # load this small initramfs; the full read-only system lives in SquashFS.
+          mkdir -p work/rootfs/run work/iso/live
+          sudo mksquashfs work/rootfs work/iso/live/rootfs.squashfs \
+            -comp xz -b 1M -noappend -no-progress
+          test -s work/iso/live/rootfs.squashfs
+          unsquashfs -s work/iso/live/rootfs.squashfs
+          echo "SquashFS root image: $(du -h work/iso/live/rootfs.squashfs | cut -f1)"
+
+          # Minimal first-stage initramfs: static BusyBox, kmod, and kernel
+          # modules needed to discover/mount the live CD and its SquashFS root.
+          mkdir -p work/initrd/bin work/initrd/sbin work/initrd/dev work/initrd/proc \
+                   work/initrd/sys work/initrd/run/live work/initrd/run/lower \
+                   work/initrd/run/overlay work/initrd/newroot work/initrd/lib/modules
+          cp -L "$BUSYBOX_BIN" work/initrd/bin/busybox
+          chmod 755 work/initrd/bin/busybox
+          for cmd in sh mount umount mkdir sleep mdev cat echo grep switch_root; do
+            if /bin/busybox --list | /bin/busybox grep -qx "$cmd"; then
+              ln -sf /bin/busybox "work/initrd/bin/$cmd"
+            fi
+          done
+          ln -sf /bin/busybox work/initrd/sbin/modprobe-busybox
+          if ! /bin/busybox --list | /bin/busybox grep -qx switch_root; then
+            echo "Erreur : BusyBox ne fournit pas switch_root"
             exit 1
           fi
-          # Create the initramfs only after all runtime files have been copied.
-          sudo bash -o pipefail -c 'cd work/rootfs && find . -print0 | cpio --null -o --format=newc | xz -T0 -9e > ../iso/boot/initrd.img'
-          # Refuse to publish or boot an empty/truncated initramfs. It must contain PID 1.
+
+          # Include the matching module tree so both QEMU and physical storage
+          # controllers can be initialized before the SquashFS image is mounted.
+          if [ ! -d "/lib/modules/$KERNEL_VERSION" ]; then
+            echo "Erreur : modules absents pour le noyau $KERNEL_VERSION"
+            exit 1
+          fi
+          mkdir -p "work/initrd/lib/modules"
+          cp -a "/lib/modules/$KERNEL_VERSION" "work/initrd/lib/modules/"
+          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
+          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
+            echo "Erreur : kmod/modprobe introuvable"
+            exit 1
+          fi
+          cp -L "$KMOD_BIN" work/initrd/sbin/modprobe
+          ldd "$KMOD_BIN" | awk '/=> \\// {print $3} /^\\// {print $1}' | sort -u |
+            while IFS= read -r lib; do
+              [ -f "$lib" ] || continue
+              mkdir -p "work/initrd$(dirname "$lib")"
+              cp -L "$lib" "work/initrd$lib"
+            done
+          depmod -b work/initrd "$KERNEL_VERSION"
+          ln -sf /bin/busybox work/initrd/sbin/mdev
+
+          cat > work/initrd/init <<'INIT_EOF'
+          #!/bin/busybox sh
+          export PATH=/sbin:/bin
+          echo "[GeniOS] Initramfs minimal : démarrage"
+          mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+          mount -t proc proc /proc 2>/dev/null || true
+          mount -t sysfs sysfs /sys 2>/dev/null || true
+          mkdir -p /dev/pts /run/live /run/lower /run/overlay /newroot
+          mount -t devpts devpts /dev/pts 2>/dev/null || true
+          /bin/mdev -s 2>/dev/null || true
+
+          # Load optical-media, filesystem, loop and overlay support when modular.
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
+              /sbin/modprobe "$module" 2>/dev/null || true
+          done
+          /bin/mdev -s 2>/dev/null || true
+
+          LIVE_DEVICE=""
+          attempt=0
+          while [ "$attempt" -lt 30 ]; do
+              for device in /dev/sr0 /dev/sr1 /dev/hdc /dev/cdrom; do
+                  if [ -b "$device" ]; then LIVE_DEVICE="$device"; break; fi
+              done
+              [ -n "$LIVE_DEVICE" ] && break
+              /bin/mdev -s 2>/dev/null || true
+              sleep 1
+              attempt=$((attempt + 1))
+          done
+          if [ -z "$LIVE_DEVICE" ]; then
+              echo "[GeniOS] ERREUR : lecteur du média live introuvable"
+              exec /bin/sh
+          fi
+          if ! mount -t iso9660 -o ro "$LIVE_DEVICE" /run/live; then
+              echo "[GeniOS] ERREUR : impossible de monter le média ISO ($LIVE_DEVICE)"
+              exec /bin/sh
+          fi
+          if [ ! -s /run/live/live/rootfs.squashfs ]; then
+              echo "[GeniOS] ERREUR : /live/rootfs.squashfs absent de l'ISO"
+              exec /bin/sh
+          fi
+          if ! mount -t squashfs -o loop,ro /run/live/live/rootfs.squashfs /run/lower; then
+              echo "[GeniOS] ERREUR : impossible de monter le système SquashFS"
+              exec /bin/sh
+          fi
+          mount -t tmpfs -o mode=0755 tmpfs /run/overlay
+          mkdir -p /run/overlay/upper /run/overlay/work
+          if ! mount -t overlay overlay -o lowerdir=/run/lower,upperdir=/run/overlay/upper,workdir=/run/overlay/work /newroot; then
+              echo "[GeniOS] ERREUR : impossible de créer l'Overlay"
+              exec /bin/sh
+          fi
+
+          # Move every mount backing the live root inside the new root before
+          # switch_root removes the first-stage initramfs.
+          mkdir -p /newroot/run/live /newroot/run/lower /newroot/run/overlay
+          mkdir -p /newroot/dev/pts /newroot/proc /newroot/sys
+          mount --move /dev/pts /newroot/dev/pts 2>/dev/null || true
+          mount --move /dev /newroot/dev
+          mount --move /proc /newroot/proc
+          mount --move /sys /newroot/sys
+          mount --move /run/live /newroot/run/live
+          mount --move /run/lower /newroot/run/lower
+          mount --move /run/overlay /newroot/run/overlay
+          echo "[GeniOS] SquashFS + Overlay montés ; lancement de PID 1"
+          exec /bin/busybox switch_root /newroot /init
+          INIT_EOF
+          chmod 755 work/initrd/init
+
+          sudo chown -R 0:0 work/initrd
+          sudo bash -o pipefail -c 'cd work/initrd && find . -print0 | cpio --null -o --format=newc | xz -T0 -6 > ../iso/boot/initrd.img'
           test -s work/iso/boot/initrd.img
           xz -t work/iso/boot/initrd.img
           xz -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
-          echo "Entrées initramfs : $(wc -l < work/initramfs.list)"
-          if ! grep -Eq '(^|/)init$' work/initramfs.list; then
-            echo "Erreur : /init absent de l’archive. Premières entrées :"
-            head -n 40 work/initramfs.list
+          echo "Entrées initramfs minimal : $(wc -l < work/initramfs.list)"
+          grep -qx './init' work/initramfs.list
+          INITRD_BYTES="$(stat -c %s work/iso/boot/initrd.img)"
+          echo "Initramfs compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
+          if [ "$INITRD_BYTES" -gt $((256 * 1024 * 1024)) ]; then
+            echo "Erreur : initramfs minimal dépasse 256 MiB ; risque de limite GRUB BIOS"
             exit 1
           fi
-          echo "Initramfs validé : /init présent"
+          echo "Initramfs minimal validé ; système complet dans SquashFS"
 
           python3 -m py_compile \
             genios/mdc-engine/genios_mdc.py \
@@ -478,11 +590,14 @@ jobs:
           grub-mkrescue -o GeniOS-qemu.iso work/iso-qemu
           ls -lh GeniOS.iso GeniOS-qemu.iso
 
-          # Verify the initramfs bytes stored in the ISO before boot testing.
+          # Verify both boot-stage payloads are present and intact in the ISO.
           xorriso -osirrox on -indev GeniOS-qemu.iso -extract /boot/initrd.img work/iso-initrd-check.img
           cmp work/iso/boot/initrd.img work/iso-initrd-check.img
           xz -t work/iso-initrd-check.img
-          echo "Initramfs ISO integrity: OK"
+          xorriso -osirrox on -indev GeniOS-qemu.iso -extract /live/rootfs.squashfs work/iso-rootfs-check.squashfs
+          cmp work/iso/live/rootfs.squashfs work/iso-rootfs-check.squashfs
+          unsquashfs -s work/iso-rootfs-check.squashfs
+          echo "Initramfs et SquashFS ISO integrity: OK"
 
           # Boot the generated ISO in QEMU and verify that PID 1 reaches
           # the GeniOS console. The timeout is expected because the menu waits
