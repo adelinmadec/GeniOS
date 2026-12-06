@@ -50,6 +50,19 @@ if command -v udevadm >/dev/null 2>&1; then
     udevadm trigger --action=add --subsystem-match=input >>"$LOG" 2>&1 || true
     udevadm settle --timeout=10 >>"$LOG" 2>&1 || true
 fi
+# mdev is a fallback device-node scan for minimal live roots.
+if [ -x /bin/mdev ]; then
+    /bin/mdev -s >>"$LOG" 2>&1 || true
+fi
+# Wait briefly for late USB/PS2 hotplug events to create their event nodes.
+INPUT_WAIT=0
+while [ "$INPUT_WAIT" -lt 10 ]; do
+    for node in /dev/input/event*; do
+        [ -e "$node" ] && break 2
+    done
+    sleep 1
+    INPUT_WAIT=$((INPUT_WAIT + 1))
+done
 log "[GRAPHICS] Périphériques souris/clavier :"
 for node in /dev/input/event* /dev/input/mice; do
     [ -e "$node" ] && log "  $node"
@@ -84,6 +97,25 @@ if ! xset q >/dev/null 2>&1; then
     fail "Le socket X11 existe mais le serveur ne répond pas"
 fi
 log "[GRAPHICS] Xorg prêt"
+# A device node alone does not prove that Xorg can use it. Confirm libinput
+# has matched both the keyboard and the pointer classes.
+INPUT_CLASS_WAIT=0
+while [ "$INPUT_CLASS_WAIT" -lt 5 ]; do
+    grep -Eiq 'Applying InputClass.*libinput keyboard catchall' "$XORG_LOG" &&
+    grep -Eiq 'Applying InputClass.*libinput (pointer|touchpad|tablet) catchall' "$XORG_LOG" && break
+    sleep 1
+    INPUT_CLASS_WAIT=$((INPUT_CLASS_WAIT + 1))
+done
+if grep -Eiq 'Applying InputClass.*libinput keyboard catchall' "$XORG_LOG"; then
+    log "[INPUT] Xorg clavier libinput prêt"
+else
+    fail "Xorg n'a associé aucun pilote libinput au clavier ; consulter Xorg.0.log"
+fi
+if grep -Eiq 'Applying InputClass.*libinput (pointer|touchpad|tablet) catchall' "$XORG_LOG"; then
+    log "[INPUT] Xorg pointeur libinput prêt"
+else
+    fail "Xorg n'a associé aucun pilote libinput à la souris/au pavé tactile ; consulter Xorg.0.log"
+fi
 
 xhost +SI:localuser:genios >>"$LOG" 2>&1 || log "[WARN] xhost n'a pas pu ajouter genios"
 openbox >>"$LOG" 2>&1 &
