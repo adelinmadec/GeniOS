@@ -555,8 +555,8 @@ public final class GeniOSDesktop {
 
     private void launchMdc(Path file) {
         try {
-            ProcessBuilder pb=new ProcessBuilder("/usr/bin/python3","/usr/local/bin/genios_mdc_webview.py",file.toAbsolutePath().toString());
-            pb.directory(ROOT.toFile());pb.redirectErrorStream(true);pb.redirectOutput(ROOT.resolve("Cache").resolve("mdc-"+System.currentTimeMillis()+".log").toFile());pb.start();
+            ProcessBuilder pb=new ProcessBuilder("/usr/bin/python3","/usr/local/bin/genios_mdc.py","run",file.toAbsolutePath().toString());
+            pb.directory(ROOT.toFile());pb.redirectErrorStream(true);pb.redirectOutput(ProcessBuilder.Redirect.appendTo(ROOT.resolve("Cache").resolve("mdc-"+System.currentTimeMillis()+".log").toFile()));pb.start();
         } catch(Exception ex){error(ex);}
     }
 
