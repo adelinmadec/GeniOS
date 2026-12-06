@@ -87,6 +87,16 @@ function makeWorld(){
  const ground=new THREE.PlaneGeometry(360,360,90,90);ground.rotateX(-Math.PI/2);const p=ground.attributes.position,c=[];
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=heightAt(x,z),s=.82+Math.sin(x*.15+z*.12)*.06;p.setY(i,h);c.push(.2*s,.34*s,.2*s);}
  ground.setAttribute('color',new THREE.Float32BufferAttribute(c,3));ground.computeVertexNormals();scene.add(new THREE.Mesh(ground,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
+ // A winding ochre expedition trail and distant mountain silhouettes give the valley depth.
+ const trailVerts=[],trailIdx=[];for(let i=0;i<=100;i++){const z=-155+i*3.1,x=32+Math.sin(z*.018)*13,w=2.35;for(const side of [-1,1])trailVerts.push(x+side*w,heightAt(x+side*w,z)+.055,z);}
+ for(let i=0;i<100;i++){const n=i*2;trailIdx.push(n,n+1,n+2,n+1,n+3,n+2);}
+ const trailGeo=new THREE.BufferGeometry();trailGeo.setAttribute('position',new THREE.Float32BufferAttribute(trailVerts,3));trailGeo.setIndex(trailIdx);trailGeo.computeVertexNormals();scene.add(new THREE.Mesh(trailGeo,new THREE.MeshStandardMaterial({color:0x9b7950,roughness:1,side:THREE.DoubleSide})));
+ const mountainM=[mat(0x536c68),mat(0x657b75),mat(0x435e5d)],snowM=mat(0xb5c8c0);
+ for(let i=0;i<22;i++){const a=i/22*Math.PI*2,r=157+(i%3)*8,x=Math.cos(a)*r,z=Math.sin(a)*r,h=19+(i%5)*5,base=13+(i%4)*3;const peak=add(new THREE.ConeGeometry(base,h,5),mountainM[i%3],x,heightAt(x,z)+h*.48,z,1,1,1,a);if(i%3===0)add(new THREE.ConeGeometry(base*.36,h*.22,5),snowM,x,heightAt(x,z)+h*.91,z,.9,1,.9,a);}
+ // Broken basalt ridges and glowing mineral outcrops near the outer valley.
+ const ridgeMat=mat(0x465b58),cragGeo=new THREE.DodecahedronGeometry(1,1);
+ for(let i=0;i<34;i++){const a=i*.71,r=118+(i%6)*5,x=Math.cos(a)*r,z=Math.sin(a)*r,h=2.5+(i%5)*1.2;add(cragGeo,ridgeMat,x,heightAt(x,z)+h*.42,z,2.2+(i%3),h,1.8+(i%4),a);}
+
  const riverPts=[];for(let z=-155;z<=155;z+=12)riverPts.push(new THREE.Vector3(32+Math.sin(z*.018)*13,heightAt(32,z)+.18,z));
  scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(riverPts),100,3.5,7,false),new THREE.MeshStandardMaterial({color:0x238d9a,roughness:.24,transparent:true,opacity:.86})));
  const trunkGeo=new THREE.CylinderGeometry(.28,.42,3.2,7),leafGeo=new THREE.ConeGeometry(2.25,5.4,7),trunkMat=mat(0x68452d),leafM=[mat(0x2c7545),mat(0x438d50),mat(0x205d3a)];
