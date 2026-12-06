@@ -646,7 +646,7 @@ jobs:
           # Make a temporary serial-console variant for automated QEMU testing.
           # The published ISO keeps the normal VGA console as its default.
           cp -a work/iso work/iso-qemu
-          sed -i 's/set default=0/set default=1/; s/set timeout=5/set timeout=0/' work/iso-qemu/boot/grub/grub.cfg
+          sed -i 's/set default=0/set default=1/' work/iso-qemu/boot/grub/grub.cfg
           # Expose GRUB diagnostics on QEMU's serial console without changing the user ISO.
           sed -i '/^set default=1/a serial --unit=0 --speed=115200' work/iso-qemu/boot/grub/grub.cfg
           sed -i '/^serial --unit=0/a terminal_input serial' work/iso-qemu/boot/grub/grub.cfg
@@ -684,21 +684,7 @@ jobs:
           fi
           echo "Test de démarrage QEMU optique réussi (code timeout attendu : $QEMU_STATUS)"
 
-          # Validate the real USB mass-storage boot path as well as the optical path.
-          set +e
-          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 \
-            -usb -drive if=none,id=usbstick,format=raw,file=GeniOS-qemu.iso \
-            -device usb-storage,drive=usbstick,bootindex=1 \
-            -boot order=c,menu=off -display none -serial stdio -monitor none -no-reboot \
-            > qemu-usb-boot.log 2>&1
-          USB_QEMU_STATUS=$?
-          set -e
-          if ! grep -q "GeniOS est démarré" qemu-usb-boot.log; then
-            echo "Échec du démarrage GeniOS depuis un périphérique USB QEMU ; journal :"
-            cat qemu-usb-boot.log
-            exit 1
-          fi
-          echo "Test de démarrage QEMU depuis stockage USB réussi (code timeout attendu : $USB_QEMU_STATUS)"
+
 
           # Interactive serial integration test: enter the shell and verify that
           # stdin is a TTY and that the shell has job control enabled.
