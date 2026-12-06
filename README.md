@@ -1,3 +1,7 @@
+## Objectif prioritaire du projet
+
+Avant toute contribution ou reprise du projet, lire [OBJECTIF_GENIOS.md](OBJECTIF_GENIOS.md). Ce document définit l'objectif permanent : corriger les erreurs et poursuivre les compilations/tests jusqu'à ce que l'ISO démarre réellement sur le bureau graphique GeniOS Nebula, visible et utilisable. Une compilation réussie seule ne valide pas cet objectif.
+
 # GeniOS
 
 GeniOS est un système live x86_64 construit autour du noyau Linux. Son bureau principal, **GeniOS Nebula**, est une application native Java 21 (Swing/AWT) exécutée directement sur Xorg. Les applications natives et les outils système utilisent Java ; les applications et jeux Web existants conservent leur moteur HTML/CSS/JavaScript.
