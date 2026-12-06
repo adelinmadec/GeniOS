@@ -20,7 +20,7 @@ export GENIOS_UI_DIR="/opt/genios/System/UI"
 BOOT_LOG="/opt/genios/Cache/boot.log"
 mkdir -p /opt/genios/Cache
 : > "$BOOT_LOG"
-boot_log() { printf '[%s] %s\\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo boot)" "$*" >> "$BOOT_LOG"; }
+boot_log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo boot)" "$*" >> "$BOOT_LOG"; }
 boot_step() { printf "\\033[36m[BOOT] %s...\\033[0m\\n" "$1"; boot_log "START: $1"; }
 boot_ok() { printf "\\033[32m[ OK ] %s\\033[0m\\n" "$1"; boot_log "OK: $1"; }
 boot_warn() { printf "\\033[33m[WARN] %s\\033[0m\\n" "$1"; boot_log "WARNING: $1"; }
