@@ -15,6 +15,20 @@ export GENIOS_ROOT="/opt/genios"
 export GENIOS_MDC_ENGINE="/usr/local/bin/genios_mdc.py"
 export GENIOS_UI_DIR="/opt/genios/System/UI"
 
+# Persistent-in-session boot diagnostics. This log is intentionally kept on
+# the writable live root; it is not claimed to survive a reboot.
+BOOT_LOG="/opt/genios/Cache/boot.log"
+mkdir -p /opt/genios/Cache
+: > "$BOOT_LOG"
+boot_log() { printf '[%s] %s\\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo boot)" "$*" >> "$BOOT_LOG"; }
+boot_step() { printf "\\033[36m[BOOT] %s...\\033[0m\\n" "$1"; boot_log "START: $1"; }
+boot_ok() { printf "\\033[32m[ OK ] %s\\033[0m\\n" "$1"; boot_log "OK: $1"; }
+boot_warn() { printf "\\033[33m[WARN] %s\\033[0m\\n" "$1"; boot_log "WARNING: $1"; }
+boot_error() { printf "\\033[31m[FAIL] %s\\033[0m\\n" "$1"; boot_log "ERROR: $1"; }
+boot_log "GeniOS initramfs PID 1 started"
+boot_log "Kernel: $(uname -r 2>/dev/null || echo unknown)"
+boot_log "Kernel command line: $(cat /proc/cmdline 2>/dev/null || echo unavailable)"
+
 printf "\033[2J\033[H"
 printf "${CYAN}${BOLD}"
 cat <<'EOF'
@@ -29,13 +43,20 @@ printf "${RESET}\n"
 printf "${CYAN}Démarrage du système live GeniOS... ${RESET}\n"
 
 # 1. Essential virtual filesystems.
+boot_step "Préparation des points de montage"
 mkdir -p /proc /sys /dev /dev/pts /run /tmp /mnt /mnt/iso /mnt/storage /opt/genios
-mount -t proc proc /proc 2>/dev/null || true
-mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t proc proc /proc 2>/dev/null || grep -q ' /proc ' /proc/mounts
+PROC_STATUS=$?
+[ "$PROC_STATUS" -eq 0 ] && boot_ok "/proc disponible" || boot_warn "Montage /proc en échec"
+mount -t sysfs sysfs /sys 2>/dev/null || grep -q ' /sys ' /proc/mounts
+SYS_STATUS=$?
+[ "$SYS_STATUS" -eq 0 ] && boot_ok "/sys disponible" || boot_warn "Montage /sys en échec"
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+[ -c /dev/console ] && boot_ok "Console noyau disponible" || boot_warn "/dev/console absent"
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp 2>/dev/null || true
+boot_ok "Systèmes de fichiers virtuels préparés"
 chmod 1777 /tmp 2>/dev/null || true
 
 # Populate device nodes and enable hotplug when BusyBox mdev is available.
@@ -76,13 +97,19 @@ if [ -f /usr/share/genios/geni.html ]; then
     cp -f /usr/share/genios/geni.html /opt/genios/System/UI/geni.html
 fi
 
+boot_step "Détection du matériel et des pilotes"
 # 2.5 Detect laptop hardware and request matching kernel drivers.
 # Missing optional modules are logged, never fatal to boot.
 if [ -x /usr/local/bin/genios-hardware-init.sh ]; then
-    /usr/local/bin/genios-hardware-init.sh || true
+    /usr/local/bin/genios-hardware-init.sh >>"$BOOT_LOG" 2>&1
+    HW_STATUS=$?
+    [ "$HW_STATUS" -eq 0 ] && boot_ok "Initialisation matérielle terminée" || boot_warn "Initialisation matérielle avec avertissements (code $HW_STATUS)"
+else
+    boot_warn "Script d'initialisation matérielle absent"
 fi
 
-# 3. Start local services. They bind to loopback only.
+# 3. Start local services.
+boot_step "Démarrage des services système" They bind to loopback only.
 if command -v python3 >/dev/null 2>&1; then
     if [ -f /usr/local/bin/genios_fs_api.py ]; then
         # Run filesystem/network-facing services without root privileges.
@@ -119,6 +146,17 @@ printf "Dossier pour disques externes : /mnt/storage\n"
 printf "Bureau natif : Java 21 / GeniOS Nebula\n"
 printf "Interface Web héritée : http://127.0.0.1:8081/geni.html\n"
 printf "API système : http://127.0.0.1:8080/api/ping\n\n"
+
+# Capture a useful kernel snapshot once procfs and dmesg are available.
+{
+    echo "===== KERNEL / DÉMARRAGE ====="
+    cat /proc/cmdline 2>/dev/null || true
+    echo "===== DMESG ====="
+    dmesg 2>&1 | tail -n 120
+    echo "===== MONTAGES ====="
+    cat /proc/mounts 2>/dev/null || true
+} >> "$BOOT_LOG"
+boot_log "BOOT_DIAG_READY"
 
 # 5. Start the graphical GeniOS desktop on normal VGA boots.
 # Serial QEMU tests and recovery boots deliberately keep the console shell.

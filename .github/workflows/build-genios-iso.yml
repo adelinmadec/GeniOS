@@ -340,6 +340,7 @@ jobs:
             genios/shell/genios_shell.py
           python3 -m unittest discover -s tests -v
           sh -n genios/init/genios-init.sh
+          python3 -m py_compile genios/shell/genios_shell.py
           sh -n genios/hardware/genios-hardware-init.sh
           sh -n genios/desktop/genios-graphical-session.sh
           python3 -m py_compile genios/desktop/genios-nebula.py
@@ -422,10 +423,13 @@ jobs:
           grep -q 'libwebkit2gtk-4.1.so' work/webkit-runtime-files.txt
           echo "GTK/WebKit runtime files : OK"
           test -f work/rootfs/init
+          grep -q "BOOT_DIAG_READY" work/rootfs/init
+          grep -q "Diagnostic du démarrage" work/rootfs/usr/local/bin/genios_shell.py
+          echo "Outils de diagnostic intégrés à l’initramfs : OK"
 
           cat << 'EOF' > work/iso/boot/grub/grub.cfg
           set default=0
-          set timeout=3
+          set timeout=5
 
           menuentry "GeniOS (Boot PC)" {
               linux /boot/vmlinuz init=/init rdinit=/init console=tty0 clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
@@ -437,8 +441,8 @@ jobs:
               initrd /boot/initrd.img
           }
 
-          menuentry "GeniOS (Console / Verbose)" {
-              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
+          menuentry "GeniOS (Diagnostic / Verbose)" {
+              linux /boot/vmlinuz init=/init rdinit=/init console=tty0 loglevel=7 ignore_loglevel systemd.show_status=1 clearcpuid=avx,avx2,sse4_2 noxsave nomodeset
               initrd /boot/initrd.img
           }
 

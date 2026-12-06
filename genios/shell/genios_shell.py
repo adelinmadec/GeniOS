@@ -15,6 +15,31 @@ def run_manager(*args):
     subprocess.run([sys.executable, MDC_CMD, *args], check=False)
 
 
+def boot_diagnostics():
+    path = "/opt/genios/Cache/boot.log"
+    print("\\n=== DIAGNOSTIC DE DÉMARRAGE GENIOS ===")
+    if not os.path.isfile(path):
+        print("Journal absent :", path)
+    else:
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as stream:
+                lines = stream.readlines()
+            print("".join(lines[-160:]) or "Journal vide.")
+        except OSError as exc:
+            print("Impossible de lire le journal :", exc)
+    for label, log_path in (
+        ("Matériel", "/opt/genios/Cache/hardware.log"),
+        ("Session graphique", "/opt/genios/Cache/graphical-session.log"),
+    ):
+        print(f"\\n--- {label} : {log_path} ---")
+        try:
+            with open(log_path, "r", encoding="utf-8", errors="replace") as stream:
+                lines = stream.readlines()
+            print("".join(lines[-80:]) or "Journal vide.")
+        except OSError:
+            print("Journal non disponible.")
+
+
 def system_info():
     print("\n=== INFORMATIONS SYSTÈME ===")
     print("GeniOS : version 1.0")
@@ -46,6 +71,7 @@ def main():
         print("  7. Informations système")
         print("  8. Ouvrir le terminal système")
         print("  9. Redémarrer")
+        print(" 10. Diagnostic du démarrage")
         print("  0. Éteindre")
         try:
             choice = input("\nGeniOS > ").strip().lower()
@@ -81,6 +107,8 @@ def main():
             system_info()
         elif choice == "8":
             os.execv("/bin/sh", ["/bin/sh", "-i"])
+        elif choice == "10":
+            boot_diagnostics()
         elif choice == "9":
             print("Redémarrage de GeniOS...")
             subprocess.run(["/bin/busybox", "reboot"], check=False)
