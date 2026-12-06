@@ -74,25 +74,27 @@ jobs:
 
           # Ubuntu publishes extra kernel modules as versioned packages, not
           # a reliable generic metapackage on every runner image.
-          KERNEL_VERSION="$(find /lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1)"
-          if [ -z "$KERNEL_VERSION" ]; then
-            echo "Erreur : aucun répertoire de modules noyau après installation"
+          # Ignore the newer Azure kernel used by the hosted runner itself.
+          # Build the ISO with Ubuntu's generic kernel and its matching modules.
+          KERNEL_VERSION="$(find /lib/modules -mindepth 1 -maxdepth 1 -type d -name '*-generic' -printf '%f\n' | sort -V | tail -n 1)"
+          if [ -z "$KERNEL_VERSION" ] || [ ! -f "/boot/vmlinuz-$KERNEL_VERSION" ]; then
+            echo "Erreur : noyau Ubuntu generic installé introuvable dans /boot et /lib/modules"
+            find /lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' || true
             exit 1
           fi
           EXTRA_KERNEL_PACKAGE="linux-modules-extra-$KERNEL_VERSION"
-          echo "Noyau sélectionné : $KERNEL_VERSION"
+          echo "Noyau ISO sélectionné : $KERNEL_VERSION"
           if apt-cache show "$EXTRA_KERNEL_PACKAGE" >/dev/null 2>&1; then
             sudo timeout --signal=TERM --kill-after=30s 10m apt-get install -y --no-install-recommends "$EXTRA_KERNEL_PACKAGE"
-          else
-            echo "Paquet supplémentaire absent : $EXTRA_KERNEL_PACKAGE ; vérification des modules essentiels..."
           fi
           for module in isofs sr_mod cdrom loop squashfs overlay; do
             if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \) | grep -q .; then
-              echo "Erreur : module noyau indispensable introuvable : $module"
+              echo "Erreur : module noyau indispensable introuvable : $module pour $KERNEL_VERSION"
+              echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
               exit 1
             fi
           done
-          echo "Modules live ISO/Overlay présents : OK"
+          echo "Modules live ISO/Overlay présents pour $KERNEL_VERSION : OK"
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
@@ -310,16 +312,15 @@ jobs:
             cp genios/ui/geni.html work/iso/genios/ui/geni.html
           fi
 
-          VMLINUZ=$(ls -t /boot/vmlinuz-* 2>/dev/null | head -n 1 || true)
-          if [ -z "$VMLINUZ" ]; then
-            echo "Erreur : image noyau vmlinuz introuvable dans /boot"
+          # Use exactly the generic kernel whose module tree was validated above.
+          VMLINUZ="/boot/vmlinuz-$KERNEL_VERSION"
+          if [ ! -f "$VMLINUZ" ]; then
+            echo "Erreur : image noyau sélectionnée introuvable : $VMLINUZ"
             exit 1
           fi
-          echo "Using kernel: $VMLINUZ"
+          echo "Noyau ISO utilisé : $VMLINUZ"
           sudo cp "$VMLINUZ" work/iso/boot/vmlinuz
           sudo chmod 644 work/iso/boot/vmlinuz
-
-          KERNEL_VERSION="${VMLINUZ#/boot/vmlinuz-}"
           if [ -d "/lib/modules/$KERNEL_VERSION" ]; then
             mkdir -p work/rootfs/lib/modules
             cp -a "/lib/modules/$KERNEL_VERSION" work/rootfs/lib/modules/
