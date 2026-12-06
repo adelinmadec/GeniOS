@@ -380,32 +380,24 @@ jobs:
               ln -sf /bin/busybox "work/initrd/bin/$cmd"
             fi
           done
-          ln -sf /bin/busybox work/initrd/sbin/modprobe-busybox
           if ! /bin/busybox --list | /bin/busybox grep -qx switch_root; then
             echo "Erreur : BusyBox ne fournit pas switch_root"
             exit 1
           fi
+          if ! /bin/busybox --list | /bin/busybox grep -qx modprobe; then
+            echo "Erreur : BusyBox ne fournit pas l'applet modprobe requis par l'initramfs"
+            exit 1
+          fi
 
-          # Include the matching module tree so both QEMU and physical storage
-          # controllers can be initialized before the SquashFS image is mounted.
+          # Include matching kernel modules and use static BusyBox modprobe.
+          # This avoids relying on an ELF interpreter inside the tiny initramfs.
           if [ ! -d "/lib/modules/$KERNEL_VERSION" ]; then
             echo "Erreur : modules absents pour le noyau $KERNEL_VERSION"
             exit 1
           fi
           mkdir -p "work/initrd/lib/modules"
           cp -a "/lib/modules/$KERNEL_VERSION" "work/initrd/lib/modules/"
-          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
-          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
-            echo "Erreur : kmod/modprobe introuvable"
-            exit 1
-          fi
-          cp -L "$KMOD_BIN" work/initrd/sbin/modprobe
-          ldd "$KMOD_BIN" | awk '/=> \// {print $3} /^\// {print $1}' | sort -u |
-            while IFS= read -r lib; do
-              [ -f "$lib" ] || continue
-              mkdir -p "work/initrd$(dirname "$lib")"
-              cp -L "$lib" "work/initrd$lib"
-            done
+          ln -sf /bin/busybox work/initrd/sbin/modprobe
           depmod -b work/initrd "$KERNEL_VERSION"
           ln -sf /bin/busybox work/initrd/sbin/mdev
 
@@ -501,6 +493,8 @@ jobs:
           gzip -dc work/iso/boot/initrd.img | cpio -it > work/initramfs.list
           echo "Entrées initramfs minimal : $(wc -l < work/initramfs.list)"
           grep -q init work/initramfs.list
+          grep -q 'sbin/modprobe' work/initramfs.list
+          grep -q 'lib/modules/' work/initramfs.list
           INITRD_BYTES="$(stat -c %s work/iso/boot/initrd.img)"
           echo "Initramfs compressé : $((INITRD_BYTES / 1024 / 1024)) MiB"
           if [ "$INITRD_BYTES" -gt $((256 * 1024 * 1024)) ]; then
