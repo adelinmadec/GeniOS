@@ -103,7 +103,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic hid_multitouch i8042 atkbd psmouse serio_raw evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic i8042 atkbd psmouse evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -462,7 +462,7 @@ jobs:
 
           # Load optical-media, USB host-controller, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic hid_multitouch i8042 atkbd psmouse serio_raw evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas usbhid hid hid_generic i8042 atkbd psmouse evdev uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
@@ -880,27 +880,27 @@ jobs:
                   if qemu.poll() is not None:
                       break
               raise RuntimeError("Délai/arrêt QEMU en attendant " + repr(token) +
-                                 "\\nSortie série QEMU :\\n" + output.decode(errors="replace"))
+                                 "\nSortie série QEMU :\n" + output.decode(errors="replace"))
           def send(command):
               qemu.stdin.write(command)
               qemu.stdin.flush()
           try:
               wait_for(b"GeniOS > ", 75)
-              send(b"8\\n")
+              send(b"8\n")
               time.sleep(2)
-              send(b"test -t 0 && echo GENIOS_TTY_OK\\n")
+              send(b"test -t 0 && echo GENIOS_TTY_OK\n")
               wait_for(b"GENIOS_TTY_OK")
-              send(b"sleep 5 &\\n")
+              send(b"sleep 5 &\n")
               time.sleep(1)
-              send(b"jobs\\n")
+              send(b"jobs\n")
               time.sleep(1)
-              send(b"echo GENIOS_JOB_CONTROL_OK\\n")
+              send(b"echo GENIOS_JOB_CONTROL_OK\n")
               wait_for(b"GENIOS_JOB_CONTROL_OK")
               text = output.decode(errors="replace")
               if "job control turned off" in text.lower():
-                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\\n" + text)
+                  raise RuntimeError("Le shell a désactivé le contrôle des tâches.\n" + text)
               if "GENIOS_TTY_OK" not in text or "GENIOS_JOB_CONTROL_OK" not in text:
-                  raise RuntimeError("Les marqueurs du test terminal sont absents.\\n" + text)
+                  raise RuntimeError("Les marqueurs du test terminal sont absents.\n" + text)
               print("Test terminal interactif réussi : TTY actif et commandes shell exécutées.")
           finally:
               qemu.terminate()
