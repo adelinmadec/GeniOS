@@ -52,9 +52,12 @@ setsid /bin/sh -c 'exec </dev/tty1 >/dev/tty1 2>&1; exec "$@"' genios-xorg \
     "$XORG" :0 vt1 -keeptty -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
 X_PID=$!
 WM_PID=""
+TAIL_PID=""
 cleanup() {
+    [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
     [ -z "$WM_PID" ] || kill "$WM_PID" 2>/dev/null || true
     kill "$X_PID" 2>/dev/null || true
+    [ -z "$TAIL_PID" ] || wait "$TAIL_PID" 2>/dev/null || true
     [ -z "$WM_PID" ] || wait "$WM_PID" 2>/dev/null || true
     wait "$X_PID" 2>/dev/null || true
 }
@@ -83,9 +86,21 @@ if [ -f /opt/genios/Settings/startup.cfg ]; then
         >>"$LOG" 2>&1 &
 fi
 
+log "[GRAPHICS] Vérification du runtime Java embarqué"
+[ -x /usr/bin/java ] || fail "Java 21 absent ou non exécutable dans le système live"
+[ -s /usr/share/genios/genios-desktop.jar ] || fail "Archive genios-desktop.jar absente ou vide"
+su -s /bin/sh genios -c 'export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; java -version' >>"$LOG" 2>&1 || fail "Le runtime Java 21 ne démarre pas pour l'utilisateur genios"
+
 log "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula"
+# Java writes its detailed diagnostics to LOG. Mirror new lines to the boot
+# console as well: the QEMU serial test must see the Swing-ready marker and
+# any JVM/AWT exception instead of waiting blindly until QEMU is killed.
+tail -n 0 -f "$LOG" &
+TAIL_PID=$!
 su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; export LIBGL_ALWAYS_SOFTWARE=1; exec /usr/bin/java -Djava.awt.headless=false -Dsun.java2d.opengl=false -Dsun.java2d.xrender=false -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
+[ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
+TAIL_PID=""
 log "Session GeniOS Nebula terminée : $STATUS"
 dump_diagnostics
 exit "$STATUS"
