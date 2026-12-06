@@ -1,78 +1,79 @@
 # GeniOS
 
-GeniOS est un système live x86_64 construit autour du noyau Linux et de BusyBox. Son bureau principal est GeniOS Nebula : l'interface HTML/CSS/JavaScript partagée avec l'expérience GeniOS Android, affichée en plein écran par GTK3 + WebKitGTK sous Xorg et Openbox. Java 21 reste embarqué pour les applications et services natifs.
-
-## État actuel
-
-Le bureau HTML GeniOS Nebula est l'interface graphique principale. Le même fichier geni.html sert de base visuelle et fonctionnelle au bureau et aux applications GeniOS compatibles. Java 21 est conservé comme runtime complémentaire ; il ne remplace pas le bureau Nebula.
-
-## Fonctionnalités intégrées
-
-- Démarrage live BIOS/UEFI depuis une clé USB ou un DVD, sans formater automatiquement les disques.
-- Noyau Linux, BusyBox, console de secours et services système.
-- Bureau GeniOS Nebula plein écran, basé sur l'interface HTML/CSS/JavaScript partagée avec GeniOS Android.
-- Fenêtres applicatives, explorateur, lanceur, panneau de contrôle et fonctions de bureau fournis par l'interface Nebula et ses services locaux.
-- Hôte GTK3 + WebKitGTK pour afficher l'interface et exécuter les applications Web .MDC.
-- Xorg et Openbox pour la session graphique ; rendu logiciel activé par défaut pour mieux prendre en charge les anciens GPU et les adaptateurs virtuels.
-- Runtime Java 21 intégré à l'ISO pour les composants natifs complémentaires.
-- Runtime HTML/CSS/JavaScript conservé pour les applications Web .MDC.
-- API locale de fichiers sur 127.0.0.1:8080 et serveur de ressources sur 127.0.0.1:8081.
-- Le fichier source .MDC reste intact après installation ; une copie est installée dans le dossier des applications. L'application configurée au démarrage est lancée après l'initialisation de Xorg afin que les applications Web disposent bien de l'affichage graphique.
+GeniOS est un système live x86_64 construit autour du noyau Linux. Son bureau principal, **GeniOS Nebula**, est une application native Java 21 (Swing/AWT) exécutée directement sur Xorg. Les applications natives et les outils système utilisent Java ; les applications et jeux Web existants conservent leur moteur HTML/CSS/JavaScript.
 
 ## Architecture
 
-- genios/ui/geni.html : interface principale GeniOS Nebula, partagée avec la famille d'interfaces GeniOS.
-- genios/desktop/genios-nebula.py : hôte GTK3/WebKitGTK plein écran.
-- genios/desktop/genios-graphical-session.sh : démarrage de Xorg, Openbox, vérification du serveur UI et lancement de Nebula.
-- genios/java/src/genios/desktop/GeniOSDesktop.java : composants natifs Java complémentaires.
-- genios/mdc-engine/genios_mdc.py : validation, installation et exécution des paquets .MDC.
-- genios/mdc-engine/genios_mdc_webview.py : fenêtre WebKit isolée pour les applications HTML .MDC, avec lecture directe des ressources dans l'archive.
-- genios/mdc-engine/genios_fs_api.py : API locale de fichiers.
-- genios/mdc-engine/genios_ui_server.py : serveur HTTP pour l'interface et les ressources Web.
-
-- .github/workflows/build-genios-iso.yml : compilation et tests automatiques de l'ISO.
+- **Bureau natif Java 21** : fenêtres, lanceur, barre des tâches, explorateur, paramètres, terminal, gestionnaire .MDC et lecteurs intégrés.
+- **JavaFX + FXML** : runtime complémentaire pour les applications natives dont l'interface est décrite en XML. Le rendu logiciel est disponible pour les machines et GPU modestes.
+- **Applications Web .MDC** : HTML/CSS/JavaScript, WebGL et WebAudio exécutés dans un processus WebKitGTK séparé. Le bureau système lui-même ne dépend pas de WebKit.
+- **Moteur .MDC partagé** : valide, installe et lance le bon runtime selon le manifeste. Le paquet original est conservé ; l'installation copie le fichier .MDC dans le dossier Applications.
+- **Linux** : noyau, pilotes matériels, Xorg et Openbox assurent le matériel et l'affichage. Java ne remplace pas les pilotes Linux.
 
 ## Applications .MDC
 
-Un paquet .MDC reste une archive ZIP renommée en .MDC. Le moteur partagé conserve le format et la logique d'installation déjà définis. Pour décrire une application, `manifest.txt` au format simple `KEY=VALUE` est désormais prioritaire ; `manifest.json` reste accepté pour les anciennes applications. Si les deux existent, `manifest.txt` est utilisé. Les applications HTML/CSS/JavaScript continuent d'être des applications Web .MDC ; cette migration ne les transforme pas en fichiers JAR.
+Un fichier .MDC est une archive ZIP renommée en .MDC. `manifest.txt` (KEY=VALUE) est prioritaire ; `manifest.json` reste accepté.
 
-Exemple de structure :
-
+### Application Web
 ```text
-Hello.MDC
-├── manifest.json
+HelloWeb.MDC
+├── manifest.txt
 └── index.html
 ```
 
-Les applications sont installées dans /opt/genios/Applications. Le fichier original reste à son emplacement d'origine. Pour les applications HTML/CSS/JavaScript, le moteur valide le paquet puis sert les fichiers directement depuis l'archive .MDC, à la demande, sur une adresse locale : les ressources Web ne sont pas extraites sur le disque. Les applications à point d'entrée script utilisent encore le mécanisme d'exécution historique.
+Exemple de manifeste :
+```ini
+NAME=Hello Web
+TYPE=WEB
+ENTRY=index.html
+```
 
-## Construire l'ISO
+### Application native Java
+```text
+HelloJava.MDC
+├── manifest.txt
+└── app.jar
+```
 
-1. Ouvrir l'onglet **Actions** du dépôt GitHub.
-2. Sélectionner **Build GeniOS ISO**.
-3. Attendre la fin de la compilation.
-4. Télécharger l'artefact **GeniOS-ISO** si tous les tests sont verts.
+Exemple de manifeste :
+```ini
+NAME=Hello Java
+TYPE=JAVA
+ENTRY=app.jar
+```
 
-La compilation vérifie notamment :
-- la compilation Java et le chargement du runtime ;
-- le démarrage du bureau GTK/WebKit et le chargement réel de geni.html sous Xvfb ;
-- les tests Python du moteur .MDC et de l'API de fichiers ;
-- la syntaxe des scripts ;
-- le démarrage du système dans QEMU et le fonctionnement du terminal série.
+### Application native JavaFX / FXML
+```ini
+NAME=Hello FXML
+TYPE=JAVAFX
+ENTRY=app.jar
+```
 
-## Démarrer GeniOS
+Le JAR peut contenir ses fichiers FXML et ressources XML. GeniOS fournit le runtime JavaFX/FXML et lance l'application avec les modules `javafx.controls` et `javafx.fxml`. Le rendu JavaFX est configuré en mode logiciel par défaut pour maximiser la compatibilité des anciens GPU.
 
-- Écrire GeniOS.iso sur une clé USB.
-- Démarrer le PC sur cette clé.
-- Choisir **GeniOS (Boot PC)**.
-- Le bureau GeniOS Nebula se lance automatiquement en plein écran ; la console reste disponible comme mode de secours.
+Les applications sont installées dans `/opt/genios/Applications`. Les ressources des applications Web restent servies directement depuis l'archive .MDC ; elles ne sont pas extraites intégralement sur le disque. Les applications Java sont extraites dans le cache isolé puis lancées comme processus distincts sous l'utilisateur non privilégié `genios`.
 
-## Limites à terminer
+## Construction et validation
 
-- Les fonctions du bureau et des applications doivent encore être validées visuellement sur de vrais ordinateurs et différents formats d'écran.
-- La lecture audio/vidéo repose sur MPV et FFmpeg appelés par le bureau Java. Cela couvre de nombreux conteneurs et codecs courants, mais aucun lecteur ne peut garantir absolument tous les formats existants : certains codecs propriétaires, fichiers endommagés ou formats rares peuvent nécessiter des composants supplémentaires. Le rendu PDF utilise Poppler.
-- Le navigateur natif, les paramètres matériels complets (Wi-Fi, Bluetooth, audio, affichage) et la gestion avancée des périphériques doivent encore être intégrés.
-- Le test Xvfb valide le lancement graphique du bureau, mais un essai visuel sur un vrai PC reste nécessaire.
-- La session live est temporaire. Les réglages et fichiers conservés uniquement dans le système live disparaissent à l'arrêt, sauf sauvegarde sur un support persistant.
+1. Ouvrir **Actions** dans le dépôt GitHub.
+2. Lancer **Build GeniOS ISO** et attendre la fin de tous les tests.
+3. Télécharger l'artefact **GeniOS-ISO** uniquement si le workflow est vert.
+4. Démarrer sur la clé USB et choisir **GeniOS (Boot PC)**.
 
-GeniOS ne monte pas automatiquement les disques internes et ne les formate jamais. Les accès de l'explorateur sont limités au dossier utilisateur et aux emplacements de stockage externe autorisés.
+La CI vérifie la compilation Java, le lancement Swing sous Xvfb, le chargement réel d'un écran FXML sous JavaFX, le moteur WebKit pour les applications Web, les tests du gestionnaire .MDC, l'intégrité de l'ISO et le démarrage QEMU. Ces tests automatisés ne remplacent pas encore un essai visuel sur un PC physique ancien.
+
+## Limites connues
+
+- La compatibilité matérielle dépend toujours du noyau Linux, des pilotes, de Xorg et du GPU ; Java seul ne garantit pas qu'un périphérique soit pris en charge.
+- Wi-Fi, Bluetooth, audio, navigateur et gestion avancée de certains périphériques nécessitent encore des validations et intégrations.
+- La session live est temporaire : les données uniquement stockées dans le système live disparaissent à l'arrêt, sauf sauvegarde sur un support persistant.
+- GeniOS ne formate jamais automatiquement les disques internes.
+
+## Arborescence principale
+
+- `genios/java/src/genios/desktop/GeniOSDesktop.java` : bureau natif Java.
+- `genios/desktop/genios-graphical-session.sh` : démarrage Xorg/Openbox et du bureau Java.
+- `genios/mdc-engine/genios_mdc.py` : installation et sélection des runtimes .MDC.
+- `genios/mdc-engine/genios_mdc_webview.py` : moteur Web pour applications HTML .MDC.
+- `genios/ui/geni.html` : interface Web historique conservée pour les applications compatibles.
+- `.github/workflows/build-genios-iso.yml` : compilation et tests automatiques.
