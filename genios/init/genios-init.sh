@@ -207,6 +207,26 @@ if ! grep -q 'genios.nogui=1' /proc/cmdline 2>/dev/null &&
     printf "${YELLOW}Session graphique terminée (code $GRAPHICS_STATUS), retour au terminal. ${RESET}\n"
 fi
 
+# Automated serial TTY self-test. It runs only in the temporary CI ISO.
+# This avoids relying on host stdin forwarding through QEMU's stdio chardev.
+if grep -q 'genios.ttytest=1' /proc/cmdline 2>/dev/null; then
+    printf "[TTYTEST] Starting controlling-terminal validation\\n"
+    /bin/busybox setsid /bin/busybox cttyhack /bin/sh -i -c '
+        if [ -t 0 ] && [ -t 1 ]; then
+            echo GENIOS_TTY_OK
+        else
+            echo GENIOS_TTY_FAILED
+            exit 1
+        fi
+        sleep 5 &
+        jobs
+        echo GENIOS_JOB_CONTROL_OK
+    '
+    TEST_STATUS=$?
+    echo "[TTYTEST] status=$TEST_STATUS"
+    exit "$TEST_STATUS"
+fi
+
 # 6. Give the interactive console a real controlling terminal.
 if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
     # Become a session leader before acquiring the real controlling terminal.
