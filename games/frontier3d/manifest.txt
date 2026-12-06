@@ -1,8 +1,8 @@
 NAME=Frontier 3D
 ID=com.genios.frontier3d
-VERSION=2.6.0
+VERSION=2.7.0
 TYPE=GAME
 ENGINE=THREEJS_WEBGL1
 ENTRY=index.html
-DESCRIPTION=Survie 3D PC et Android paysage avec héros humanoïde coloré riggé et animé, 18 ennemis répartis en cinq espèces extraterrestres et un boss colossal, commandes tactiles et jeu hors ligne.
+DESCRIPTION=Survie 3D PC et Android paysage avec héros humanoïde aux couleurs vives riggé et animé, 18 ennemis répartis en cinq espèces extraterrestres et un boss colossal, commandes tactiles et jeu hors ligne.
 AUTHOR=GeniOS
