@@ -109,7 +109,8 @@ else
 fi
 
 # 3. Start local services.
-boot_step "Démarrage des services système" They bind to loopback only.
+# 3. Start local services. They bind to loopback only.
+boot_step "Démarrage des services système"
 if command -v python3 >/dev/null 2>&1; then
     if [ -f /usr/local/bin/genios_fs_api.py ]; then
         # Run filesystem/network-facing services without root privileges.
