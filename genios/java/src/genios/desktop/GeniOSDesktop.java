@@ -81,6 +81,7 @@ public final class GeniOSDesktop {
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private List<Path> clipboardPaths = new ArrayList<>();
     private boolean clipboardCut;
+    private static volatile boolean desktopReady;
 
     public static void main(String[] args) {
         if (args.length > 0 && "--self-test".equals(args[0])) {
@@ -90,12 +91,35 @@ public final class GeniOSDesktop {
         }
         System.out.println("[GENIOS_DESKTOP] JVM main démarré; DISPLAY=" + System.getenv("DISPLAY"));
         System.out.flush();
+        // AWT can block while connecting to X11 or loading native/font libraries.
+        // A daemon watchdog preserves the complete Java thread stacks in the boot log.
+        Thread awtWatchdog = new Thread(() -> {
+            try { Thread.sleep(12000); } catch (InterruptedException ignored) { return; }
+            if (!desktopReady) {
+                System.err.println("[GENIOS_DESKTOP_DIAG] Bureau non affiché après 12 secondes; dump des threads AWT/JVM");
+                for (Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
+                    System.err.println("[GENIOS_DESKTOP_DIAG] THREAD " + entry.getKey().getName()
+                            + " state=" + entry.getKey().getState());
+                    for (StackTraceElement frame : entry.getValue()) System.err.println("    at " + frame);
+                }
+                System.err.flush();
+            }
+        }, "GeniOS-AWT-Watchdog");
+        awtWatchdog.setDaemon(true);
+        awtWatchdog.start();
         try {
             System.out.println("[GENIOS_DESKTOP] Environnement headless=" + GraphicsEnvironment.isHeadless());
             System.out.flush();
+            System.out.println("[GENIOS_DESKTOP] Initialisation explicite du Toolkit AWT");
+            System.out.flush();
+            Toolkit toolkit = Toolkit.getDefaultToolkit();
+            System.out.println("[GENIOS_DESKTOP] GENIOS_AWT_TOOLKIT_READY: " + toolkit.getClass().getName());
+            System.out.flush();
+            System.out.println("[GENIOS_DESKTOP] Soumission de la tâche à l'EventQueue");
+            System.out.flush();
             SwingUtilities.invokeLater(() -> {
                 try {
-                    System.out.println("[GENIOS_DESKTOP] Event Dispatch Thread actif");
+                    System.out.println("[GENIOS_DESKTOP] GENIOS_EVENT_QUEUE_ACTIVE: Event Dispatch Thread actif");
                     System.out.flush();
                     new GeniOSDesktop().start();
                 } catch (Throwable error) {
@@ -104,8 +128,10 @@ public final class GeniOSDesktop {
                     System.err.flush();
                 }
             });
+            System.out.println("[GENIOS_DESKTOP] GENIOS_EVENT_QUEUE_SUBMITTED");
+            System.out.flush();
         } catch (Throwable error) {
-            System.err.println("[GENIOS_DESKTOP] ERREUR au démarrage de Swing");
+            System.err.println("[GENIOS_DESKTOP] ERREUR au démarrage de Swing/AWT");
             error.printStackTrace(System.err);
             System.err.flush();
             System.exit(1);
@@ -139,6 +165,7 @@ public final class GeniOSDesktop {
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Swing interface visible");
+        desktopReady = true;
         System.out.flush();
         Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
         try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
