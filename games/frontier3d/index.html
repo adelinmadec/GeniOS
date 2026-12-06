@@ -168,7 +168,7 @@ function spawnEnemies(){
  spots.forEach((v,i)=>{
   const kind=v[2],def=ENEMY_TYPES[kind],a=actor(enemyAssets[def.asset],def.height),group=new THREE.Group();
   group.add(a.root);group.position.set(v[0],heightAt(v[0],v[1]),v[1]);scene.add(group);
-  enemies.push({kind,def,group,x:v[0],z:v[1],hp:def.hp,alive:true,mixer:a.mixer,clips:a.clips,mode:'',cooldown:1+i*.11,phase:i*1.73});
+  enemies.push({kind,def,group,visual:a.root,baseVisualY:a.root.position.y,x:v[0],z:v[1],hp:def.hp,alive:true,mixer:a.mixer,clips:a.clips,mode:'',cooldown:1+i*.11,phase:i*1.73,attackPulse:0,animSeed:i*1.73});
  });
 }
 function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Tire avec ATTAQUE, récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
@@ -230,20 +230,33 @@ function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,sta
  for(const e of enemies){
   if(!e.alive)continue;
   const dx=state.x-e.x,dz=state.z-e.z,d=Math.hypot(dx,dz),active=d<42;
-  if(active&&d>e.def.range){
+  const moving=active&&d>e.def.range;
+  if(moving){
    const step=Math.min(d-e.def.range,e.def.speed*dt);e.x+=dx/(d||1)*step;e.z+=dz/(d||1)*step;
   }else if(active&&d<=e.def.range){
    e.cooldown-=dt;
    if(e.cooldown<=0&&state.invuln<=0&&state.jumpY<.75){
-    state.hp=Math.max(0,state.hp-e.def.damage);state.invuln=.72;sound('hurt');e.cooldown=e.def.boss?1.65:1.25;
+    state.hp=Math.max(0,state.hp-e.def.damage);state.invuln=.72;sound('hurt');e.cooldown=e.def.boss?1.65:1.25;e.attackPulse=.48;
     toast(e.def.boss?'Le BOSS t’a frappé !':'Une créature t’attaque !');
     if(state.hp<=0){started=false;document.body.classList.remove('playing');menu.style.display='flex';menu.querySelector('h1').textContent='EXPÉDITION TERMINÉE';menu.querySelector('.sub').textContent='TU AS ÉTÉ VAINCU';menu.querySelector('.card p').textContent='Les créatures ont repris la vallée. Relance une expédition pour réessayer.';document.getElementById('start').textContent='RECOMMENCER';}
    }
   }
   if(active)e.group.rotation.y=Math.atan2(dx,dz);
-  const bob=e.def.flying?2.05+Math.sin(elapsed*2.1+e.phase)*.32:Math.sin(elapsed*3.2+e.phase)*.045;
+  // Procedural body animation for static GLB creatures: gait, body sway, hover and attack recoil.
+  const phase=elapsed*(moving?(e.def.flying?7.2:10.5):(e.def.flying?2.2:2.8))+e.animSeed;
+  e.attackPulse=Math.max(0,e.attackPulse-dt);
+  const gait=moving?Math.sin(phase):Math.sin(phase)*.12;
+  const bob=e.def.flying?2.05+Math.sin(phase*.55)*.3:Math.abs(gait)*.075;
+  const attackLean=e.attackPulse>0?Math.sin((1-e.attackPulse/.48)*Math.PI)*.22:0;
   e.group.position.set(e.x,heightAt(e.x,e.z)+bob,e.z);
-  if(e.def.boss)e.group.rotation.z=Math.sin(elapsed*1.1)*.025;
+  if(e.visual){
+   e.visual.position.y=e.baseVisualY+(moving?Math.abs(gait)*.045:Math.sin(phase)*.012);
+   e.visual.rotation.x=(moving?-.10:0)+attackLean;
+   e.visual.rotation.z=(moving?Math.sin(phase*.5)*.10:Math.sin(phase*.35)*.025)+(e.def.flying?Math.sin(phase)*.09:0);
+   e.visual.rotation.y=(moving?Math.sin(phase)*.055:0);
+   const squash=1+(moving?Math.cos(phase*2)*.018:0);e.visual.scale.setScalar(squash);
+  }
+  if(e.def.boss){e.group.rotation.z=Math.sin(phase*.22)*.035;if(e.visual)e.visual.rotation.x+=Math.sin(phase*.4)*.025;}
  }
  for(const c of crystals){if(c.got)continue;c.mesh.rotation.y+=dt*.8;c.mesh.position.y=heightAt(c.x,c.z)+1.5+Math.sin(elapsed*2+c.x)*.18;if(Math.hypot(c.x-state.x,c.z-state.z)<2.3){c.got=true;scene.remove(c.mesh);state.crystalCount++;state.hp=Math.min(100,state.hp+7);sound('crystal');toast('Cristal récupéré • santé restaurée');}}
  if(world.relay)world.relay.core.rotation.y+=dt*.7;hud();}
