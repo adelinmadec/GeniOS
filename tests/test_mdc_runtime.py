@@ -87,7 +87,7 @@ class MdcRuntimeTests(unittest.TestCase):
     def test_java_mdc_uses_native_java_runtime(self):
         from unittest.mock import patch
         self.make_archive(self.source, {
-            "manifest.txt": "NAME=Hello Java\\nTYPE=JAVA\\nENTRY=app.jar\\n",
+            "manifest.txt": "NAME=Hello Java\nTYPE=JAVA\nENTRY=app.jar\n",
             "app.jar": "test jar payload",
         })
         self.assertTrue(MDC.install_mdc(self.source))
@@ -105,8 +105,11 @@ class MdcRuntimeTests(unittest.TestCase):
             spawn.return_value.pid = 4242
             self.assertEqual(MDC.autoboot(), 4242)
         command = spawn.call_args.args[0]
-        self.assertEqual(os.path.basename(command[-2]), "genios_mdc_webview.py")
-        self.assertEqual(command[-1], os.path.join(MDC.APPS_DIR, "Hello.MDC"))
+        self.assertEqual(command[-3:], ["run", "Hello.MDC"][-3:])
+        self.assertEqual(command[0], MDC.sys.executable)
+        self.assertTrue(command[1].endswith("genios_mdc.py"))
+        self.assertEqual(command[2], "run")
+        self.assertEqual(command[3], "Hello.MDC")
 
     def test_rejects_invalid_application_names(self):
         for name in ("../system", "/tmp/evil", "", ".."):
