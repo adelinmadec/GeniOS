@@ -38,7 +38,11 @@ body.touch-device #joy{display:block!important}
 body.touch-device #touchButtons{display:flex!important}
 body.touch-device #touchButtons button{display:block!important;pointer-events:auto!important;touch-action:none!important}
 body.touch-device #game{touch-action:none}
-/* Prevent Android WebView text selection, copy handles and long-press callouts on game controls. */\nhtml,body,#game,#touch,#joy,#knob,#touchButtons,#touchButtons button,.hud{ -webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-tap-highlight-color:transparent;}\n#touchButtons button,#joy{touch-action:none!important; -webkit-user-drag:none!important;}\n#touchButtons button{ -webkit-appearance:none;appearance:none;outline:none;}\n</style></head><body>
+/* Prevent Android WebView text selection, copy handles and long-press callouts on game controls. */
+html,body,#game,#touch,#joy,#knob,#touchButtons,#touchButtons button,.hud{ -webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-tap-highlight-color:transparent;}
+#touchButtons button,#joy{touch-action:none!important; -webkit-user-drag:none!important;}
+#touchButtons button{ -webkit-appearance:none;appearance:none;outline:none;}
+</style></head><body>
 <canvas id="game" aria-label="FRONTIER 3D"></canvas><div class="hud">
 <div id="brand" class="panel">FRONTIER <small>GENIOS • SURVIVAL EXPEDITION</small></div>
 <div id="stats" class="panel"><div>SANTÉ <b id="health">100%</b></div><div id="healthbar"><div id="healthfill"></div></div><div>ENNEMIS <b id="kills">0 / 18</b></div><div>CRISTAUX <b id="crystals">0 / 5</b></div><div>RECORD <b id="best">0</b></div></div>
@@ -53,7 +57,11 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkinned} from './vendor/SkeletonUtils.js';
 (()=>{
 'use strict';
-\n// Disable browser selection/context menus caused by holding virtual game controls.\nfor(const el of [document.getElementById('touchButtons'),document.getElementById('joy')]){if(el){el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('selectstart',e=>e.preventDefault());el.addEventListener('dragstart',e=>e.preventDefault());el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')e.preventDefault();},{passive:false});}}\ndocument.addEventListener('contextmenu',e=>{if(e.target.closest('#touchButtons,#joy'))e.preventDefault();});\nconst canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
+
+// Disable browser selection/context menus caused by holding virtual game controls.
+for(const el of [document.getElementById('touchButtons'),document.getElementById('joy')]){if(el){el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('selectstart',e=>e.preventDefault());el.addEventListener('dragstart',e=>e.preventDefault());el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')e.preventDefault();},{passive:false});}}
+document.addEventListener('contextmenu',e=>{if(e.target.closest('#touchButtons,#joy'))e.preventDefault();});
+const canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||('ontouchstart' in window),mobile=touchDevice||innerWidth<700,keys=Object.create(null),enemies=[],crystals=[],mixers=[];
 document.body.classList.toggle('touch-device',touchDevice);
 let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;const shots=[],shotGeo=new THREE.SphereGeometry(.16,10,8),shotMat=new THREE.MeshBasicMaterial({color:0x7fffee}),shotGlow=new THREE.MeshBasicMaterial({color:0x22c9ff,transparent:true,opacity:.25});
@@ -159,7 +167,10 @@ function spawnEnemies(){
  });
 }
 function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Tire avec ATTAQUE, récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
-function jump(){if(!started||state.jumpY>0||state.hp<=0)return;state.jumpV=7.2;}\nlet comboIndex=0,dodgeCd=0;\nfunction comboAttack(){if(!started||state.attackCd>0||state.hp<=0)return;state.attackCd=.62;state.attackAnim=.72;comboIndex=(comboIndex%3)+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+comboIndex,'i'),false);sound('attack');for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz),a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(d<4.2&&Math.abs(diff)<.9){e.hp-=e.def.boss?28:55;if(e.hp<=0){e.alive=false;scene.remove(e.group);state.kills++;}else toast('Coup au corps-à-corps !');}}hud();}\nfunction dodge(){if(!started||dodgeCd>0||state.hp<=0)return;dodgeCd=.9;state.invuln=.65;state.attackAnim=.5;playPlayerAnimation(/CombatDodge\\._0[12]/i,false);const dx=Math.sin(state.yaw),dz=Math.cos(state.yaw);state.x=Math.max(-165,Math.min(165,state.x+dx*4.2));state.z=Math.max(-165,Math.min(165,state.z+dz*4.2));if(player)player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);}
+function jump(){if(!started||state.jumpY>0||state.hp<=0)return;state.jumpV=7.2;}
+let comboIndex=0,dodgeCd=0;
+function comboAttack(){if(!started||state.attackCd>0||state.hp<=0)return;state.attackCd=.62;state.attackAnim=.72;comboIndex=(comboIndex%3)+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+comboIndex,'i'),false);sound('attack');for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz),a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(d<4.2&&Math.abs(diff)<.9){e.hp-=e.def.boss?28:55;if(e.hp<=0){e.alive=false;scene.remove(e.group);state.kills++;}else toast('Coup au corps-à-corps !');}}hud();}
+function dodge(){if(!started||dodgeCd>0||state.hp<=0)return;dodgeCd=.9;state.invuln=.65;state.attackAnim=.5;playPlayerAnimation(/CombatDodge\\._0[12]/i,false);const dx=Math.sin(state.yaw),dz=Math.cos(state.yaw);state.x=Math.max(-165,Math.min(165,state.x+dx*4.2));state.z=Math.max(-165,Math.min(165,state.z+dz*4.2));if(player)player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);}
 function attack(){
  if(!started||state.attackCd>0||state.hp<=0)return;
  state.attackCd=.34;state.attackAnim=.52;playPlayerAnimation(/Skill_PiercingBullet/i,false);sound('attack');
