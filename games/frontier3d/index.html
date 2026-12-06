@@ -38,7 +38,7 @@ body.touch-device #joy{display:block!important}
 body.touch-device #touchButtons{display:flex!important}
 body.touch-device #touchButtons button{display:block!important;pointer-events:auto!important;touch-action:none!important}
 body.touch-device #game{touch-action:none}
-</style></head><body>
+/* Prevent Android WebView text selection, copy handles and long-press callouts on game controls. */\nhtml,body,#game,#touch,#joy,#knob,#touchButtons,#touchButtons button,.hud{ -webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-tap-highlight-color:transparent;}\n#touchButtons button,#joy{touch-action:none!important; -webkit-user-drag:none!important;}\n#touchButtons button{ -webkit-appearance:none;appearance:none;outline:none;}\n</style></head><body>
 <canvas id="game" aria-label="FRONTIER 3D"></canvas><div class="hud">
 <div id="brand" class="panel">FRONTIER <small>GENIOS • SURVIVAL EXPEDITION</small></div>
 <div id="stats" class="panel"><div>SANTÉ <b id="health">100%</b></div><div id="healthbar"><div id="healthfill"></div></div><div>ENNEMIS <b id="kills">0 / 18</b></div><div>CRISTAUX <b id="crystals">0 / 5</b></div><div>RECORD <b id="best">0</b></div></div>
@@ -53,7 +53,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {clone as cloneSkinned} from './vendor/SkeletonUtils.js';
 (()=>{
 'use strict';
-const canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
+\n// Disable browser selection/context menus caused by holding virtual game controls.\nfor(const el of [document.getElementById('touchButtons'),document.getElementById('joy')]){if(el){el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('selectstart',e=>e.preventDefault());el.addEventListener('dragstart',e=>e.preventDefault());el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')e.preventDefault();},{passive:false});}}\ndocument.addEventListener('contextmenu',e=>{if(e.target.closest('#touchButtons,#joy'))e.preventDefault();});\nconst canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||('ontouchstart' in window),mobile=touchDevice||innerWidth<700,keys=Object.create(null),enemies=[],crystals=[],mixers=[];
 document.body.classList.toggle('touch-device',touchDevice);
 let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;const shots=[],shotGeo=new THREE.SphereGeometry(.16,10,8),shotMat=new THREE.MeshBasicMaterial({color:0x7fffee}),shotGlow=new THREE.MeshBasicMaterial({color:0x22c9ff,transparent:true,opacity:.25});
