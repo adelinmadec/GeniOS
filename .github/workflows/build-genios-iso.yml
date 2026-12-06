@@ -102,7 +102,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio_gpu; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -452,7 +452,7 @@ jobs:
 
           # Load optical-media, USB host-controller, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio_gpu; do
+          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas uhci_hcd ehci_hcd ohci_hcd xhci_hcd xhci_pci virtio virtio_ring virtio_pci virtio_gpu; do
               if ! /sbin/modprobe "$module"; then
                   echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
@@ -799,8 +799,8 @@ jobs:
           sed -i '/^terminal_input serial/a terminal_output serial' work/iso-gui-qemu/boot/grub/grub.cfg
           grub-mkrescue -o GeniOS-gui-qemu.iso work/iso-gui-qemu
           set +e
-          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga std \
-            -cdrom GeniOS-gui-qemu.iso -boot d -display none -serial stdio -monitor none -no-reboot \
+          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga virtio \
+            -cdrom GeniOS-gui-qemu.iso -boot d -display vnc=:1 -serial stdio -monitor none -no-reboot \
             > gui-qemu-boot.log 2>&1
           GUI_QEMU_STATUS=$?
           set -e
