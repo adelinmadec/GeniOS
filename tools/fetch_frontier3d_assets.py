@@ -106,7 +106,7 @@ def main():
         "Alien Creatures and Monsters by 3DAssets.dev, CC0 1.0 Universal. "
         "Source pack: https://3dassets.dev/packs/xeno-species-and-alien-creatures\n", encoding="utf-8")
     (ROOT / "assets/models-integrity.json").write_text(
-        json.dumps(hashes, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+        json.dumps(hashes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"ASSET_FETCH_OK: {len(hashes)} pinned/validated runtime files")
 
 if __name__ == "__main__":
