@@ -26,10 +26,15 @@ class Nebula(Gtk.Window):
         self.view = WebKit2.WebView()
         self.view.set_settings(settings)
         self.view.connect("load-failed", self.on_load_failed)
+        self.view.connect("load-changed", self.on_load_changed)
         self.add(self.view)
         self.show_all()
         self.fullscreen()
         self.view.load_uri(URL)
+
+    def on_load_changed(self, view, event):
+        if event == WebKit2.LoadEvent.FINISHED:
+            print("GENIOS_NEBULA_PAGE_LOADED:", view.get_uri(), flush=True)
 
     def on_load_failed(self, view, event, uri, error):
         print("GeniOS Nebula: chargement impossible:", uri, error, flush=True)
