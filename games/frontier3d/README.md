@@ -50,3 +50,6 @@ Le résultat est dist/Frontier3D.MDC, archive ZIP autonome installable dans Geni
 - Ambiance sonore générée localement avec Web Audio : souffle du vent, chants d'oiseaux, pas, coups, impacts, cristaux et activation du relais.
 - Aucun fichier audio distant ni téléchargement au lancement : les sons sont synthétisés par le navigateur après le premier appui sur COMMENCER, pour respecter les restrictions audio des navigateurs mobiles.
 - Audio facultatif : si le navigateur ou la WebView ne prend pas en charge Web Audio, le jeu reste jouable sans son.
+
+## Paquet MDC automatisé
+Chaque modification de ce dossier déclenche le workflow GitHub Actions `Package Frontier 3D MDC`. Le paquet autonome `Frontier3D.MDC` est publié comme artefact `Frontier3D-MDC` après validation des scripts, des modèles GLB, du manifeste et de l'archive.
