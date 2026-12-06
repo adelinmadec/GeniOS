@@ -1,6 +1,6 @@
 #!/bin/sh
-# Start the native GeniOS Nebula desktop: Xorg + Openbox + Java Swing.
-# Web/CSS/JS is reserved for applications and games running through the MDC Web engine.
+# GeniOS Nebula graphical session. Xorg owns the display; Java Swing owns the desktop.
+# Keep detailed diagnostics on disk and mirror fatal errors to the boot console.
 set -u
 
 LOG=/opt/genios/Cache/graphical-session.log
@@ -9,22 +9,43 @@ mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
 : > "$LOG"
 : > "$XORG_LOG"
 
+log() { printf '%s\n' "$*" | tee -a "$LOG"; }
+dump_diagnostics() {
+    log "========== GeniOS GRAPHICS DIAGNOSTICS =========="
+    for file in "$LOG" "$XORG_LOG"; do
+        if [ -r "$file" ]; then
+            printf '\n----- %s -----\n' "$file"
+            tail -n 160 "$file" 2>/dev/null || cat "$file"
+        fi
+    done
+    log "========== END GRAPHICS DIAGNOSTICS ============="
+}
+fail() {
+    log "ERREUR: $*"
+    dump_diagnostics
+    exit 1
+}
+
 export DISPLAY=:0
 export XDG_RUNTIME_DIR=/run/user/1000
 mkdir -p "$XDG_RUNTIME_DIR"
-chown 1000:1000 "$XDG_RUNTIME_DIR"
+chown 1000:1000 "$XDG_RUNTIME_DIR" 2>/dev/null || fail "Impossible de préparer XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 XORG=/usr/bin/Xorg
 [ -x "$XORG" ] || XORG=/usr/lib/xorg/Xorg
-if [ ! -x "$XORG" ]; then
-    echo "ERREUR: Xorg introuvable" >> "$LOG"
-    exit 1
-fi
+[ -x "$XORG" ] || fail "Xorg introuvable"
+[ -c /dev/tty0 ] || fail "/dev/tty0 absent : pilote console VT non disponible"
+[ -c /dev/tty1 ] || fail "/dev/tty1 absent : impossible d'ouvrir le terminal graphique VT1"
+command -v xset >/dev/null 2>&1 || fail "xset absent du système"
+command -v openbox >/dev/null 2>&1 || fail "Openbox absent du système"
 
-echo "[GRAPHICS] Démarrage Xorg sur VT1" >> "$LOG"
-# Do not use -keeptty: PID 1 has no normal login-session controlling TTY.
-"$XORG" :0 vt1 -nolisten tcp -noreset -logfile "$XORG_LOG" >>"$LOG" 2>&1 &
+log "[GRAPHICS] Matériel d'affichage :"
+for node in /dev/dri/card* /dev/dri/renderD*; do
+    [ -e "$node" ] && log "  $node"
+done
+log "[GRAPHICS] Démarrage Xorg sur VT1 (journaux détaillés activés)"
+"$XORG" :0 vt1 -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
 X_PID=$!
 WM_PID=""
 cleanup() {
@@ -37,40 +58,30 @@ trap cleanup EXIT INT TERM
 
 i=0
 while [ ! -S /tmp/.X11-unix/X0 ] && [ "$i" -lt 30 ]; do
-    kill -0 "$X_PID" 2>/dev/null || {
-        echo "ERREUR: Xorg s'est arrêté (voir $XORG_LOG)" >> "$LOG"
-        exit 1
-    }
+    kill -0 "$X_PID" 2>/dev/null || fail "Xorg s'est arrêté avant de créer le socket X11"
     sleep 1
     i=$((i + 1))
 done
-if [ ! -S /tmp/.X11-unix/X0 ]; then
-    echo "ERREUR: socket X11 absent après 30 secondes" >> "$LOG"
-    exit 1
-fi
+[ -S /tmp/.X11-unix/X0 ] || fail "Socket X11 absent après 30 secondes"
 if ! xset q >/dev/null 2>&1; then
-    echo "ERREUR: Xorg a créé son socket mais ne répond pas" >> "$LOG"
-    exit 1
+    fail "Le socket X11 existe mais le serveur ne répond pas"
 fi
-echo "[GRAPHICS] Xorg prêt" >> "$LOG"
+log "[GRAPHICS] Xorg prêt"
 
-xhost +SI:localuser:genios >>"$LOG" 2>&1 || true
+xhost +SI:localuser:genios >>"$LOG" 2>&1 || log "[WARN] xhost n'a pas pu ajouter genios"
 openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
+kill -0 "$WM_PID" 2>/dev/null || fail "Openbox s'est arrêté au démarrage"
 
-# Launch the optional startup .MDC only after Xorg is ready. The package
-# manager selects Java/JAVAFX or WebView from the manifest.
 if [ -f /opt/genios/Settings/startup.cfg ]; then
     su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; /usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' \
         >>"$LOG" 2>&1 &
 fi
 
-# Start the native Java desktop as the unprivileged GeniOS user.
-# AWT/Swing draws the desktop directly through X11; no WebKit process is
-# required for the system shell. WebKit is started only for Web-based .MDC apps.
-echo "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula" >> "$LOG"
+log "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula"
 su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; export LIBGL_ALWAYS_SOFTWARE=1; exec /usr/bin/java -Djava.awt.headless=false -Dsun.java2d.opengl=false -Dsun.java2d.xrender=false -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
-echo "Session GeniOS Nebula terminée : $STATUS" >>"$LOG"
+log "Session GeniOS Nebula terminée : $STATUS"
+dump_diagnostics
 exit "$STATUS"
