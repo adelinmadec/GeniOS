@@ -67,11 +67,36 @@ public final class GeniOSDesktop {
                 System.out.println("GeniOS Java desktop runtime: OK"); return;
             } catch (ClassNotFoundException ex) { ex.printStackTrace(); System.exit(1); }
         }
-        SwingUtilities.invokeLater(() -> new GeniOSDesktop().start());
+        System.out.println("[GENIOS_DESKTOP] JVM main démarré; DISPLAY=" + System.getenv("DISPLAY"));
+        System.out.flush();
+        try {
+            System.out.println("[GENIOS_DESKTOP] Environnement headless=" + GraphicsEnvironment.isHeadless());
+            System.out.flush();
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    System.out.println("[GENIOS_DESKTOP] Event Dispatch Thread actif");
+                    System.out.flush();
+                    new GeniOSDesktop().start();
+                } catch (Throwable error) {
+                    System.err.println("[GENIOS_DESKTOP] ERREUR pendant la création du bureau");
+                    error.printStackTrace(System.err);
+                    System.err.flush();
+                }
+            });
+        } catch (Throwable error) {
+            System.err.println("[GENIOS_DESKTOP] ERREUR au démarrage de Swing");
+            error.printStackTrace(System.err);
+            System.err.flush();
+            System.exit(1);
+        }
     }
 
     private void start() {
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) {}
+        System.out.println("[GENIOS_DESKTOP] Initialisation de la fenêtre principale");
+        System.out.flush();
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception error) {
+            System.err.println("[GENIOS_DESKTOP] LookAndFeel système indisponible: " + error);
+        }
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         frame.setUndecorated(true);
         frame.setBackground(BG);
@@ -88,9 +113,12 @@ public final class GeniOSDesktop {
         addDesktopIcon("⚙", "Paramètres", this::openSettings);
         addDesktopIcon("▤", "Documents", () -> openExplorer(HOME.resolve("Documents")));
         addDesktopIcon("⬇", "Téléchargements", () -> openExplorer(HOME.resolve("Downloads")));
+        System.out.println("[GENIOS_DESKTOP] Composants créés; affichage de la fenêtre");
+        System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Interface Swing affichée");
+        System.out.flush();
         Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
         try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
         SwingUtilities.invokeLater(() -> {
