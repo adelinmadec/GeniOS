@@ -105,6 +105,8 @@ jobs:
             fi
           done
           echo "Pilotes live ISO, stockage USB et Overlay présents (modules ou intégrés) pour $KERNEL_VERSION : OK"
+          # GitHub Actions starts a fresh shell for every step; persist the selected kernel.
+          echo "KERNEL_VERSION=$KERNEL_VERSION" >> "$GITHUB_ENV"
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
