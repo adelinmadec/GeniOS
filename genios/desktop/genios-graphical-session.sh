@@ -45,7 +45,7 @@ for node in /dev/dri/card* /dev/dri/renderD*; do
     [ -e "$node" ] && log "  $node"
 done
 log "[GRAPHICS] Démarrage Xorg sur VT1 (journaux détaillés activés)"
-"$XORG" :0 vt1 -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
+"$XORG" :0 vt1 -keeptty -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
 X_PID=$!
 WM_PID=""
 cleanup() {
