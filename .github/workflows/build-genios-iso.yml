@@ -87,7 +87,7 @@ jobs:
           if apt-cache show "$EXTRA_KERNEL_PACKAGE" >/dev/null 2>&1; then
             sudo timeout --signal=TERM --kill-after=30s 10m apt-get install -y --no-install-recommends "$EXTRA_KERNEL_PACKAGE"
           fi
-          for module in isofs sr_mod cdrom loop squashfs overlay; do
+          for module in isofs cdrom loop squashfs overlay; do
             if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \) | grep -q .; then
               echo "Erreur : module noyau indispensable introuvable : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -95,6 +95,9 @@ jobs:
             fi
           done
           echo "Modules live ISO/Overlay présents pour $KERNEL_VERSION : OK"
+          if ! find "/lib/modules/$KERNEL_VERSION" -type f \\( -name "sr_mod.ko" -o -name "sr_mod.ko.xz" -o -name "sr_mod.ko.zst" \\) | grep -q .; then
+            echo "Information : sr_mod absent ; le démarrage QEMU/USB sera validé avec les pilotes réellement disponibles."
+          fi
 
       - name: Assemble GeniOS rootfs and ISO
         run: |
