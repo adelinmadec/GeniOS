@@ -384,21 +384,38 @@ jobs:
             echo "Erreur : BusyBox ne fournit pas switch_root"
             exit 1
           fi
-          if ! /bin/busybox --list | /bin/busybox grep -qx modprobe; then
-            echo "Erreur : BusyBox ne fournit pas l'applet modprobe requis par l'initramfs"
-            exit 1
-          fi
 
-          # Include matching kernel modules and use static BusyBox modprobe.
-          # This avoids relying on an ELF interpreter inside the tiny initramfs.
+          # Include the matching kernel modules. Ubuntu ships many as .ko.zst;
+          # use kmod (not BusyBox modprobe) because it understands Zstandard modules.
           if [ ! -d "/lib/modules/$KERNEL_VERSION" ]; then
             echo "Erreur : modules absents pour le noyau $KERNEL_VERSION"
             exit 1
           fi
           mkdir -p "work/initrd/lib/modules"
           cp -a "/lib/modules/$KERNEL_VERSION" "work/initrd/lib/modules/"
-          ln -sf /bin/busybox work/initrd/sbin/modprobe
+          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
+          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
+            echo "Erreur : kmod/modprobe introuvable"
+            exit 1
+          fi
+          cp -L "$KMOD_BIN" work/initrd/sbin/modprobe
+
+          # Copy the ELF loader explicitly; ldd's output alone is not reliable
+          # across symlinked /lib64 layouts on Ubuntu runners.
+          for ld in /lib64/ld-linux-x86-64.so.2 /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2; do
+            if [ -e "$ld" ]; then
+              mkdir -p "work/initrd$(dirname "$ld")"
+              cp -L "$ld" "work/initrd$ld"
+            fi
+          done
+          ldd "$KMOD_BIN" | awk '/=> \\// {print $3} /^\\// {print $1}' | sort -u |
+            while IFS= read -r lib; do
+              [ -f "$lib" ] || continue
+              mkdir -p "work/initrd$(dirname "$lib")"
+              cp -L "$lib" "work/initrd$lib"
+            done
           depmod -b work/initrd "$KERNEL_VERSION"
+          chroot work/initrd /sbin/modprobe --version
           ln -sf /bin/busybox work/initrd/sbin/mdev
 
           cat > work/initrd/init <<'INIT_EOF'
