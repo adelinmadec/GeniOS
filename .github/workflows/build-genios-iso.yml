@@ -95,7 +95,7 @@ jobs:
             fi
           done
           echo "Modules live ISO/Overlay présents pour $KERNEL_VERSION : OK"
-          if ! find "/lib/modules/$KERNEL_VERSION" -type f \\( -name "sr_mod.ko" -o -name "sr_mod.ko.xz" -o -name "sr_mod.ko.zst" \\) | grep -q .; then
+          if ! find "/lib/modules/$KERNEL_VERSION" -type f \( -name "sr_mod.ko" -o -name "sr_mod.ko.xz" -o -name "sr_mod.ko.zst" \) | grep -q .; then
             echo "Information : sr_mod absent ; le démarrage QEMU/USB sera validé avec les pilotes réellement disponibles."
           fi
 
