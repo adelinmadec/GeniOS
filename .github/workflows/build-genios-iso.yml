@@ -837,6 +837,11 @@ jobs:
             echo "Xorg n'a pas initialisé le pilote souris/pavé tactile libinput."
             exit 1
           fi
+          if ! grep -q "\[INPUT\] Xorg appareils libinput ouverts :" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Xorg n'a pas ouvert de vrais périphériques clavier et pointeur via libinput."
+            exit 1
+          fi
           if ! grep -q "Périphérique d'entrée détecté" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "Aucun périphérique clavier/souris Linux n'a été détecté pendant le démarrage graphique QEMU."
