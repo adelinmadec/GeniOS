@@ -125,6 +125,11 @@ else
 fi
 
 xhost +SI:localuser:genios >>"$LOG" 2>&1 || log "[WARN] xhost n'a pas pu ajouter genios"
+# Verify X11 access from the exact unprivileged account that will run Swing.
+# A root-owned xset success alone does not prove that user genios can connect.
+su -s /bin/sh genios -c 'export DISPLAY=:0; export HOME=/opt/genios/Users; export PATH=/usr/bin:/bin; xset q' \
+    >>"$LOG" 2>&1 || fail "Le serveur X11 répond à root mais refuse la connexion de l'utilisateur genios"
+log "[INPUT] Connexion X11 de l'utilisateur genios confirmée"
 openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
