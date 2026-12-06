@@ -70,6 +70,7 @@ jobs:
             xfonts-base \
             openjdk-21-jdk-headless \
             openjdk-21-jre \
+            openjfx \
             xvfb \
             mpv \
             poppler-utils
@@ -193,7 +194,7 @@ jobs:
           # Build a self-contained lightweight graphical runtime (Xorg + Openbox + WebKitGTK).
           # apt-rdepends gives the complete Depends/PreDepends closure; copy every package
           # payload so dynamically loaded WebKit, GTK, Mesa, XKB and GIO modules are present.
-          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxinerama1 libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre mpv poppler-utils"
+          GUI_PACKAGES="xserver-xorg-core xinit openbox x11-xserver-utils libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxinerama1 libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 xserver-xorg-input-libinput xserver-xorg-video-intel libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1 libgtk-3-0t64 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 python3-gi dbus-x11 dbus fonts-dejavu-core xfonts-base openjdk-21-jre openjfx mpv poppler-utils"
           apt-rdepends $GUI_PACKAGES |
             awk '/^[^ ]/ && $1 !~ /^(Reading|Building|Package|Reverse|Dependency)/ {print $1}' |
             sort -u > work/gui-packages.txt
@@ -598,6 +599,47 @@ jobs:
             exit 1
           fi
           echo "Démarrage de l'interface Java sous Xvfb : OK"
+
+          # Verify the JavaFX/FXML runtime used by native XML-based MDC apps.
+          mkdir -p work/fxml-classes
+          cat > work/FxmlSmoke.java <<'JAVA_EOF'
+          import javafx.application.Application;
+          import javafx.application.Platform;
+          import javafx.fxml.FXMLLoader;
+          import javafx.scene.Parent;
+          import javafx.scene.Scene;
+          import javafx.stage.Stage;
+          public class FxmlSmoke extends Application {
+              @Override public void start(Stage stage) throws Exception {
+                  Parent root = FXMLLoader.load(FxmlSmoke.class.getResource("/smoke.fxml"));
+                  stage.setScene(new Scene(root, 320, 180));
+                  stage.show();
+                  System.out.println("GENIOS_FXML_LOADED");
+                  Platform.exit();
+              }
+              public static void main(String[] args) { launch(args); }
+          }
+          JAVA_EOF
+          cat > work/smoke.fxml <<'FXML_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <?import javafx.scene.layout.StackPane?>
+          <?import javafx.scene.control.Label?>
+          <StackPane xmlns="http://javafx.com/javafx/11.0.0" xmlns:fx="http://javafx.com/fxml/1">
+              <children><Label text="GeniOS FXML native UI"/></children>
+          </StackPane>
+          FXML_EOF
+          "$JAVA_HOME_DIR/bin/javac" --module-path /usr/share/openjfx/lib --add-modules javafx.controls,javafx.fxml -d work/fxml-classes work/FxmlSmoke.java
+          cp work/smoke.fxml work/fxml-classes/
+          set +e
+          timeout 20s xvfb-run -a "$JAVA_BIN" --module-path /usr/share/openjfx/lib --add-modules javafx.controls,javafx.fxml -cp work/fxml-classes FxmlSmoke > work/fxml-test.log 2>&1
+          FXML_STATUS=$?
+          set -e
+          if [ "$FXML_STATUS" != "0" ] || ! grep -q "GENIOS_FXML_LOADED" work/fxml-test.log; then
+            cat work/fxml-test.log
+            echo "Échec du moteur JavaFX/FXML (code $FXML_STATUS)"
+            exit 1
+          fi
+          echo "Compatibilité native JavaFX + FXML : OK"
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
           test -x work/rootfs/usr/bin/java
