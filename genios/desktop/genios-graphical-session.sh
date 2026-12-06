@@ -44,8 +44,12 @@ log "[GRAPHICS] Matériel d'affichage :"
 for node in /dev/dri/card* /dev/dri/renderD*; do
     [ -e "$node" ] && log "  $node"
 done
-log "[GRAPHICS] Démarrage Xorg sur VT1 (journaux détaillés activés)"
-"$XORG" :0 vt1 -keeptty -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
+log "[GRAPHICS] Préparation d'une vraie session VT1 pour Xorg"
+command -v setsid >/dev/null 2>&1 || fail "setsid absent : impossible de créer une session de terminal graphique"
+# PID 1 has no controlling terminal. Give Xorg an actual VT1 before using
+# -keeptty; otherwise xf86OpenConsole() may fail setsid() and report no screens.
+setsid /bin/sh -c 'exec </dev/tty1 >/dev/tty1 2>&1; exec "$@"' genios-xorg \
+    "$XORG" :0 vt1 -keeptty -nolisten tcp -noreset -logfile "$XORG_LOG" -logverbose 6 >>"$LOG" 2>&1 &
 X_PID=$!
 WM_PID=""
 cleanup() {
