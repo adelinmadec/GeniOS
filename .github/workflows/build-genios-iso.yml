@@ -154,21 +154,6 @@ jobs:
             fi
           done
 
-          # The rootfs kernel tree contains .ko.zst modules. BusyBox insmod
-          # cannot decompress them (it reports "Invalid ELF header magic").
-          # Use the real kmod frontend in the running system, just as the
-          # initramfs does, and copy its complete shared-library closure.
-          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
-          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
-            echo "Erreur : binaire kmod/modprobe introuvable sur le runner"
-            exit 1
-          fi
-          cp -L "$KMOD_BIN" work/rootfs/sbin/modprobe
-          cp -L "$KMOD_BIN" work/rootfs/bin/modprobe
-          chmod 755 work/rootfs/sbin/modprobe work/rootfs/bin/modprobe
-          copy_deps "$KMOD_BIN"
-          echo "modprobe rootfs utilise kmod : $KMOD_BIN"
-
           MKFS_BIN="$(command -v mkfs.ext4 || true)"
           [ -z "$MKFS_BIN" ] && MKFS_BIN="/sbin/mkfs.ext4"
           if [ ! -e "$MKFS_BIN" ]; then
@@ -205,6 +190,18 @@ jobs:
           }
 
           copy_deps "$REAL_MKFS"
+
+          # Use kmod for compressed kernel modules (.ko.zst); BusyBox insmod
+          # cannot load these. Install at both standard lookup paths.
+          KMOD_BIN="$(readlink -f "$(command -v modprobe)")"
+          if [ -z "$KMOD_BIN" ] || [ ! -x "$KMOD_BIN" ]; then
+            echo "Erreur : binaire kmod/modprobe introuvable sur le runner"
+            exit 1
+          fi
+          install -D -m 755 "$KMOD_BIN" work/rootfs/sbin/modprobe
+          install -D -m 755 "$KMOD_BIN" work/rootfs/bin/modprobe
+          copy_deps "$KMOD_BIN"
+          echo "modprobe rootfs utilise kmod : $KMOD_BIN"
 
           # Build a self-contained lightweight graphical runtime (Xorg + Openbox + WebKitGTK).
           # apt-rdepends gives the complete Depends/PreDepends closure; copy every package
