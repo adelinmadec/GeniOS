@@ -235,7 +235,7 @@ function spawnStreamedEnemy(chunk){
 }
 function removeChunk(chunk){
  scene.remove(chunk.group);for(const p of chunk.ammo){const i=ammoPickups.indexOf(p);if(i>=0)ammoPickups.splice(i,1);}
- if(chunk.streamEnemy&&chunk.streamEnemy.alive){const e=chunk.streamEnemy;scene.remove(e.group);e.mixer?.stopAllAction();const mi=mixers.indexOf(e.mixer);if(mi>=0)mixers.splice(mi,1);const ei=enemies.indexOf(e);if(ei>=0)enemies.splice(ei,1);}
+ if(chunk.streamEnemy){const e=chunk.streamEnemy;if(e.alive)scene.remove(e.group);e.mixer?.stopAllAction();const mi=mixers.indexOf(e.mixer);if(mi>=0)mixers.splice(mi,1);const ei=enemies.indexOf(e);if(ei>=0)enemies.splice(ei,1);}
  world.obstacles=world.obstacles.filter(o=>o.chunkKey!==chunk.key);world.chunks.delete(chunk.key);
 }
 function updateWorldChunks(force=false){
@@ -262,7 +262,10 @@ function attack(){
  const ammo=AMMO_TYPES[state.ammoType];if(state.ammo[state.ammoType]<=0){toast('Plus de munitions '+ammo.name+' ! Explore la vallée pour en trouver.');return;}state.ammo[state.ammoType]--;
  state.attackCd=.22;state.attackAnim=0;sound('attack');
  const origin=new THREE.Vector3(state.x,heightAt(state.x,state.z)+1.38+state.jumpY,state.z);
- let dir=new THREE.Vector3(Math.sin(state.yaw)*Math.cos(state.pitch),-Math.sin(state.pitch)*.48,Math.cos(state.yaw)*Math.cos(state.pitch)).normalize();\n // Assist aim only at a visible enemy in front, at a maximum of 13.5 metres.\n let aimTarget=null,aimDiff=0,aimDistance=13.5;for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz);if(d>aimDistance||d<1.2||!clearSight(state.x,state.z,e.x,e.z))continue;const a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(Math.abs(diff)>.52)continue;aimTarget=e;aimDiff=diff;aimDistance=d;}\n if(aimTarget){const point=new THREE.Vector3(aimTarget.x,heightAt(aimTarget.x,aimTarget.z)+(aimTarget.def.flying?2.05:1.1),aimTarget.z);dir.lerp(point.sub(origin).normalize(),.62).normalize();state.aimTurn=aimDiff*.78;state.aimHold=.48;}
+ let dir=new THREE.Vector3(Math.sin(state.yaw)*Math.cos(state.pitch),-Math.sin(state.pitch)*.48,Math.cos(state.yaw)*Math.cos(state.pitch)).normalize();
+ // Assist aim only at a visible enemy in front, at a maximum of 13.5 metres.
+ let aimTarget=null,aimDiff=0,aimDistance=13.5;for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz);if(d>aimDistance||d<1.2||!clearSight(state.x,state.z,e.x,e.z))continue;const a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(Math.abs(diff)>.52)continue;aimTarget=e;aimDiff=diff;aimDistance=d;}
+ if(aimTarget){const point=new THREE.Vector3(aimTarget.x,heightAt(aimTarget.x,aimTarget.z)+(aimTarget.def.flying?2.05:1.1),aimTarget.z);dir.lerp(point.sub(origin).normalize(),.62).normalize();state.aimTurn=aimDiff*.78;state.aimHold=.48;}
  const mesh=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshBasicMaterial({color:ammo.color}));mesh.position.copy(origin).addScaledVector(dir,1.1);scene.add(mesh);
  const halo=new THREE.Mesh(new THREE.SphereGeometry(.3,8,6),new THREE.MeshBasicMaterial({color:ammo.color,transparent:true,opacity:.28}));halo.position.copy(mesh.position);scene.add(halo);
  shots.push({mesh,halo,dir,travel:0,life:ammo.range/ammo.speed,damage:ammo.damage,speed:ammo.speed,range:ammo.range,previous:mesh.position.clone()});if(player){player.group.rotation.y=state.yaw+state.aimTurn;player.root.rotation.x=-Math.max(-.12,Math.min(.2,state.pitch))*.22;}
