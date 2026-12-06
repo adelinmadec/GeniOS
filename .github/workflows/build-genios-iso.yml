@@ -533,6 +533,43 @@ jobs:
           sh -n genios/hardware/genios-hardware-init.sh
           sh -n genios/desktop/genios-graphical-session.sh
           python3 -m py_compile genios/desktop/genios-nebula.py
+
+          # Exercise the actual APK-compatible GTK/WebKit desktop under Xvfb.
+          # Previous CI only tested Java Swing and therefore missed failures in
+          # the Nebula desktop host that is used to render geni.html.
+          GENIOS_UI_DIR="$PWD/genios/ui" GENIOS_UI_PORT=18081 python3 genios/mdc-engine/genios_ui_server.py > work/nebula-ui-server.log 2>&1 &
+          NEBULA_SERVER_PID=$!
+          cleanup_nebula_test() {
+            kill "$NEBULA_SERVER_PID" 2>/dev/null || true
+            wait "$NEBULA_SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup_nebula_test EXIT
+          python3 - <<'PY'
+          import time
+          import urllib.request
+          url = "http://127.0.0.1:18081/healthz"
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=1) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(0.2)
+          else:
+              raise SystemExit("Serveur UI Nebula indisponible pendant le test.")
+          PY
+          set +e
+          timeout 12s xvfb-run -a env DISPLAY=:99 GENIOS_DESKTOP_URL=http://127.0.0.1:18081/geni.html LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 python3 genios/desktop/genios-nebula.py > work/nebula-gui-test.log 2>&1
+          NEBULA_STATUS=$?
+          set -e
+          cleanup_nebula_test
+          trap - EXIT
+          if [ "$NEBULA_STATUS" != "124" ] || ! grep -q "GENIOS_NEBULA_PAGE_LOADED" work/nebula-gui-test.log; then
+            cat work/nebula-gui-test.log
+            echo "Échec du vrai bureau GTK/WebKit Nebula sous Xvfb (code $NEBULA_STATUS)"
+            exit 1
+          fi
+          echo "Chargement du bureau HTML GeniOS Nebula sous WebKit : OK"
           python3 - <<'PY'
           import re
           from pathlib import Path
