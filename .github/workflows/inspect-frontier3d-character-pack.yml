@@ -1,4 +1,4 @@
-name: Inspect Frontier 3D character pack
+name: Inspect Frontier 3D replacement character
 on:
   push:
     branches: [frontier3d-pc-mobile]
@@ -13,12 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and inspect avatar archive
+      - name: Verify and inspect replacement character
         run: python3 tools/inspect_frontier3d_character_pack.py
-      - name: Upload inspection report
+      - name: Upload verified model and report
         uses: actions/upload-artifact@v4
         with:
-          name: Frontier3D-character-pack-report
-          path: build/frontier3d-character-pack/character-pack-report.json
+          name: Frontier3D-replacement-character
+          path: |
+            build/frontier3d-character-pack/character-pack-report.json
+            build/frontier3d-character-pack/replacement-character.glb
           if-no-files-found: error
           retention-days: 14
