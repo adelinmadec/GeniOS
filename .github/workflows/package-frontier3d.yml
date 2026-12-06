@@ -41,9 +41,9 @@ jobs:
           with ZipFile('dist/Frontier3D.MDC') as z:
               assert z.testzip() is None
               names=set(z.namelist())
-              assert {'manifest.txt','index.html','assets/CesiumMan.glb','assets/Fox.glb'} <= names
+              assert {'manifest.txt','index.html','assets/Chase.glb','assets/Insectoid.glb','assets/Reptile.glb','assets/Amphibian.glb','assets/Floater.glb','assets/Strider.glb','assets/models-integrity.json'} <= names
               assert 'ENTRY=index.html' in z.read('manifest.txt').decode()
-          print('MDC archive, real GLB models and manifest: OK')
+          print('MDC archive, six new GLB models and manifest: OK')
           PY
       - name: Upload Frontier3D.MDC
         uses: actions/upload-artifact@v4
