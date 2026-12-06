@@ -88,7 +88,9 @@ mkdir -p \
 # A dedicated unprivileged account owns user data and extracted app files.
 mkdir -p /etc
 printf 'root:x:0:0:root:/root:/bin/sh\ngenios:x:1000:1000:GeniOS App User:/opt/genios/Users:/bin/sh\n' > /etc/passwd
-printf 'root:x:0:\ngenios:x:1000:\n' > /etc/group
+# Minimal live rootfs: define the standard device groups needed by Xorg,
+# Mesa/DRM and desktop input/audio without relying on host-specific group files.
+printf 'root:x:0:\ngenios:x:1000:genios\ntty:x:5:genios\naudio:x:29:genios\nvideo:x:44:genios\nplugdev:x:46:genios\ninput:x:104:genios\nrender:x:109:genios\n' > /etc/group
 chown -R 1000:1000 /opt/genios/Users /opt/genios/Applications /opt/genios/Cache /opt/genios/Settings /mnt/storage 2>/dev/null || true
 chmod 755 /opt/genios /opt/genios/Applications /opt/genios/Cache 2>/dev/null || true
 
