@@ -54,6 +54,7 @@ jobs:
             libx11-6 libxext6 libxrender1 libxtst6 libxi6 libxrandr2 libxinerama1 \
             libfontconfig1 libfreetype6 libxfixes3 libxau6 libxdmcp6 libasound2t64 \
             xserver-xorg-input-libinput \
+            systemd-udev \
             xserver-xorg-video-intel \
             xserver-xorg-video-fbdev \
             xserver-xorg-video-vesa \
