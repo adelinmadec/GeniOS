@@ -827,6 +827,16 @@ jobs:
             echo "Xorg n'a pas confirmé que le serveur graphique est prêt."
             exit 1
           fi
+          if ! grep -q "\[INPUT\] Xorg clavier libinput prêt" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Xorg n'a pas initialisé le pilote clavier libinput."
+            exit 1
+          fi
+          if ! grep -q "\[INPUT\] Xorg pointeur libinput prêt" gui-qemu-boot.log; then
+            cat gui-qemu-boot.log
+            echo "Xorg n'a pas initialisé le pilote souris/pavé tactile libinput."
+            exit 1
+          fi
           if ! grep -q "Périphérique d'entrée détecté" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "Aucun périphérique clavier/souris Linux n'a été détecté pendant le démarrage graphique QEMU."
