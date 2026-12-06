@@ -164,7 +164,8 @@ jobs:
             exit 1
           fi
           cp -L "$KMOD_BIN" work/rootfs/sbin/modprobe
-          chmod 755 work/rootfs/sbin/modprobe
+          cp -L "$KMOD_BIN" work/rootfs/bin/modprobe
+          chmod 755 work/rootfs/sbin/modprobe work/rootfs/bin/modprobe
           copy_deps "$KMOD_BIN"
           echo "modprobe rootfs utilise kmod : $KMOD_BIN"
 
