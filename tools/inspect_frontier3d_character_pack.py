@@ -21,7 +21,7 @@ zip_path.write_bytes(archive)
 
 def inspect_glb(data):
     if data[:4] != b"glTF":
-        raise ValueError("not a GLB file")
+        raise ValueError("not a GLB/VRM container")
     version, total = struct.unpack_from("<II", data, 4)
     if version != 2 or total != len(data):
         raise ValueError("invalid GLB 2 header/length")
@@ -38,10 +38,13 @@ def inspect_glb(data):
                 "skins": len(doc.get("skins", [])),
                 "meshes": len(doc.get("meshes", [])),
                 "nodes": len(doc.get("nodes", [])),
+                "extensionsUsed": doc.get("extensionsUsed", []),
+                "extensionsRequired": doc.get("extensionsRequired", []),
             }
     raise ValueError("GLB JSON chunk missing")
 
 rows = []
+files = []
 with ZipFile(zip_path) as z:
     candidates = sorted(n for n in z.namelist()
                         if n.lower().endswith((".glb", ".vrm")) and not n.startswith("__MACOSX/"))
@@ -51,14 +54,13 @@ with ZipFile(zip_path) as z:
     print("ARCHIVE_FILES_BEGIN")
     for item in z.namelist():
         print(item)
+        files.append({"file": item, "bytes": z.getinfo(item).file_size})
     print("ARCHIVE_FILES_END")
     for name in candidates:
         data = z.read(name)
         info = inspect_glb(data)
         rows.append({"file": name, "bytes": len(data), **info})
         print(json.dumps(rows[-1], ensure_ascii=False))
-        if len(data) < 4096:
-            print("SMALL_GLB_JSON", name, data[20:].decode("utf-8", errors="replace"))
-report = {"archive_sha256": actual, "archive_bytes": len(archive), "models": rows}
+report = {"archive_sha256": actual, "archive_bytes": len(archive), "files": files, "models": rows}
 (OUT / "character-pack-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
-print(f"INSPECTION_OK: {len(rows)} GLB files; SHA-256 verified.")
+print(f"INSPECTION_OK: {len(rows)} GLB/VRM avatars; SHA-256 verified.")
