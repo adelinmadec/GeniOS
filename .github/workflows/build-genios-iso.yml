@@ -92,10 +92,10 @@ jobs:
           module_available() {
             local module="$1"
             local module_file="${module//_/-}"
-            find "/lib/modules/$KERNEL_VERSION" -type f \\
-              \\( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \\
-                 -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \\) | grep -q . && return 0
-            grep -Eq "/($module|$module_file)\\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
+            find "/lib/modules/$KERNEL_VERSION" -type f \
+              \( -name "$module.ko" -o -name "$module.ko.xz" -o -name "$module.ko.zst" \
+                 -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
+            grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
           for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
             if ! module_available "$module"; then
