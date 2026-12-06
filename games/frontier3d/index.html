@@ -41,12 +41,12 @@ body.touch-device #game{touch-action:none}
 </style></head><body>
 <canvas id="game" aria-label="FRONTIER 3D"></canvas><div class="hud">
 <div id="brand" class="panel">FRONTIER <small>GENIOS • SURVIVAL EXPEDITION</small></div>
-<div id="stats" class="panel"><div>SANTÉ <b id="health">100%</b></div><div id="healthbar"><div id="healthfill"></div></div><div>ENNEMIS <b id="kills">0 / 8</b></div><div>CRISTAUX <b id="crystals">0 / 5</b></div><div>RECORD <b id="best">0</b></div></div>
+<div id="stats" class="panel"><div>SANTÉ <b id="health">100%</b></div><div id="healthbar"><div id="healthfill"></div></div><div>ENNEMIS <b id="kills">0 / 18</b></div><div>CRISTAUX <b id="crystals">0 / 5</b></div><div>RECORD <b id="best">0</b></div></div>
 <div id="quest" class="panel"><strong>MISSION • LA VALLÉE PERDUE</strong><p id="questText">Élimine les créatures hostiles qui rôdent dans la vallée. Ensuite, active le relais ancien.</p></div>
 <canvas id="map" width="180" height="180"></canvas><div id="hint" class="panel">WASD • Souris : regarder • Clic : attaquer • E : utiliser • Espace : sauter • Shift : sprinter</div><div id="toast" class="panel"></div>
 <div id="touch"><div id="joy"><div id="knob"></div></div><div id="touchButtons"><button id="run">SPRINT</button><button id="jump">SAUT</button><button id="use">UTILISER</button><button id="attack">ATTAQUE</button></div></div></div>
 <div id="rotate">FRONTIER se joue en mode paysage.<br><br>Tourne ton téléphone horizontalement pour continuer.</div><div id="loading">CHARGEMENT DES MODÈLES 3D…</div>
-<div id="menu"><div class="card"><h1>FRONTIER</h1><div class="sub">THE LOST VALLEY • CHAPITRE 01</div><p>Une véritable expédition de survie. Explore une vallée sauvage, combats une meute de créatures 3D animées, récupère des cristaux et rallume le relais oublié.</p><p><b>PC :</b> WASD, souris, clic gauche ou ESPACE pour attaquer, E pour utiliser, Shift pour courir.<br><b>Téléphone (PAYSAGE) :</b> tiens le téléphone horizontalement. Joystick à gauche, glisse dans la zone centrale pour regarder, boutons à droite pour attaquer et interagir.</p><button id="start">COMMENCER L'EXPÉDITION</button></div></div>
+<div id="menu"><div class="card"><h1>FRONTIER</h1><div class="sub">THE LOST VALLEY • CHAPITRE 01</div><p>Une expédition de survie dans une vallée extraterrestre. Affronte 18 créatures de cinq espèces différentes et un boss colossal, récupère les cristaux et rallume le relais oublié.</p><p><b>PC :</b> WASD, souris, clic gauche ou ESPACE pour attaquer, E pour utiliser, Shift pour courir.<br><b>Téléphone (PAYSAGE) :</b> tiens le téléphone horizontalement. Joystick à gauche, glisse dans la zone centrale pour regarder, boutons à droite pour attaquer et interagir.</p><button id="start">COMMENCER L'EXPÉDITION</button></div></div>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
@@ -56,7 +56,7 @@ import {clone as cloneSkinned} from './vendor/SkeletonUtils.js';
 const canvas=document.getElementById('game'),loading=document.getElementById('loading'),menu=document.getElementById('menu');
 const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0||('ontouchstart' in window),mobile=touchDevice||innerWidth<700,keys=Object.create(null),enemies=[],crystals=[],mixers=[];
 document.body.classList.toggle('touch-device',touchDevice);
-let renderer,scene,camera,player=null,foxAsset=null,started=false,last=0,elapsed=0,toastTime=0;
+let renderer,scene,camera,player=null,enemyAssets=Object.create(null),started=false,last=0,elapsed=0,toastTime=0;
 const state={x:0,z:0,yaw:0,pitch:.18,hp:100,kills:0,crystalCount:0,attackCd:0,attackAnim:0,invuln:0,run:false,moveX:0,moveY:0,velX:0,velZ:0,jumpY:0,jumpV:0};
 const world={relay:null},toastEl=document.getElementById('toast');
 const heightAt=(x,z)=>Math.sin(x*.035)*1.25+Math.cos(z*.041)*1.1+Math.sin((x+z)*.021)*1.5;
@@ -110,30 +110,60 @@ function makeWorld(){
  for(let i=0;i<5;i++){const x=[-55,82,-92,118,12][i],z=[-25,76,92,-105,135][i],g=new THREE.Mesh(new THREE.OctahedronGeometry(.85,0),new THREE.MeshStandardMaterial({color:0x6ce8df,emissive:0x147d82,emissiveIntensity:1.4}));g.position.set(x,heightAt(x,z)+1.5,z);scene.add(g);crystals.push({mesh:g,x,z,got:false});}
 }
 function normalize(root,h){root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),f=h/Math.max(.001,s.y);root.scale.setScalar(f);root.position.y=-b.min.y*f;root.traverse(o=>{if(o.isMesh){o.frustumCulled=true;o.castShadow=false;o.receiveShadow=false;}});return root;}
-function actor(gltf,h){const root=cloneSkinned(gltf.scene);normalize(root,h);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(root);mixer.clipAction(gltf.animations[0]).play();mixers.push(mixer);}return {root,mixer,clips:gltf.animations||[]};}
+function actor(gltf,h){const root=cloneSkinned(gltf.scene);normalize(root,h);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(root);mixers.push(mixer);}return {root,mixer,clips:gltf.animations||[]};}
 function animateActor(e,pattern){if(!e.mixer)return;const clip=e.clips.find(c=>pattern.test(c.name));if(!clip||e.mode===clip.name)return;e.mixer.stopAllAction();e.mixer.clipAction(clip).reset().play();e.mode=clip.name;}
-function buildExosuit(root){
- const armor=new THREE.Group(),dark=new THREE.MeshStandardMaterial({color:0x172735,metalness:.82,roughness:.28}),silver=new THREE.MeshStandardMaterial({color:0x91aeb9,metalness:.9,roughness:.22}),cyan=new THREE.MeshStandardMaterial({color:0x43e8e2,metalness:.45,roughness:.2,emissive:0x087f86,emissiveIntensity:1.8}),visor=new THREE.MeshStandardMaterial({color:0x06131d,metalness:.8,roughness:.12,emissive:0x087d88,emissiveIntensity:.65});
- const part=(geo,material,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;armor.add(m);return m;};
- // Helmet with a luminous panoramic visor and a compact crown fin.
- part(new THREE.SphereGeometry(.285,12,10),dark,0,1.78,0,1,.98,.94);part(new THREE.BoxGeometry(.39,.17,.075),visor,0,1.79,.245);part(new THREE.BoxGeometry(.25,.035,.035),cyan,0,1.68,.275);part(new THREE.ConeGeometry(.09,.22,5),silver,0,2.03,-.015,1,1,.65);
- // Layered chest, shoulders and forearm armor.
- part(new THREE.BoxGeometry(.58,.57,.25),dark,0,1.25,.015);part(new THREE.BoxGeometry(.43,.34,.075),silver,0,1.31,.16);part(new THREE.BoxGeometry(.29,.055,.035),cyan,0,1.42,.205);part(new THREE.BoxGeometry(.22,.09,.04),cyan,0,1.18,.205);
- for(const side of [-1,1]){part(new THREE.SphereGeometry(.22,9,7),silver,side*.39,1.48,0,1.25,.72,1);part(new THREE.BoxGeometry(.2,.32,.2),dark,side*.43,1.03,.015);part(new THREE.BoxGeometry(.22,.16,.23),silver,side*.43,.92,.04);part(new THREE.BoxGeometry(.13,.035,.04),cyan,side*.43,.92,.17);part(new THREE.BoxGeometry(.2,.42,.23),dark,side*.18,.52,.015);part(new THREE.BoxGeometry(.22,.2,.25),silver,side*.18,.34,.07);part(new THREE.BoxGeometry(.13,.035,.04),cyan,side*.18,.34,.205);}
- part(new THREE.BoxGeometry(.48,.19,.25),dark,0,.88,-.005);part(new THREE.BoxGeometry(.53,.13,.28),silver,0,.78,.015);part(new THREE.BoxGeometry(.3,.035,.035),cyan,0,.78,.17);
- // Energy pack, side emitters and a compact plasma blade.
- part(new THREE.BoxGeometry(.42,.48,.2),dark,0,1.28,-.22);for(const side of [-1,1]){part(new THREE.CylinderGeometry(.065,.08,.42,8),cyan,side*.27,1.3,-.25);part(new THREE.SphereGeometry(.085,8,6),silver,side*.27,1.55,-.25);}
- const weapon=new THREE.Group();const grip=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.28,7),dark);grip.position.y=.02;weapon.add(grip);const blade=new THREE.Mesh(new THREE.BoxGeometry(.075,.78,.055),silver);blade.position.y=.49;weapon.add(blade);const edge=new THREE.Mesh(new THREE.BoxGeometry(.018,.72,.065),cyan);edge.position.set(.045,.49,0);weapon.add(edge);weapon.position.set(.58,.9,.1);weapon.rotation.z=-.18;armor.add(weapon);
- root.add(armor);return weapon;
+function createPlayer(gltf){
+ const a=actor(gltf,1.9),group=new THREE.Group();group.add(a.root);group.position.set(0,heightAt(0,0),0);scene.add(group);
+ player={group,root:a.root,mixer:a.mixer,clips:a.clips,activeAction:null};
+ playPlayerAnimation(/A\\(Idle\\)|ExploreIDLE_01/i,true);
 }
-function createPlayer(gltf){const a=actor(gltf,2.05),group=new THREE.Group();group.add(a.root);const weapon=buildExosuit(a.root);group.position.set(0,heightAt(0,0),0);scene.add(group);const armBones=[];a.root.traverse(o=>{if(o.isBone&&/(arm|shoulder|forearm|hand)/i.test(o.name))armBones.push({bone:o,baseX:o.rotation.x,baseY:o.rotation.y,baseZ:o.rotation.z,side:/left|l_|\.l/i.test(o.name)?-1:1});});player={group,root:a.root,mixer:a.mixer,armBones,weapon,baseRootX:a.root.rotation.x};}
-function spawnEnemies(){const spots=[[-25,-35],[35,-25],[-60,28],[82,28],[-105,-55],[110,95],[-12,112],[145,-82]];spots.forEach((v,i)=>{const a=actor(foxAsset,1.8),group=new THREE.Group();group.add(a.root);group.position.set(v[0],heightAt(v[0],v[1]),v[1]);scene.add(group);enemies.push({group,x:v[0],z:v[1],hp:100,alive:true,mixer:a.mixer,clips:a.clips,mode:'',cooldown:1+i*.1});});}
+function playPlayerAnimation(pattern,loop=true){
+ if(!player?.mixer)return;
+ const clip=player.clips.find(c=>pattern.test(c.name));if(!clip)return;
+ const next=player.mixer.clipAction(clip);
+ if(player.activeAction===next&&next.isRunning())return;
+ next.reset();next.enabled=true;next.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,loop?Infinity:1);next.clampWhenFinished=!loop;next.fadeIn(.12).play();
+ if(player.activeAction&&player.activeAction!==next)player.activeAction.fadeOut(.12);
+ player.activeAction=next;
+}
+const ENEMY_TYPES={
+ insectoid:{asset:'Insectoid',height:1.8,hp:85,speed:4.6,damage:8,range:2.25},
+ reptile:{asset:'Reptile',height:2.55,hp:180,speed:2.35,damage:16,range:3.05},
+ amphibian:{asset:'Amphibian',height:1.9,hp:120,speed:3.25,damage:11,range:2.65},
+ floater:{asset:'Floater',height:2.7,hp:105,speed:2.9,damage:10,range:3.4,flying:true},
+ strider:{asset:'Strider',height:3.2,hp:155,speed:2.65,damage:14,range:3.25},
+ boss:{asset:'Reptile',height:4.55,hp:520,speed:1.7,damage:24,range:4.7,boss:true}
+};
+function spawnEnemies(){
+ const spots=[
+  [-25,-35,'insectoid'],[35,-25,'reptile'],[-60,28,'amphibian'],[82,28,'floater'],
+  [-105,-55,'strider'],[110,95,'insectoid'],[-12,112,'reptile'],[145,-82,'amphibian'],
+  [-130,90,'floater'],[20,-105,'strider'],[65,145,'insectoid'],[-75,-130,'reptile'],
+  [135,-135,'amphibian'],[-145,-20,'floater'],[5,65,'strider'],[90,-5,'insectoid'],
+  [-25,145,'reptile'],[58,-52,'boss']
+ ];
+ spots.forEach((v,i)=>{
+  const kind=v[2],def=ENEMY_TYPES[kind],a=actor(enemyAssets[def.asset],def.height),group=new THREE.Group();
+  group.add(a.root);group.position.set(v[0],heightAt(v[0],v[1]),v[1]);scene.add(group);
+  enemies.push({kind,def,group,x:v[0],z:v[1],hp:def.hp,alive:true,mixer:a.mixer,clips:a.clips,mode:'',cooldown:1+i*.11,phase:i*1.73});
+ });
+}
 function hud(){try{document.getElementById('best').textContent=localStorage.getItem('frontier3d_best')||'0';}catch(_){}document.getElementById('health').textContent=Math.max(0,Math.round(state.hp))+'%';document.getElementById('healthfill').style.width=Math.max(0,state.hp)+'%';document.getElementById('kills').textContent=state.kills+' / '+enemies.length;document.getElementById('crystals').textContent=state.crystalCount+' / '+crystals.length;document.getElementById('questText').textContent=state.kills<enemies.length?'Élimine les créatures hostiles : '+(enemies.length-state.kills)+' restantes. Récupère les cristaux.':'La vallée est sécurisée. Rejoins le relais ancien et appuie sur UTILISER.';}
 function jump(){if(!started||state.jumpY>0||state.hp<=0)return;state.jumpV=7.2;toast('Saut !');}
-function attack(){if(!started||state.attackCd>0||state.hp<=0)return;state.attackCd=.52;state.attackAnim=.38;let target=null,best=10;
- for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz);if(d<best){const a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(Math.abs(diff)<.95){best=d;target=e;}}}
- if(!target)return;sound('attack');target.hp-=45;sound('hit');const dx=target.x-state.x,dz=target.z-state.z,l=Math.hypot(dx,dz)||1;target.x+=dx/l*1.3;target.z+=dz/l*1.3;target.group.position.set(target.x,heightAt(target.x,target.z),target.z);
- if(target.hp<=0){target.alive=false;scene.remove(target.group);state.kills++;toast('Créature éliminée !');}else toast('Touché ! Encore un coup.');hud();}
+function attack(){
+ if(!started||state.attackCd>0||state.hp<=0)return;
+ state.attackCd=.58;state.attackAnim=.92;state.attackCombo=(state.attackCombo||0)+1;
+ const combo=(state.attackCombo-1)%3+1;playPlayerAnimation(new RegExp('ANIM_Chase_Attack_0'+combo,'i'),false);sound('attack');
+ let target=null,best=12.5;
+ for(const e of enemies){if(!e.alive)continue;const dx=e.x-state.x,dz=e.z-state.z,d=Math.hypot(dx,dz);if(d<best){const a=Math.atan2(dx,dz),diff=Math.atan2(Math.sin(a-state.yaw),Math.cos(a-state.yaw));if(Math.abs(diff)<1.05){best=d;target=e;}}}
+ if(!target)return;
+ target.hp-=target.def.boss?62:55;sound('hit');
+ const dx=target.x-state.x,dz=target.z-state.z,l=Math.hypot(dx,dz)||1,k=target.def.boss?.35:.85;
+ target.x+=dx/l*k;target.z+=dz/l*k;target.group.position.set(target.x,heightAt(target.x,target.z)+(target.def.flying?2.2:0),target.z);
+ if(target.hp<=0){target.alive=false;scene.remove(target.group);state.kills++;toast(target.def.boss?'BOSS ÉLIMINÉ !':'Créature éliminée !');}
+ else toast(target.def.boss?'Le boss résiste !':'Touché ! Continue le combat.');
+ hud();
+}
 function useAction(){if(!started)return;if(Math.hypot(state.x-65,state.z+62)<9){if(state.kills<enemies.length){toast('Relais bloqué : élimine encore '+(enemies.length-state.kills)+' créature(s).');return;}world.relay.active=true;sound('relay');world.relay.core.material.emissiveIntensity=3;world.relay.core.material.color.set(0x9dffe8);toast('RELAIS RÉACTIVÉ • MISSION ACCOMPLIE !');document.getElementById('questText').textContent='Mission accomplie ! La vallée est de nouveau sûre.';started=false;document.body.classList.remove('playing');try{const old=Number(localStorage.getItem('frontier3d_best')||0);localStorage.setItem('frontier3d_best',String(Math.max(old,state.crystalCount)));}catch(_){}menu.style.display='flex';menu.querySelector('h1').textContent='MISSION ACCOMPLIE';menu.querySelector('.sub').textContent='LA VALLÉE EST LIBÉRÉE';menu.querySelector('.card p').textContent='Le relais ancien est rallumé. Tu as éliminé la meute et récupéré '+state.crystalCount+' cristaux. Ton meilleur score est conservé sur cet appareil.';document.getElementById('start').textContent='NOUVELLE EXPÉDITION';}else toast('Approche-toi du relais ancien pour l’activer.');}
 function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,state.attackCd-dt);state.invuln=Math.max(0,state.invuln-dt);for(const m of mixers)m.update(dt);
  let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-state.moveY;
@@ -150,12 +180,32 @@ function update(dt){if(!started)return;elapsed+=dt;state.attackCd=Math.max(0,sta
  state.x=Math.max(-165,Math.min(165,state.x+state.velX*dt));state.z=Math.max(-165,Math.min(165,state.z+state.velZ*dt));
  state.attackAnim=Math.max(0,state.attackAnim-dt);
  if(l>.08){stepTimer-=dt;if(stepTimer<=0){sound('step');stepTimer=sprint?.24:.36;}}else stepTimer=0;
- if(player){player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);player.group.rotation.y=state.yaw;if(player.mixer)player.mixer.timeScale=l>.015?(sprint?1.55:1.2):0;
- const swing=state.attackAnim>0?Math.sin((1-state.attackAnim/.38)*Math.PI):0;
- player.root.rotation.x=player.baseRootX-.12*swing;if(player.weapon){player.weapon.rotation.x=-.18-swing*1.15;player.weapon.rotation.z=-.18+swing*.5;}
- for(const arm of player.armBones){arm.bone.rotation.x=arm.baseX+1.05*swing;arm.bone.rotation.z=arm.baseZ+arm.side*.28*swing;}
+ if(player){
+  player.group.position.set(state.x,heightAt(state.x,state.z)+state.jumpY,state.z);player.group.rotation.y=state.yaw;
+  if(state.attackAnim<=0){
+   if(l>.015)playPlayerAnimation(sprint?/ExploreRun_02|Combat_Run/i:/Walk\\.002|ExploreRun_02/i,true);
+   else playPlayerAnimation(/ExploreIDLE_01|A\\(Idle\\)/i,true);
+   if(player.activeAction)player.activeAction.timeScale=sprint?1.28:1;
+  }
  }
- for(const e of enemies){if(!e.alive)continue;const dx=state.x-e.x,dz=state.z-e.z,d=Math.hypot(dx,dz);if(d<28){if(d>2.35){const step=Math.min(d-2.2,2.8*dt);e.x+=dx/d*step;e.z+=dz/d*step;e.group.rotation.y=Math.atan2(dx,dz);animateActor(e,/run/i);}else{animateActor(e,/survey|idle/i);e.cooldown-=dt;if(e.cooldown<=0&&state.invuln<=0&&state.jumpY<.75){state.hp=Math.max(0,state.hp-9);state.invuln=.7;sound('hurt');e.cooldown=1.2;toast('Une créature t’a mordu !');if(state.hp<=0){started=false;document.body.classList.remove('playing');menu.style.display='flex';menu.querySelector('h1').textContent='EXPÉDITION TERMINÉE';menu.querySelector('.sub').textContent='TU AS ÉTÉ VAINCU';menu.querySelector('.card p').textContent='Les créatures ont repris la vallée. Relance une expédition pour réessayer.';document.getElementById('start').textContent='RECOMMENCER';}}}}else animateActor(e,/survey/i);e.group.position.set(e.x,heightAt(e.x,e.z),e.z);}
+ for(const e of enemies){
+  if(!e.alive)continue;
+  const dx=state.x-e.x,dz=state.z-e.z,d=Math.hypot(dx,dz),active=d<42;
+  if(active&&d>e.def.range){
+   const step=Math.min(d-e.def.range,e.def.speed*dt);e.x+=dx/(d||1)*step;e.z+=dz/(d||1)*step;
+  }else if(active&&d<=e.def.range){
+   e.cooldown-=dt;
+   if(e.cooldown<=0&&state.invuln<=0&&state.jumpY<.75){
+    state.hp=Math.max(0,state.hp-e.def.damage);state.invuln=.72;sound('hurt');e.cooldown=e.def.boss?1.65:1.25;
+    toast(e.def.boss?'Le BOSS t’a frappé !':'Une créature t’attaque !');
+    if(state.hp<=0){started=false;document.body.classList.remove('playing');menu.style.display='flex';menu.querySelector('h1').textContent='EXPÉDITION TERMINÉE';menu.querySelector('.sub').textContent='TU AS ÉTÉ VAINCU';menu.querySelector('.card p').textContent='Les créatures ont repris la vallée. Relance une expédition pour réessayer.';document.getElementById('start').textContent='RECOMMENCER';}
+   }
+  }
+  if(active)e.group.rotation.y=Math.atan2(dx,dz);
+  const bob=e.def.flying?2.05+Math.sin(elapsed*2.1+e.phase)*.32:Math.sin(elapsed*3.2+e.phase)*.045;
+  e.group.position.set(e.x,heightAt(e.x,e.z)+bob,e.z);
+  if(e.def.boss)e.group.rotation.z=Math.sin(elapsed*1.1)*.025;
+ }
  for(const c of crystals){if(c.got)continue;c.mesh.rotation.y+=dt*.8;c.mesh.position.y=heightAt(c.x,c.z)+1.5+Math.sin(elapsed*2+c.x)*.18;if(Math.hypot(c.x-state.x,c.z-state.z)<2.3){c.got=true;scene.remove(c.mesh);state.crystalCount++;state.hp=Math.min(100,state.hp+7);sound('crystal');toast('Cristal récupéré • santé restaurée');}}
  if(world.relay)world.relay.core.rotation.y+=dt*.7;hud();}
 function mapDraw(){const c=document.getElementById('map'),g=c.getContext('2d');g.clearRect(0,0,180,180);g.fillStyle='#102b2b';g.fillRect(0,0,180,180);g.strokeStyle='#3d7770';for(let i=0;i<=180;i+=18){g.beginPath();g.moveTo(i,0);g.lineTo(i,180);g.moveTo(0,i);g.lineTo(180,i);g.stroke();}
@@ -179,7 +229,14 @@ function controls(){document.addEventListener('keydown',e=>{const k=e.key.toLowe
  document.getElementById('attack').addEventListener('pointerdown',e=>{e.preventDefault();attack();});document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump();});document.getElementById('use').addEventListener('pointerdown',e=>{e.preventDefault();useAction();});
  window.addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1:1.35));});}
 async function loadLocalModel(loader,name){const embedded=document.getElementById('frontier-models');if(embedded){const data=JSON.parse(embedded.textContent);const encoded=data[name];if(!encoded)throw new Error('modèle intégré absent : '+name);const raw=atob(encoded),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return loader.parseAsync(bytes.buffer,'./assets/');}return loader.loadAsync('assets/'+name+'.glb');}
-async function boot(){try{makeWorld();controls();const loader=new GLTFLoader(),models=await Promise.all([loadLocalModel(loader,'CesiumMan'),loadLocalModel(loader,'Fox')]);createPlayer(models[0]);foxAsset=models[1];spawnEnemies();hud();loading.style.display='none';requestAnimationFrame(frame);}catch(e){loading.textContent='ERREUR MODÈLE 3D : '+(e?.message||'fichier local indisponible');loading.style.pointerEvents='auto';console.error('FRONTIER model load failed',e);}}
+async function boot(){
+ try{
+  makeWorld();controls();const loader=new GLTFLoader(),names=['Chase','Insectoid','Reptile','Amphibian','Floater','Strider'];
+  const loaded=await Promise.all(names.map(name=>loadLocalModel(loader,name)));
+  createPlayer(loaded[0]);enemyAssets={Insectoid:loaded[1],Reptile:loaded[2],Amphibian:loaded[3],Floater:loaded[4],Strider:loaded[5]};
+  spawnEnemies();hud();loading.style.display='none';requestAnimationFrame(frame);
+ }catch(e){loading.textContent='ERREUR MODÈLE 3D : '+(e?.message||'fichier local indisponible');loading.style.pointerEvents='auto';console.error('FRONTIER model load failed',e);}
+}
 document.getElementById('start').addEventListener('click',()=>{if(state.hp<=0||world.relay.active){location.reload();return;}started=true;setupAudio();document.body.classList.add('playing');menu.style.display='none';toast('Survis à la meute et rallume le relais !');if(mobile){document.documentElement.style.setProperty('--game-orientation','landscape');try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().then(()=>{try{screen.orientation?.lock?.('landscape')?.catch?.(()=>{});}catch(_){}}).catch(()=>{});}else{screen.orientation?.lock?.('landscape')?.catch?.(()=>{});}}catch(_){}}else canvas.requestPointerLock?.();});boot();
 })();
 </script></body></html>
