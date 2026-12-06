@@ -97,7 +97,7 @@ jobs:
                  -o -name "$module_file.ko" -o -name "$module_file.ko.xz" -o -name "$module_file.ko.zst" \) | grep -q . && return 0
             grep -Eq "/($module|$module_file)\.ko$" "/lib/modules/$KERNEL_VERSION/modules.builtin" 2>/dev/null
           }
-          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
+          for module in isofs cdrom sr_mod loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas xhci_hcd xhci_pci; do
             if ! module_available "$module"; then
               echo "Erreur : pilote noyau indispensable absent (ni module ni intégré) : $module pour $KERNEL_VERSION"
               echo "Paquet attendu : $EXTRA_KERNEL_PACKAGE"
@@ -422,9 +422,9 @@ jobs:
 
           # Load optical-media, filesystem, loop and overlay support.
           # ISO9660 support is required to read /live/rootfs.squashfs.
-          for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme usb_storage uas; do
+for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_mod sd_mod usbcore usb_storage uas xhci_hcd xhci_pci; do
               if ! /sbin/modprobe "$module"; then
-                  echo "[GeniOS] AVERTISSEMENT : module $module non chargé"
+                  echo "[GeniOS] INFO : pilote $module intégré ou non requis"
               fi
           done
           /bin/mdev -s 2>/dev/null || true
@@ -435,29 +435,38 @@ jobs:
               exec /bin/sh
           fi
 
+          # A live ISO can be booted from an optical drive OR written raw to USB.
+          # Scan whole disks and partitions; accept only the device containing our SquashFS.
           LIVE_DEVICE=""
+          LIVE_MOUNTED=0
           attempt=0
-          while [ "$attempt" -lt 30 ]; do
-              for device in /dev/sr0 /dev/sr1 /dev/hdc /dev/cdrom; do
-                  if [ -b "$device" ]; then LIVE_DEVICE="$device"; break; fi
+          while [ "$attempt" -lt 30 ] && [ "$LIVE_MOUNTED" -ne 1 ]; do
+              for device in /dev/sr0 /dev/sr1 /dev/hdc /dev/cdrom \\
+                            /dev/sd[a-z] /dev/sd[a-z][0-9]* \\
+                            /dev/vd[a-z] /dev/vd[a-z][0-9]* \\
+                            /dev/nvme*n1 /dev/nvme*n1p* /dev/mmcblk*; do
+                  [ -b "$device" ] || continue
+                  if mount -t iso9660 -o ro "$device" /run/live 2>/dev/null; then
+                      if [ -s /run/live/live/rootfs.squashfs ]; then
+                          LIVE_DEVICE="$device"
+                          LIVE_MOUNTED=1
+                          break
+                      fi
+                      umount /run/live 2>/dev/null || true
+                  fi
               done
-              [ -n "$LIVE_DEVICE" ] && break
+              [ "$LIVE_MOUNTED" -eq 1 ] && break
               /bin/mdev -s 2>/dev/null || true
               sleep 1
               attempt=$((attempt + 1))
           done
-          if [ -z "$LIVE_DEVICE" ]; then
-              echo "[GeniOS] ERREUR : lecteur du média live introuvable"
+          if [ "$LIVE_MOUNTED" -ne 1 ]; then
+              echo "[GeniOS] ERREUR : aucun lecteur CD/USB ne contient /live/rootfs.squashfs"
+              echo "[GeniOS] Périphériques bloc détectés :"
+              ls /dev/sd* /dev/sr* /dev/nvme* /dev/mmcblk* 2>/dev/null || true
               exec /bin/sh
           fi
-          if ! mount -t iso9660 -o ro "$LIVE_DEVICE" /run/live; then
-              echo "[GeniOS] ERREUR : impossible de monter le média ISO ($LIVE_DEVICE)"
-              exec /bin/sh
-          fi
-          if [ ! -s /run/live/live/rootfs.squashfs ]; then
-              echo "[GeniOS] ERREUR : /live/rootfs.squashfs absent de l'ISO"
-              exec /bin/sh
-          fi
+          echo "[GeniOS] Média live monté depuis $LIVE_DEVICE"
           if ! mount -t squashfs -o loop,ro /run/live/live/rootfs.squashfs /run/lower; then
               echo "[GeniOS] ERREUR : impossible de monter le système SquashFS"
               exec /bin/sh
@@ -662,7 +671,23 @@ jobs:
             cat qemu-boot.log
             exit 1
           fi
-          echo "Test de démarrage QEMU réussi (code timeout attendu : $QEMU_STATUS)"
+          echo "Test de démarrage QEMU optique réussi (code timeout attendu : $QEMU_STATUS)"
+
+          # Validate the real USB mass-storage boot path as well as the optical path.
+          set +e
+          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 \\
+            -usb -drive if=none,id=usbstick,format=raw,file=GeniOS-qemu.iso \\
+            -device usb-storage,drive=usbstick,bootindex=1 \\
+            -boot menu=off -display none -serial stdio -monitor none -no-reboot \\
+            > qemu-usb-boot.log 2>&1
+          USB_QEMU_STATUS=$?
+          set -e
+          if ! grep -q "GeniOS est démarré" qemu-usb-boot.log; then
+            echo "Échec du démarrage GeniOS depuis un périphérique USB QEMU ; journal :"
+            cat qemu-usb-boot.log
+            exit 1
+          fi
+          echo "Test de démarrage QEMU depuis stockage USB réussi (code timeout attendu : $USB_QEMU_STATUS)"
 
           # Interactive serial integration test: enter the shell and verify that
           # stdin is a TTY and that the shell has job control enabled.
