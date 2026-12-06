@@ -441,9 +441,9 @@ for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_m
           LIVE_MOUNTED=0
           attempt=0
           while [ "$attempt" -lt 30 ] && [ "$LIVE_MOUNTED" -ne 1 ]; do
-              for device in /dev/sr0 /dev/sr1 /dev/hdc /dev/cdrom \\
-                            /dev/sd[a-z] /dev/sd[a-z][0-9]* \\
-                            /dev/vd[a-z] /dev/vd[a-z][0-9]* \\
+              for device in /dev/sr0 /dev/sr1 /dev/hdc /dev/cdrom \
+                            /dev/sd[a-z] /dev/sd[a-z][0-9]* \
+                            /dev/vd[a-z] /dev/vd[a-z][0-9]* \
                             /dev/nvme*n1 /dev/nvme*n1p* /dev/mmcblk*; do
                   [ -b "$device" ] || continue
                   if mount -t iso9660 -o ro "$device" /run/live 2>/dev/null; then
@@ -675,10 +675,10 @@ for module in cdrom sr_mod isofs loop squashfs overlay ata_piix ahci nvme scsi_m
 
           # Validate the real USB mass-storage boot path as well as the optical path.
           set +e
-          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 \\
-            -usb -drive if=none,id=usbstick,format=raw,file=GeniOS-qemu.iso \\
-            -device usb-storage,drive=usbstick,bootindex=1 \\
-            -boot menu=off -display none -serial stdio -monitor none -no-reboot \\
+          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 \
+            -usb -drive if=none,id=usbstick,format=raw,file=GeniOS-qemu.iso \
+            -device usb-storage,drive=usbstick,bootindex=1 \
+            -boot menu=off -display none -serial stdio -monitor none -no-reboot \
             > qemu-usb-boot.log 2>&1
           USB_QEMU_STATUS=$?
           set -e
