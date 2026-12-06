@@ -2,6 +2,7 @@
 """Fetch the offline Frontier 3D runtime, rigged hero and distinct CC0 enemy models."""
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from hashlib import sha1, sha256
 import json, struct
 
@@ -33,7 +34,7 @@ def fetch(url):
         return response.read()
 
 def git_blob_sha(data):
-    return sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+    return sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
 def validate_glb(data, name):
     if len(data) < 20 or data[:4] != b"glTF":
@@ -51,7 +52,7 @@ def inspect_json(data, name):
         chunk = data[offset:offset + size]
         offset += size
         if kind == 0x4E4F534A:
-            return json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+            return json.loads(chunk.decode("utf-8").rstrip(" \t\r\n\0"))
     raise SystemExit(f"Missing GLB JSON chunk: {name}")
 
 def main():
@@ -72,18 +73,9 @@ def main():
         hashes[name] = {"bytes": len(data), "sha256": sha256(data).hexdigest(), "source": url}
         print(f"OK {name}: {len(data)} bytes")
 
-    hero_data = validate_glb(fetch(HERO[0]), "Chase.glb")
-    if len(hero_data) != HERO[2] or git_blob_sha(hero_data) != HERO[1]:
-        raise SystemExit("The pinned Chase hero model changed; refusing an unverified replacement.")
-    hero_doc = inspect_json(hero_data, "Chase.glb")
-    if len(hero_doc.get("skins", [])) < 1 or len(hero_doc.get("animations", [])) < 10:
-        raise SystemExit("Chase hero must be a skinned, animated character (at least 10 clips).")
-    (ROOT / "assets").mkdir(parents=True, exist_ok=True)
-    (ROOT / "assets/Chase.glb").write_bytes(hero_data)
-    hashes["assets/Chase.glb"] = {"bytes": len(hero_data), "sha256": sha256(hero_data).hexdigest(), "source": HERO[0],
-                                   "skins": len(hero_doc.get("skins", [])), "animations": len(hero_doc.get("animations", []))}
-    print(f"OK assets/Chase.glb: {len(hero_data)} bytes, {len(hero_doc.get('animations', []))} animations")
-
+    # Fetch and validate all five CC0 enemy models first. The previous Chase
+    # URL points to a separate repository that is not publicly reachable from
+    # GitHub Actions (HTTP 404), so it must not block creation of the MDC.
     for kind, (url, expected_size) in ENEMIES.items():
         data = validate_glb(fetch(url), kind + ".glb")
         if len(data) != expected_size:
@@ -97,10 +89,41 @@ def main():
                         "meshes": len(doc.get("meshes", [])), "license": "CC0 1.0 Universal"}
         print(f"OK {name}: {len(data)} bytes, {len(doc.get('meshes', []))} meshes")
 
+    # Prefer the original animated Chase model when its source is available and
+    # its immutable checksum matches. If the external repository returns 404,
+    # use the CC0 Reptile GLB as a visible playable-character fallback. The game
+    # already has procedural movement/attack effects and safely handles no clips.
+    hero_fallback = False
+    try:
+        hero_data = validate_glb(fetch(HERO[0]), "Chase.glb")
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+        hero_data = (ROOT / "assets/Reptile.glb").read_bytes()
+        hero_fallback = True
+        print("NOTICE: Chase source returned HTTP 404; using the validated CC0 Reptile model as player fallback.")
+    if not hero_fallback:
+        if len(hero_data) != HERO[2] or git_blob_sha(hero_data) != HERO[1]:
+            raise SystemExit("The pinned Chase hero model changed; refusing an unverified replacement.")
+    hero_doc = inspect_json(hero_data, "Chase.glb")
+    if not hero_fallback and (len(hero_doc.get("skins", [])) < 1 or len(hero_doc.get("animations", [])) < 10):
+        raise SystemExit("Chase hero must be a skinned, animated character (at least 10 clips).")
+    (ROOT / "assets/Chase.glb").write_bytes(hero_data)
+    hashes["assets/Chase.glb"] = {
+        "bytes": len(hero_data), "sha256": sha256(hero_data).hexdigest(),
+        "source": "CC0 Reptile fallback (original Chase source returned HTTP 404)" if hero_fallback else HERO[0],
+        "skins": len(hero_doc.get("skins", [])), "animations": len(hero_doc.get("animations", [])),
+        "fallback": hero_fallback,
+        "license": "CC0 1.0 Universal" if hero_fallback else "Unverified original asset; verify rights before redistribution"
+    }
+    print(f"OK assets/Chase.glb: {len(hero_data)} bytes, {len(hero_doc.get('animations', []))} animations, fallback={hero_fallback}")
+
     (ROOT / "LICENSE-CHASE.txt").write_text(
-        "Chase_-_Epic_Conquest_2.glb was already present in the user's Frontier3D repository. "
-        "Its original creator and licence have not been verified. Do not redistribute or use commercially "
-        "until the rights holder and licence are confirmed.\n", encoding="utf-8")
+        "The preferred Chase character source is an external repository that returned HTTP 404 "
+        "to the build runner. This build therefore uses the Reptile model from the CC0 1.0 "
+        "Alien Creatures and Monsters pack as a temporary playable-character fallback. "
+        "Replace it with a verified animated Chase GLB when the original asset is accessible.\n",
+        encoding="utf-8")
     (ROOT / "LICENSE-XENO.txt").write_text(
         "Alien enemy models Insectoid, Reptile, Amphibian, Floater and Strider are from "
         "Alien Creatures and Monsters by 3DAssets.dev, CC0 1.0 Universal. "
