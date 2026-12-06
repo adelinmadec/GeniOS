@@ -43,13 +43,34 @@ public final class GeniOSDesktop {
         }
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth(), h = getHeight();
             if (wallpaper != null) {
-                Graphics2D g = (Graphics2D) graphics.create();
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(wallpaper, 0, 0, getWidth(), getHeight(), this);
-                g.setColor(new Color(3, 8, 18, 92)); g.fillRect(0, 0, getWidth(), getHeight());
-                g.dispose();
+                g.drawImage(wallpaper, 0, 0, w, h, this);
+                g.setColor(new Color(3, 8, 18, 112)); g.fillRect(0, 0, w, h);
+            } else {
+                g.setPaint(new GradientPaint(0, 0, new Color(5, 10, 28), w, h, new Color(22, 9, 48)));
+                g.fillRect(0, 0, w, h);
+                g.setPaint(new RadialGradientPaint(new Point(w / 2, h / 2), Math.max(180, h * .72f),
+                        new float[]{0f, .42f, 1f}, new Color[]{new Color(66, 35, 130, 105),
+                        new Color(20, 90, 140, 48), new Color(5, 10, 28, 0)}));
+                g.fillRect(0, 0, w, h);
             }
+            // The Nebula half-orbit belongs to the wallpaper center, never to the taskbar.
+            int diameter = Math.min(w * 2 / 3, h * 2 / 3);
+            int cx = w / 2, cy = h / 2 + h / 12;
+            g.setStroke(new BasicStroke(2.2f));
+            g.setColor(new Color(104, 74, 220, 90));
+            g.drawArc(cx - diameter / 2, cy - diameter / 2, diameter, diameter, 18, 144);
+            g.setStroke(new BasicStroke(1.0f));
+            g.setColor(new Color(75, 210, 255, 75));
+            g.drawArc(cx - diameter / 2 + 18, cy - diameter / 2 + 18, diameter - 36, diameter - 36, 18, 144);
+            g.setPaint(new RadialGradientPaint(new Point(cx, cy), Math.max(80, diameter / 2f),
+                    new float[]{0f, 1f}, new Color[]{new Color(155, 70, 255, 34), new Color(10, 20, 50, 0)}));
+            g.fillOval(cx - diameter / 2, cy - diameter / 2, diameter, diameter);
+            g.dispose();
         }
     }
 
@@ -133,7 +154,7 @@ public final class GeniOSDesktop {
         JPanel bar = new JPanel(new BorderLayout());
         bar.setBackground(new Color(5, 8, 20, 245));
         bar.setBorder(new MatteBorder(1, 0, 0, 0, new Color(190, 60, 255, 150)));
-        bar.setPreferredSize(new Dimension(10, 58));
+        bar.setPreferredSize(new Dimension(10, 62));
 
         taskApps.setOpaque(false);
         taskApps.setBorder(new EmptyBorder(0, 10, 0, 0));
@@ -172,8 +193,8 @@ public final class GeniOSDesktop {
             int w = getWidth(), h = getHeight();
             java.awt.geom.Path2D dome = new java.awt.geom.Path2D.Float();
             dome.moveTo(2, h - 1);
-            dome.curveTo(2, h * .42, w * .20, 2, w * .50, 2);
-            dome.curveTo(w * .80, 2, w - 2, h * .42, w - 2, h - 1);
+            dome.curveTo(2, h * .30, w * .20, 1, w * .50, 1);
+            dome.curveTo(w * .80, 1, w - 2, h * .30, w - 2, h - 1);
             dome.closePath();
             Color top = getModel().isPressed() ? new Color(95, 20, 150) :
                     getModel().isRollover() ? new Color(220, 70, 255) : new Color(125, 35, 205);
@@ -208,12 +229,31 @@ public final class GeniOSDesktop {
     }
 
     private void addDesktopIcon(String icon, String name, Runnable action) {
-        JButton b = new JButton("<html><div style='font-size:27px;color:#7dd3fc'>" + icon +
-                "</div><div style='color:#f0f8ff'>" + name + "</div></html>");
-        b.setHorizontalTextPosition(SwingConstants.CENTER); b.setVerticalTextPosition(SwingConstants.BOTTOM);
-        b.setBounds(24, 22 + desktop.getComponentCount()*102, 112, 86);
-        b.setOpaque(true); b.setBackground(new Color(10,20,36,220));
-        b.setBorder(new LineBorder(new Color(56,189,248,75),1,true));
+        JButton b = new JButton() {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int x = (getWidth() - 58) / 2, y = 3;
+                Color accent = "⚙".equals(icon) ? new Color(180, 135, 255) :
+                        "▦".equals(icon) ? new Color(65, 205, 255) :
+                        "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
+                g.setPaint(new GradientPaint(x, y, new Color(38, 55, 92), x + 58, y + 58, new Color(12, 20, 43)));
+                g.fillRoundRect(x, y, 58, 58, 18, 18);
+                g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 170));
+                g.setStroke(new BasicStroke(1.7f)); g.drawRoundRect(x, y, 58, 58, 18, 18);
+                g.setColor(accent); g.setFont(new Font("SansSerif", Font.BOLD, 27));
+                FontMetrics fm = g.getFontMetrics();
+                g.drawString(icon, (getWidth() - fm.stringWidth(icon)) / 2, 41);
+                g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+                fm = g.getFontMetrics(); g.setColor(new Color(240, 246, 255));
+                g.drawString(name, (getWidth() - fm.stringWidth(name)) / 2, 78);
+                g.dispose();
+            }
+        };
+        b.setToolTipText(name);
+        b.setBounds(18, 18 + desktop.getComponentCount() * 94, 94, 84);
+        b.setOpaque(false); b.setContentAreaFilled(false); b.setBorderPainted(false);
+        b.setFocusPainted(false); b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.addActionListener(e -> action.run());
         desktop.add(b, JLayeredPane.DEFAULT_LAYER);
     }
