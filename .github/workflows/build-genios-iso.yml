@@ -326,7 +326,7 @@ jobs:
 
           # Keep the full GeniOS runtime outside the boot initramfs. GRUB BIOS can
           # load this small initramfs; the full read-only system lives in SquashFS.
-          mkdir -p work/rootfs/run work/iso/live
+          sudo mkdir -p work/rootfs/run work/iso/live
           sudo mksquashfs work/rootfs work/iso/live/rootfs.squashfs \
             -comp xz -b 1M -noappend -no-progress
           test -s work/iso/live/rootfs.squashfs
@@ -365,7 +365,7 @@ jobs:
             exit 1
           fi
           cp -L "$KMOD_BIN" work/initrd/sbin/modprobe
-          ldd "$KMOD_BIN" | awk '/=> \\// {print $3} /^\\// {print $1}' | sort -u |
+          ldd "$KMOD_BIN" | awk '/=> \// {print $3} /^\// {print $1}' | sort -u |
             while IFS= read -r lib; do
               [ -f "$lib" ] || continue
               mkdir -p "work/initrd$(dirname "$lib")"
