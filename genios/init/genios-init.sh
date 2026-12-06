@@ -52,7 +52,28 @@ mount -t sysfs sysfs /sys 2>/dev/null || grep -q ' /sys ' /proc/mounts
 SYS_STATUS=$?
 [ "$SYS_STATUS" -eq 0 ] && boot_ok "/sys disponible" || boot_warn "Montage /sys en échec"
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/input /run/udev
 [ -c /dev/console ] && boot_ok "Console noyau disponible" || boot_warn "/dev/console absent"
+
+# Start udev before Xorg: libinput relies on udev device discovery and metadata.
+# Without it, Xorg can draw a cursor but receive no real mouse/keyboard events.
+UDEV_DAEMON=""
+for candidate in /usr/lib/systemd/systemd-udevd /lib/systemd/systemd-udevd /sbin/udevd; do
+    if [ -x "$candidate" ]; then UDEV_DAEMON="$candidate"; break; fi
+done
+if [ -n "$UDEV_DAEMON" ]; then
+    "$UDEV_DAEMON" --daemon 2>>"$BOOT_LOG" || boot_warn "udevd n'a pas démarré correctement"
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm trigger --action=add --subsystem-match=input >>"$BOOT_LOG" 2>&1 || true
+        udevadm settle --timeout=10 >>"$BOOT_LOG" 2>&1 || true
+        boot_ok "Découverte udev des périphériques d'entrée terminée"
+    fi
+else
+    boot_warn "udevd absent : les périphériques souris/clavier peuvent ne pas être détectés"
+fi
+for node in /dev/input/event* /dev/input/mice; do
+    [ -e "$node" ] && boot_log "Périphérique d'entrée détecté : $node"
+done
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts 2>/dev/null || true
 mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp 2>/dev/null || true
