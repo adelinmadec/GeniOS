@@ -59,6 +59,13 @@ openbox >>"$LOG" 2>&1 &
 WM_PID=$!
 sleep 1
 
+# Launch the optional startup .MDC only after Xorg is ready. The package
+# manager selects Java/JAVAFX or WebView from the manifest.
+if [ -f /opt/genios/Settings/startup.cfg ]; then
+    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; /usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' \
+        >>"$LOG" 2>&1 &
+fi
+
 # Start the native Java desktop as the unprivileged GeniOS user.
 # AWT/Swing draws the desktop directly through X11; no WebKit process is
 # required for the system shell. WebKit is started only for Web-based .MDC apps.
