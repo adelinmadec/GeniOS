@@ -24,6 +24,10 @@ done
 # Common laptop audio, Bluetooth, Wi-Fi and wired-network modules.
 # These are harmless attempts: absent modules are simply skipped.
 if command -v modprobe >/dev/null 2>&1; then
+    # Input stack for legacy laptop PS/2 touchpads/keyboards and USB HID devices.
+    for module in i8042 atkbd psmouse serio_raw evdev usbhid hid_generic hid_multitouch; do
+        modprobe "$module" >>"$LOG" 2>&1 || true
+    done
     for module in snd_hda_intel snd_hda_codec snd_hda_codec_generic snd_hda_codec_realtek \
                   snd_usb_audio snd_pcm snd_timer soundcore btusb bluetooth btrtl btintel \
                   btbcm btbuff iwlwifi iwlmvm ath9k ath9k_common ath9k_hw b43 brcmsmac \
