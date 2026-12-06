@@ -1,27 +1,70 @@
 from pathlib import Path
 import unittest
-ROOT=Path(__file__).resolve().parents[1];GAME=ROOT/"games/frontier3d"
+
+ROOT = Path(__file__).resolve().parents[1]
+GAME = ROOT / "games/frontier3d"
+MODELS = ("Chase", "Insectoid", "Reptile", "Amphibian", "Floater", "Strider")
+
 class FrontierPackageTests(unittest.TestCase):
- def test_manifest_declares_threejs_game(self):
-  t=(GAME/"manifest.txt").read_text(encoding="utf-8")
-  self.assertIn("ENTRY=index.html",t);self.assertIn("TYPE=GAME",t);self.assertIn("VERSION=2.2.7",t)
-  self.assertIn("ENGINE=THREEJS_WEBGL1",t)
- def test_real_models_are_embedded_glb(self):
-  for n in ("CesiumMan.glb","Fox.glb"):
-   p=GAME/"assets"/n
-   if p.exists():self.assertTrue(p.read_bytes().startswith(b"glTF"))
- def test_combat_mobile_and_local_models(self):
-  h=(GAME/"index.html").read_text(encoding="utf-8")
-  for token in ("GLTFLoader","loadLocalModel","parseAsync","function attack()",'id="joy"','id="attack"',"function useAction()","getContext('webgl'"):
-   self.assertIn(token,h)
-  self.assertNotIn("https://",h)
-  self.assertIn("loadLocalModel",h);self.assertIn("parseAsync",h);self.assertIn('content="landscape"',h);self.assertIn("orientation:portrait",h);self.assertIn("screen.orientation?.lock?.('landscape')",h);self.assertIn("@media (pointer:coarse){",h);self.assertIn("player.mixer.timeScale=l>.015?(sprint?1.55:1.2):0;",h);self.assertIn("#menu{display:none!important}",h);self.assertIn("Téléphone (PAYSAGE)",h);self.assertIn("-state.moveX",h);self.assertIn("state.velX",h);self.assertIn("state.attackAnim",h);self.assertIn("player.armBones",h);self.assertIn("if(!target)return;",h)
-  self.assertIn("function setupAudio()",h);self.assertIn("function sound(name)",h)
-  self.assertIn("scene.userData.wildlife",h);self.assertIn("scene.userData.butterflies",h)
-  self.assertIn("sound('crystal')",h);self.assertIn("sound('attack')",h)
- def test_asset_fetcher_pins_sources(self):
-  s=(ROOT/"tools/fetch_frontier3d_assets.py").read_text(encoding="utf-8")
-  self.assertIn("git_blob_sha",s);self.assertIn("GLTFLoader.js",s);self.assertIn("r160",s)
- def test_package_script_contains_models_and_engine(self):
-  s=(ROOT/"tools/package_frontier3d.py").read_text(encoding="utf-8")
-  self.assertIn("assets/CesiumMan.glb",s);self.assertIn("vendor/three.module.js",s)
+    def test_manifest_declares_new_game_version(self):
+        text = (GAME / "manifest.txt").read_text(encoding="utf-8")
+        self.assertIn("ENTRY=index.html", text)
+        self.assertIn("TYPE=GAME", text)
+        self.assertIn("VERSION=2.3.0", text)
+        self.assertIn("ENGINE=THREEJS_WEBGL1", text)
+        self.assertIn("18 ennemis", text)
+
+    def test_all_new_glb_assets_are_valid(self):
+        for name in MODELS:
+            path = GAME / "assets" / f"{name}.glb"
+            if path.exists():
+                self.assertTrue(path.read_bytes().startswith(b"glTF"), name)
+
+    def test_new_player_and_enemy_gameplay(self):
+        html = (GAME / "index.html").read_text(encoding="utf-8")
+        for token in (
+            "GLTFLoader", "loadLocalModel", "parseAsync", "function attack()",
+            'id="joy"', 'id="attack"', "function useAction()",
+            "getContext('webgl'", "playPlayerAnimation", "ANIM_Chase_Attack_0",
+            "ENEMY_TYPES", "Insectoid", "Reptile", "Amphibian", "Floater",
+            "Strider", "boss", "0 / 18"
+        ):
+            self.assertIn(token, html)
+        for obsolete in ("CesiumMan", "Fox", "buildExosuit", "player.armBones", "foxAsset"):
+            self.assertNotIn(obsolete, html)
+        self.assertNotIn("https://", html)
+        self.assertIn('content="landscape"', html)
+        self.assertIn("orientation:portrait", html)
+        self.assertIn("screen.orientation?.lock?.('landscape')", html)
+        self.assertIn("@media (pointer:coarse){", html)
+        self.assertIn("#menu{display:none!important}", html)
+        self.assertIn("Téléphone (PAYSAGE)", html)
+        self.assertIn("-state.moveX", html)
+        self.assertIn("state.velX", html)
+        self.assertIn("state.attackAnim", html)
+        self.assertIn("function setupAudio()", html)
+        self.assertIn("function sound(name)", html)
+        self.assertIn("scene.userData.wildlife", html)
+        self.assertIn("scene.userData.butterflies", html)
+        self.assertIn("sound('crystal')", html)
+        self.assertIn("sound('attack')", html)
+
+    def test_asset_fetcher_pins_and_validates_sources(self):
+        script = (ROOT / "tools/fetch_frontier3d_assets.py").read_text(encoding="utf-8")
+        self.assertIn("git_blob_sha", script)
+        self.assertIn("GLTFLoader.js", script)
+        self.assertIn("r160", script)
+        self.assertIn("chase_-_epic_conquest_2.glb", script)
+        self.assertIn("cdn.3dassets.dev/assets/21113/v1/model.glb", script)
+        self.assertIn("CC0 1.0 Universal", script)
+        self.assertIn("at least 10 clips", script)
+
+    def test_package_script_embeds_every_model(self):
+        script = (ROOT / "tools/package_frontier3d.py").read_text(encoding="utf-8")
+        for name in MODELS:
+            self.assertIn(f"assets/{name}.glb", script)
+        self.assertIn("vendor/three.module.js", script)
+        self.assertIn("models-integrity.json", script)
+
+if __name__ == "__main__":
+    unittest.main()
