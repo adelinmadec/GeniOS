@@ -1,34 +1,35 @@
 # GeniOS
 
-GeniOS est un système live x86_64 construit autour du noyau Linux et de BusyBox. Son environnement graphique principal est maintenant un bureau natif Java (Swing/AWT), avec un runtime Java 21 embarqué dans l'image ISO.
+GeniOS est un système live x86_64 construit autour du noyau Linux et de BusyBox. Son bureau principal est GeniOS Nebula : l'interface HTML/CSS/JavaScript partagée avec l'expérience GeniOS Android, affichée en plein écran par GTK3 + WebKitGTK sous Xorg et Openbox. Java 21 reste embarqué pour les applications et services natifs.
 
 ## État actuel
 
-La migration des applications système HTML vers Java a commencé. Le bureau Java est lancé automatiquement sur le démarrage graphique. L'ancienne interface HTML est conservée dans le dépôt comme référence et pour la compatibilité des applications Web .MDC ; elle n'est plus le bureau principal.
+Le bureau HTML GeniOS Nebula est l'interface graphique principale. Le même fichier geni.html sert de base visuelle et fonctionnelle au bureau et aux applications GeniOS compatibles. Java 21 est conservé comme runtime complémentaire ; il ne remplace pas le bureau Nebula.
 
 ## Fonctionnalités intégrées
 
 - Démarrage live BIOS/UEFI depuis une clé USB ou un DVD, sans formater automatiquement les disques.
 - Noyau Linux, BusyBox, console de secours et services système.
-- Bureau Java plein écran avec fenêtres indépendantes, déplacement, réduction, agrandissement, fermeture et barre des applications.
-- Explorateur Java : navigation dans les dossiers utilisateur et supports externes autorisés, création de dossiers/fichiers, ouverture, renommage, suppression, copie, couper et coller.
-- Gestionnaire Java des applications .MDC : installation, liste, lancement et désinstallation.
-- Visionneuse Java pour les fichiers texte, images et PDF (rendu des pages avec Poppler). Lecteur multimédia commun : le bureau Java détecte les types MIME et les extensions audio/vidéo courantes, puis lance MPV avec ses bibliothèques FFmpeg pour décoder un large éventail de formats et codecs.
-- Paramètres Java : informations système, informations de stockage et choix d'un fond d'écran enregistré pour la session.
-- Runtime Java 21 intégré à l'ISO.
+- Bureau GeniOS Nebula plein écran, basé sur l'interface HTML/CSS/JavaScript partagée avec GeniOS Android.
+- Fenêtres applicatives, explorateur, lanceur, panneau de contrôle et fonctions de bureau fournis par l'interface Nebula et ses services locaux.
+- Hôte GTK3 + WebKitGTK pour afficher l'interface et exécuter les applications Web .MDC.
+- Xorg et Openbox pour la session graphique ; rendu logiciel activé par défaut pour mieux prendre en charge les anciens GPU et les adaptateurs virtuels.
+- Runtime Java 21 intégré à l'ISO pour les composants natifs complémentaires.
 - Runtime HTML/CSS/JavaScript conservé pour les applications Web .MDC.
 - API locale de fichiers sur 127.0.0.1:8080 et serveur de ressources sur 127.0.0.1:8081.
 - Le fichier source .MDC reste intact après installation ; une copie est installée dans le dossier des applications. L'application configurée au démarrage est lancée après l'initialisation de Xorg afin que les applications Web disposent bien de l'affichage graphique.
 
 ## Architecture
 
-- genios/java/src/genios/desktop/GeniOSDesktop.java : bureau Java et applications système natives.
-- genios/desktop/genios-graphical-session.sh : lancement de Xorg, Openbox et du bureau Java.
+- genios/ui/geni.html : interface principale GeniOS Nebula, partagée avec la famille d'interfaces GeniOS.
+- genios/desktop/genios-nebula.py : hôte GTK3/WebKitGTK plein écran.
+- genios/desktop/genios-graphical-session.sh : démarrage de Xorg, Openbox, vérification du serveur UI et lancement de Nebula.
+- genios/java/src/genios/desktop/GeniOSDesktop.java : composants natifs Java complémentaires.
 - genios/mdc-engine/genios_mdc.py : validation, installation et exécution des paquets .MDC.
 - genios/mdc-engine/genios_mdc_webview.py : fenêtre WebKit isolée pour les applications HTML .MDC, avec lecture directe des ressources dans l'archive.
 - genios/mdc-engine/genios_fs_api.py : API locale de fichiers.
 - genios/mdc-engine/genios_ui_server.py : serveur HTTP pour l'interface et les ressources Web.
-- genios/ui/geni.html : ancienne interface HTML conservée pour référence et compatibilité.
+
 - .github/workflows/build-genios-iso.yml : compilation et tests automatiques de l'ISO.
 
 ## Applications .MDC
@@ -53,9 +54,8 @@ Les applications sont installées dans /opt/genios/Applications. Le fichier orig
 4. Télécharger l'artefact **GeniOS-ISO** si tous les tests sont verts.
 
 La compilation vérifie notamment :
-- la compilation Java ;
-- le chargement du runtime Java ;
-- le démarrage du bureau sous Xvfb ;
+- la compilation Java et le chargement du runtime ;
+- le démarrage du bureau GTK/WebKit et le chargement réel de geni.html sous Xvfb ;
 - les tests Python du moteur .MDC et de l'API de fichiers ;
 - la syntaxe des scripts ;
 - le démarrage du système dans QEMU et le fonctionnement du terminal série.
@@ -65,11 +65,11 @@ La compilation vérifie notamment :
 - Écrire GeniOS.iso sur une clé USB.
 - Démarrer le PC sur cette clé.
 - Choisir **GeniOS (Boot PC)**.
-- Le bureau Java se lance sur la session graphique ; la console reste disponible comme mode de secours.
+- Le bureau GeniOS Nebula se lance automatiquement en plein écran ; la console reste disponible comme mode de secours.
 
 ## Limites à terminer
 
-- La migration des fonctions HTML n'est pas encore exhaustive : certaines fonctions avancées de l'ancien explorateur et des paramètres restent à réimplémenter en Java.
+- Les fonctions du bureau et des applications doivent encore être validées visuellement sur de vrais ordinateurs et différents formats d'écran.
 - La lecture audio/vidéo repose sur MPV et FFmpeg appelés par le bureau Java. Cela couvre de nombreux conteneurs et codecs courants, mais aucun lecteur ne peut garantir absolument tous les formats existants : certains codecs propriétaires, fichiers endommagés ou formats rares peuvent nécessiter des composants supplémentaires. Le rendu PDF utilise Poppler.
 - Le navigateur natif, les paramètres matériels complets (Wi-Fi, Bluetooth, audio, affichage) et la gestion avancée des périphériques doivent encore être intégrés.
 - Le test Xvfb valide le lancement graphique du bureau, mais un essai visuel sur un vrai PC reste nécessaire.
