@@ -116,6 +116,13 @@ if grep -Eiq 'Applying InputClass.*libinput (pointer|touchpad|tablet) catchall' 
 else
     fail "Xorg n'a associé aucun pilote libinput à la souris/au pavé tactile ; consulter Xorg.0.log"
 fi
+# Also require actual libinput device instances, not merely matching rules.
+LIBINPUT_DEVICES=$(grep -Eic "Using input driver 'libinput'" "$XORG_LOG" || true)
+if [ "$LIBINPUT_DEVICES" -ge 2 ]; then
+    log "[INPUT] Xorg appareils libinput ouverts : $LIBINPUT_DEVICES"
+else
+    fail "Xorg n'a initialisé que $LIBINPUT_DEVICES appareil(s) libinput ; clavier et pointeur non confirmés"
+fi
 
 xhost +SI:localuser:genios >>"$LOG" 2>&1 || log "[WARN] xhost n'a pas pu ajouter genios"
 openbox >>"$LOG" 2>&1 &
