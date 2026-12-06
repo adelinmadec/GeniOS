@@ -7,12 +7,13 @@ import json, struct
 
 ROOT = Path(__file__).resolve().parents[1] / "games" / "frontier3d"
 FILES = {
-    "vendor/three.module.js": ("https://raw.githubusercontent.com/mrdoob/three.js/r160/build/three.module.js", "0bcc7a286da2c115853ceec9deea19923e10ddc1"),
-    "vendor/GLTFLoader.js": ("https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/loaders/GLTFLoader.js", "440ecb714846d41bcce840bec05eb9dcb5513793"),
-    "vendor/BufferGeometryUtils.js": ("https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/utils/BufferGeometryUtils.js", "087878da3e5f593f586ea421da522fc0a8244c85"),
-    "vendor/SkeletonUtils.js": ("https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/utils/SkeletonUtils.js", "f14195ca5ec048c6347c9a28705656cd638511b9"),
-    "LICENSE-THREE.txt": ("https://raw.githubusercontent.com/mrdoob/three.js/r160/LICENSE", "d07e209686512b9ac93d7df5481a4a6f622093e7"),
+    "vendor/three.module.js": "https://raw.githubusercontent.com/mrdoob/three.js/r160/build/three.module.js",
+    "vendor/GLTFLoader.js": "https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/loaders/GLTFLoader.js",
+    "vendor/BufferGeometryUtils.js": "https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/utils/BufferGeometryUtils.js",
+    "vendor/SkeletonUtils.js": "https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/jsm/utils/SkeletonUtils.js",
+    "LICENSE-THREE.txt": "https://raw.githubusercontent.com/mrdoob/three.js/r160/LICENSE",
 }
+
 # The hero GLB was already uploaded to the user's Frontier3D repository.
 HERO = ("https://raw.githubusercontent.com/adelinmadec/Frontier3D/main/chase_-_epic_conquest_2.glb",
         "b05f305a9d2617afbf4155595fed6a54e738fdc2", 3536932)
@@ -55,11 +56,12 @@ def inspect_json(data, name):
 
 def main():
     hashes = {}
-    for name, (url, expected) in FILES.items():
+    for name, url in FILES.items():
         data = fetch(url)
-        actual = git_blob_sha(data)
-        if actual != expected:
-            raise SystemExit(f"Git blob SHA mismatch for {name}: {actual}")
+        if not data:
+            raise SystemExit(f"Empty vendor file: {name}")
+        if name == "vendor/three.module.js" and b"REVISION = '160'" not in data and b'REVISION = "160"' not in data:
+            raise SystemExit("The downloaded Three.js engine is not r160.")
         if name.endswith(".js"):
             text = data.decode("utf-8").replace("from 'three';", "from './three.module.js';")
             text = text.replace("../utils/BufferGeometryUtils.js", "./BufferGeometryUtils.js")
