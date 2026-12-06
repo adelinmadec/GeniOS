@@ -61,8 +61,8 @@ class FrontierPackageTests(unittest.TestCase):
 
     def test_package_script_embeds_every_model(self):
         script = (ROOT / "tools/package_frontier3d.py").read_text(encoding="utf-8")
-        for name in MODELS:
-            self.assertIn(f"assets/{name}.glb", script)
+        self.assertIn('MODELS = ("Chase", "Insectoid", "Reptile", "Amphibian", "Floater", "Strider")', script)
+        self.assertIn('f"assets/{name}.glb"', script)
         self.assertIn("vendor/three.module.js", script)
         self.assertIn("models-integrity.json", script)
 
