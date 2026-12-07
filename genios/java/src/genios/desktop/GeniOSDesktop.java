@@ -140,7 +140,6 @@ public final class GeniOSDesktop {
     }
 
     private void start() {
-        loadUIFont();
         BootSplash splash = new BootSplash();
         splash.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Initialisation de la fenêtre principale");
@@ -148,6 +147,7 @@ public final class GeniOSDesktop {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception error) {
             System.err.println("[GENIOS_DESKTOP] LookAndFeel système indisponible: " + error);
         }
+        loadUIFont();
         // Alt+F4 must close the active application window, never PID 1's desktop.
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
@@ -171,11 +171,6 @@ public final class GeniOSDesktop {
             add(desktop, BorderLayout.CENTER);
             add(buildTaskbar(), BorderLayout.SOUTH);
         }});
-        addDesktopIcon("📁", "Explorateur", () -> openExplorer(HOME));
-        addDesktopIcon("▦", "Applications MDC", this::openMdcManager);
-        addDesktopIcon("⚙", "Paramètres", this::openSettings);
-        addDesktopIcon("▤", "Documents", () -> openExplorer(HOME.resolve("Documents")));
-        addDesktopIcon("⬇", "Téléchargements", () -> openExplorer(HOME.resolve("Downloads")));
         System.out.println("[GENIOS_DESKTOP] Composants créés; affichage de la fenêtre");
         System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
@@ -279,12 +274,18 @@ public final class GeniOSDesktop {
         power.addActionListener(e->showPowerMenu(power));
         dock.add(power,BorderLayout.EAST);
 
-        JPanel lower=new JPanel(new GridBagLayout()); lower.setOpaque(false);
+        JPanel lower=new JPanel(new BorderLayout()); lower.setOpaque(false);
+        JPanel launcherSlot=new JPanel(new GridBagLayout());launcherSlot.setOpaque(false);
         LauncherButton launcher=new LauncherButton();
         launcher.setToolTipText("Menu principal GeniOS");
         launcher.addActionListener(e->showLauncher());
-        lower.add(launcher);
-        JPanel whole=new JPanel(new BorderLayout(0,-4)); whole.setOpaque(false);
+        launcherSlot.add(launcher);
+        lower.add(launcherSlot,BorderLayout.CENTER);
+        clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
+        clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
+        clockLabel.setBorder(new EmptyBorder(0,0,14,22));
+        lower.add(clockLabel,BorderLayout.EAST);
+        JPanel whole=new JPanel(new BorderLayout()); whole.setOpaque(false);
         whole.add(dock,BorderLayout.CENTER); whole.add(lower,BorderLayout.SOUTH);
         return whole;
     }
@@ -373,7 +374,7 @@ public final class GeniOSDesktop {
 
     private void updateClock() {
         if (clockLabel != null) {
-            clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
+            clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
         }
     }
 
@@ -1041,7 +1042,10 @@ public final class GeniOSDesktop {
         tabs.addTab("Jeux & applications",new JScrollPane(apps));
 
         JPanel storage=settingsPage();
-        for(File root:File.listRoots())storage.add(info(root.getAbsolutePath(),formatSize(root.getTotalSpace())+" total — "+formatSize(root.getUsableSpace())+" disponible"));
+        storage.add(info("Mémoire interne — espace utilisateur",storageSummary(HOME)));
+        List<Path> externalVolumes=mountedExternalRoots();
+        if(externalVolumes.isEmpty())storage.add(info("Mémoire externe","Aucun disque ou clé USB monté actuellement."));
+        for(Path volume:externalVolumes)storage.add(info("Stockage externe — "+volume,storageSummary(volume)));
         tabs.addTab("Stockage",new JScrollPane(storage));
 
         JPanel typography=settingsPage();
@@ -1071,7 +1075,6 @@ public final class GeniOSDesktop {
                 JOptionPane.showMessageDialog(w,"Police appliquée et enregistrée.");
             }catch(Exception ex){error(ex);}
         });
-        fontSize.addChangeListener(e->typography.getComponent(2).setVisible(true));
         typography.add(applyFont);
         tabs.addTab("Police & texte",new JScrollPane(typography));
 
