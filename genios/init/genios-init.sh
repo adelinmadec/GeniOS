@@ -29,6 +29,13 @@ boot_log "GeniOS initramfs PID 1 started"
 boot_log "Kernel: $(uname -r 2>/dev/null || echo unknown)"
 boot_log "Kernel command line: $(cat /proc/cmdline 2>/dev/null || echo unavailable)"
 
+# Normal PC boots stay quiet: the user should see GeniOS Nebula, not init text.
+# Serial CI/recovery boots retain console output for automated diagnostics.
+if ! grep -q 'console=ttyS0' /proc/cmdline 2>/dev/null &&
+   ! grep -q 'genios.verbose=1' /proc/cmdline 2>/dev/null; then
+    exec >/dev/null 2>&1
+fi
+
 printf "\033[2J\033[H"
 printf "${CYAN}${BOLD}"
 cat <<'EOF'
@@ -212,18 +219,8 @@ printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 } >> "$BOOT_LOG"
 boot_log "BOOT_DIAG_READY"
 
-# 5. Start the graphical GeniOS desktop on normal VGA boots.
-# Serial QEMU tests and recovery boots deliberately keep the console shell.
-if ! grep -q 'genios.nogui=1' /proc/cmdline 2>/dev/null &&
-   [ -x /usr/local/bin/genios-graphical-session.sh ]; then
-    printf "${CYAN}Démarrage du bureau natif Java GeniOS... ${RESET}\n"
-    /usr/local/bin/genios-graphical-session.sh
-    GRAPHICS_STATUS=$?
-    printf "${YELLOW}Session graphique terminée (code $GRAPHICS_STATUS), retour au terminal. ${RESET}\n"
-fi
-
-# Automated serial TTY self-test. It runs only in the temporary CI ISO.
-# This avoids relying on host stdin forwarding through QEMU's stdio chardev.
+# 5. Normal PC startup is graphical-first. The console is only available
+# through the explicit serial/recovery boot entry, never as the normal desktop.
 if grep -q 'genios.ttytest=1' /proc/cmdline 2>/dev/null; then
     printf "[TTYTEST] Starting controlling-terminal validation\\n"
     /bin/busybox setsid /bin/busybox cttyhack /bin/sh -i -c '
@@ -239,33 +236,32 @@ if grep -q 'genios.ttytest=1' /proc/cmdline 2>/dev/null; then
     '
     TEST_STATUS=$?
     echo "[TTYTEST] status=$TEST_STATUS"
-    # PID 1 must never exit: the CI harness terminates QEMU after reading
-    # the success markers. Keep init alive so a successful test is not
-    # misreported as a kernel panic (Attempted to kill init).
-    if [ "$TEST_STATUS" -ne 0 ]; then
-        echo "[TTYTEST] validation failed; entering recovery shell"
-        exec /bin/sh
-    fi
+    [ "$TEST_STATUS" -eq 0 ] || echo "[TTYTEST] validation failed"
     echo "[TTYTEST] waiting for CI harness shutdown"
     sleep 300
 fi
 
-# 6. Give the interactive console a real controlling terminal.
-if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
-    # Become a session leader before acquiring the real controlling terminal.
-    if /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx setsid; then
-        exec /bin/busybox setsid /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
+if ! grep -q 'genios.nogui=1' /proc/cmdline 2>/dev/null &&
+   [ -x /usr/local/bin/genios-graphical-session.sh ]; then
+    boot_log "Starting GeniOS Nebula graphical session"
+    /usr/local/bin/genios-graphical-session.sh
+    GRAPHICS_STATUS=$?
+    boot_error "La session graphique s'est arrêtée (code $GRAPHICS_STATUS)"
+    boot_log "No automatic terminal fallback: use the explicit recovery boot option"
+fi
+
+# 6. Interactive terminal is intentionally disabled on normal boots.
+# Keep PID 1 alive if the desktop exits; this prevents a kernel panic and
+# leaves diagnostics available for an explicit recovery boot.
+if grep -q 'genios.nogui=1' /proc/cmdline 2>/dev/null ||
+   grep -q 'genios.recovery=1' /proc/cmdline 2>/dev/null; then
+    if [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx cttyhack; then
+        if /bin/busybox --list 2>/dev/null | /bin/busybox grep -qx setsid; then
+            exec /bin/busybox setsid /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
+        fi
+        exec /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
     fi
-    exec /bin/busybox cttyhack /usr/bin/python3 /usr/local/bin/genios_shell.py
+    exec /bin/sh -i
 fi
 
-if [ -c /dev/console ]; then
-    exec </dev/console >/dev/console 2>&1
-elif [ -c /dev/tty1 ]; then
-    exec </dev/tty1 >/dev/tty1 2>&1
-fi
-
-if command -v python3 >/dev/null 2>&1 && [ -f /usr/local/bin/genios_shell.py ]; then
-    exec /usr/bin/python3 /usr/local/bin/genios_shell.py
-fi
-exec /bin/sh -i
+while :; do sleep 60; done
