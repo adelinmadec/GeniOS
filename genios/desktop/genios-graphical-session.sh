@@ -151,7 +151,7 @@ log "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula"
 # any JVM/AWT exception instead of waiting blindly until QEMU is killed.
 tail -n 0 -f "$LOG" &
 TAIL_PID=$!
-su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; export LIBGL_ALWAYS_SOFTWARE=1; exec /usr/bin/java -Djava.awt.headless=false -Dsun.java2d.opengl=false -Dsun.java2d.xrender=false -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
+su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; export LIBGL_ALWAYS_SOFTWARE=1; exec /usr/bin/java -Djava.awt.headless=false -Dsun.java2d.opengl=false -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop' >>"$LOG" 2>&1
 STATUS=$?
 [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
 TAIL_PID=""
