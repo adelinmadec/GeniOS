@@ -761,7 +761,7 @@ public final class GeniOSDesktop {
             bottom.add(status); add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));
-            external.addActionListener(e->showExternalVolumes(external));
+            external.addActionListener(e->showExternalVolumes(external,this::navigate));
             refresh.addActionListener(e->refresh());
             location.addActionListener(e->navigate(Paths.get(location.getText().trim())));
             folder.addActionListener(e->createEntry(true));file.addActionListener(e->createEntry(false));
@@ -845,7 +845,7 @@ public final class GeniOSDesktop {
         return roots;
     }
 
-    private void showExternalVolumes(Component anchor){
+    private void showExternalVolumes(Component anchor, java.util.function.Consumer<Path> navigator){
         JPopupMenu menu=new JPopupMenu();
         List<Path> volumes=mountedExternalRoots();
         if(volumes.isEmpty()){
@@ -854,7 +854,7 @@ public final class GeniOSDesktop {
         }else{
             for(Path volume:volumes){
                 JMenuItem item=new JMenuItem(volume.getFileName()+" — "+storageSummary(volume));
-                item.addActionListener(e->navigate(volume));menu.add(item);
+                item.addActionListener(e->navigator.accept(volume));menu.add(item);
             }
         }
         menu.show(anchor,0,anchor.getHeight());
