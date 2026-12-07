@@ -456,7 +456,7 @@ public final class GeniOSDesktop {
     private void installDesktopContextMenu() {
         desktop.addMouseListener(new MouseAdapter() {
             private void showContext(MouseEvent e) {
-                if (!SwingUtilities.isRightMouseButton(e)) return;
+                if (!SwingUtilities.isRightMouseButton(e) || e.getID() != MouseEvent.MOUSE_RELEASED) return;
                 JPopupMenu context = new JPopupMenu();
                 JMenuItem explorer = new JMenuItem("Ouvrir l’explorateur");
                 explorer.addActionListener(event -> openExplorer(HOME));
@@ -477,17 +477,30 @@ public final class GeniOSDesktop {
 
     private static final class BootSplash extends JWindow {
         BootSplash() {
+            final Image splashImage;
+            Image loaded=null;
+            try {
+                Path imagePath=Paths.get("/usr/share/genios/boot/genios-splash.png");
+                if(Files.isRegularFile(imagePath)) loaded=javax.imageio.ImageIO.read(imagePath.toFile());
+            } catch(Exception ignored) {}
+            splashImage=loaded;
             JPanel panel = new JPanel(new BorderLayout(12, 14)) {
                 @Override protected void paintComponent(Graphics graphics) {
                     super.paintComponent(graphics);
                     Graphics2D g=(Graphics2D)graphics.create();
-                    g.setPaint(new GradientPaint(0,0,new Color(4,8,24),getWidth(),getHeight(),new Color(35,12,68)));
-                    g.fillRect(0,0,getWidth(),getHeight());
-                    g.setColor(new Color(104,74,220,130));
-                    g.setStroke(new BasicStroke(2.0f));
-                    g.drawArc(getWidth()/2-105,35,210,150,15,150);
-                    g.setColor(new Color(75,210,255,110));
-                    g.drawArc(getWidth()/2-88,52,176,116,15,150);
+                    if(splashImage!=null) {
+                        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                        g.drawImage(splashImage,0,0,getWidth(),getHeight(),this);
+                        g.setColor(new Color(3,8,18,115));g.fillRect(0,0,getWidth(),getHeight());
+                    } else {
+                        g.setPaint(new GradientPaint(0,0,new Color(4,8,24),getWidth(),getHeight(),new Color(35,12,68)));
+                        g.fillRect(0,0,getWidth(),getHeight());
+                        g.setColor(new Color(104,74,220,130));
+                        g.setStroke(new BasicStroke(2.0f));
+                        g.drawArc(getWidth()/2-105,35,210,150,15,150);
+                        g.setColor(new Color(75,210,255,110));
+                        g.drawArc(getWidth()/2-88,52,176,116,15,150);
+                    }
                     g.dispose();
                 }
             };
