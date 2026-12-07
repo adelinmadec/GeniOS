@@ -809,6 +809,13 @@ jobs:
           unsquashfs -s work/iso-rootfs-check.squashfs
           echo "Initramfs et SquashFS ISO integrity: OK"
 
+          # Normal PC startup must remain graphical-only. Interactive shell access is
+          # restricted to explicit recovery/no-GUI boot parameters and is never a fallback.
+          grep -q 'Interactive terminal is intentionally disabled on normal boots' genios/init/genios-init.sh
+          grep -q 'genios.recovery=1' genios/init/genios-init.sh
+          grep -q 'genios.nogui=1' genios/init/genios-init.sh
+          grep -q 'No automatic terminal fallback' genios/desktop/genios-graphical-session.sh
+
           # Boot the generated ISO in QEMU and verify that PID 1 reaches
           # the GeniOS console. The timeout is expected because the menu waits
           # for user input after successful startup.
