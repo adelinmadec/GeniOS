@@ -194,30 +194,133 @@ public final class GeniOSDesktop {
     }
 
     private JPanel buildTaskbar() {
-        JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(new Color(5, 8, 20, 245));
-        bar.setBorder(new MatteBorder(1, 0, 0, 0, new Color(190, 60, 255, 150)));
-        bar.setPreferredSize(new Dimension(10, 62));
+        JPanel dock = new JPanel(new BorderLayout(12, 0)) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g=(Graphics2D)graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                int w=getWidth(),h=getHeight();
+                java.awt.geom.Path2D shape=new java.awt.geom.Path2D.Float();
+                shape.moveTo(22,h-1); shape.lineTo(22,58);
+                shape.quadTo(22,20,68,20); shape.lineTo(w/2-68,20);
+                shape.quadTo(w/2,20,w/2,2); shape.quadTo(w/2,20,w/2+68,20);
+                shape.lineTo(w-68,20); shape.quadTo(w-22,20,w-22,58);
+                shape.lineTo(w-22,h-1); shape.closePath();
+                g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
+                g.fill(shape);
+                g.setStroke(new BasicStroke(2.2f));
+                g.setColor(new Color(176,74,255,205)); g.draw(shape);
+                g.setColor(new Color(65,190,255,55)); g.drawArc(w/2-90, h-70,180,120,8,164);
+                g.dispose();
+            }
+        };
+        dock.setOpaque(false);
+        dock.setBorder(new EmptyBorder(28,28,8,28));
+        dock.setPreferredSize(new Dimension(10,150));
 
-        taskApps.setOpaque(false);
-        taskApps.setBorder(new EmptyBorder(0, 10, 0, 0));
-        bar.add(taskApps, BorderLayout.WEST);
+        JButton settings= dockSideButton("⚙","Paramètres");
+        settings.addActionListener(e->openSettings());
+        dock.add(settings,BorderLayout.WEST);
 
-        JPanel launcherSlot = new JPanel(new GridBagLayout());
-        launcherSlot.setOpaque(false);
-        LauncherButton launcher = new LauncherButton();
-        launcher.setToolTipText("Ouvrir le lanceur GeniOS");
-        launcher.addActionListener(e -> showLauncher());
-        launcherSlot.add(launcher);
-        bar.add(launcherSlot, BorderLayout.CENTER);
+        JPanel icons=new JPanel(new FlowLayout(FlowLayout.CENTER,8,8));
+        icons.setOpaque(false);
+        Object[][] entries={
+            {"▶","Lecteur vidéo",(Runnable)()->runExternal(List.of("mpv"),"Lecteur vidéo")},
+            {"▣","Réseaux",(Runnable)this::openMdcManager},
+            {"◇","Applications MDC",(Runnable)this::openMdcManager},
+            {"◉","Caméra",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
+            {"▧","Galerie",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
+            {"▱","Images",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
+            {"▤","Messages",(Runnable)()->openTerminal()},
+            {"♫","Musique",(Runnable)()->openExplorer(HOME.resolve("Music"))},
+            {"●","Profil",(Runnable)()->openExplorer(HOME)},
+            {"▰","Fichiers",(Runnable)()->openExplorer(HOME)}
+        };
+        for(Object[] entry:entries){
+            JButton icon=dockIconButton((String)entry[0],(String)entry[1]);
+            Runnable action=(Runnable)entry[2];
+            icon.addActionListener(e->action.run());
+            icons.add(icon);
+        }
 
-        clockLabel = new JLabel();
-        clockLabel.setForeground(TEXT);
-        clockLabel.setBorder(new EmptyBorder(0, 12, 0, 18));
-        clockLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm")));
-        bar.add(clockLabel, BorderLayout.EAST);
-        return bar;
+        JScrollPane scroll=new JScrollPane(icons,ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setOpaque(false); scroll.getViewport().setOpaque(false);
+        scroll.setBorder(null); scroll.getViewport().setScrollMode(JViewport.BLIT_SCROLL_MODE);
+        scroll.setPreferredSize(new Dimension(760,92));
+        JScrollBar horizontal=scroll.getHorizontalScrollBar();
+        MouseWheelListener wheel=e->{
+            int amount=Math.max(45,e.getUnitsToScroll()*34);
+            horizontal.setValue(horizontal.getValue()+amount);
+            e.consume();
+        };
+        scroll.addMouseWheelListener(wheel);
+        scroll.getViewport().addMouseWheelListener(wheel);
+        icons.addMouseWheelListener(wheel);
+        InputMap keys=scroll.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+        ActionMap actions=scroll.getActionMap();
+        keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT,0),"dock-right");
+        keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_LEFT,0),"dock-left");
+        actions.put("dock-right",new AbstractAction(){public void actionPerformed(ActionEvent e){horizontal.setValue(horizontal.getValue()+100);}});
+        actions.put("dock-left",new AbstractAction(){public void actionPerformed(ActionEvent e){horizontal.setValue(horizontal.getValue()-100);}});
+        dock.add(scroll,BorderLayout.CENTER);
+
+        JButton power=dockSideButton("⏻","Alimentation");
+        power.addActionListener(e->showPowerMenu(power));
+        dock.add(power,BorderLayout.EAST);
+
+        JPanel lower=new JPanel(new GridBagLayout()); lower.setOpaque(false);
+        LauncherButton launcher=new LauncherButton();
+        launcher.setToolTipText("Menu principal GeniOS");
+        launcher.addActionListener(e->showLauncher());
+        lower.add(launcher);
+        JPanel whole=new JPanel(new BorderLayout(0,-4)); whole.setOpaque(false);
+        whole.add(dock,BorderLayout.CENTER); whole.add(lower,BorderLayout.SOUTH);
+        return whole;
+    }
+
+    private JButton dockSideButton(String glyph,String tooltip){
+        JButton b=dockIconButton(glyph,tooltip);
+        b.setPreferredSize(new Dimension(64,72));
+        return b;
+    }
+
+    private JButton dockIconButton(String glyph,String tooltip){
+        JButton b=new JButton(glyph){
+            @Override protected void paintComponent(Graphics graphics){
+                Graphics2D g=(Graphics2D)graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                int w=getWidth(),h=getHeight();
+                Color glow=getModel().isRollover()?new Color(210,100,255):new Color(75,180,255);
+                g.setColor(new Color(4,9,25,245));g.fillRoundRect(3,3,w-6,h-6,18,18);
+                g.setStroke(new BasicStroke(2f));g.setColor(new Color(glow.getRed(),glow.getGreen(),glow.getBlue(),190));
+                g.drawRoundRect(3,3,w-6,h-6,18,18);
+                g.setColor(new Color(255,255,255,35));g.drawRoundRect(7,7,w-14,h-14,14,14);
+                g.setFont(new Font("SansSerif",Font.BOLD,29));FontMetrics fm=g.getFontMetrics();
+                g.setColor(Color.WHITE);g.drawString(glyph,(w-fm.stringWidth(glyph))/2,(h+fm.getAscent()-fm.getDescent())/2);
+                g.dispose();
+            }
+        };
+        b.setToolTipText(tooltip);b.setPreferredSize(new Dimension(62,68));
+        b.setContentAreaFilled(false);b.setBorderPainted(false);b.setFocusPainted(false);
+        b.setOpaque(false);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return b;
+    }
+
+    private void showPowerMenu(Component anchor){
+        JPopupMenu menu=new JPopupMenu();
+        for(String option:List.of("Veille","Redémarrer","Éteindre")){
+            JMenuItem item=new JMenuItem(option);
+            item.addActionListener(e->{
+                if(JOptionPane.showConfirmDialog(frame,option+" le système GeniOS ?","Alimentation",
+                        JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+                String command=option.equals("Veille")?"systemctl suspend":
+                        option.equals("Redémarrer")?"systemctl reboot":"systemctl poweroff";
+                try{new ProcessBuilder("/bin/sh","-c",command).start();}
+                catch(IOException ex){error(ex);}
+            });
+            menu.add(item);
+        }
+        menu.show(anchor,0,anchor.getHeight());
     }
 
     /** A distinctive raised half-dome launcher, not a Windows-style square button. */
@@ -470,7 +573,6 @@ public final class GeniOSDesktop {
                 context.addSeparator(); context.add(showDesk);
                 context.show(desktop, e.getX(), e.getY());
             }
-            @Override public void mousePressed(MouseEvent e) { showContext(e); }
             @Override public void mouseReleased(MouseEvent e) { showContext(e); }
         });
     }
