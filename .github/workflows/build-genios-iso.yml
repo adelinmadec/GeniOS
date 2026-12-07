@@ -11,6 +11,7 @@ concurrency:
 
 jobs:
   build:
+    if: false # Compilation temporairement suspendue pendant la refonte du bureau
     runs-on: ubuntu-24.04
 
     steps:
