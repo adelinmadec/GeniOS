@@ -259,6 +259,14 @@ public final class GeniOSDesktop {
             horizontal.setValue(horizontal.getValue()+amount);
             e.consume();
         };
+        final int[] dragX={-1},dragValue={0};
+        MouseAdapter dragScroll=new MouseAdapter(){
+            @Override public void mousePressed(MouseEvent e){dragX[0]=e.getX();dragValue[0]=horizontal.getValue();}
+            @Override public void mouseDragged(MouseEvent e){if(dragX[0]>=0)horizontal.setValue(dragValue[0]+dragX[0]-e.getX());}
+            @Override public void mouseReleased(MouseEvent e){dragX[0]=-1;}
+        };
+        scroll.getViewport().addMouseListener(dragScroll);
+        scroll.getViewport().addMouseMotionListener(dragScroll);
         scroll.addMouseWheelListener(wheel);
         scroll.getViewport().addMouseWheelListener(wheel);
         icons.addMouseWheelListener(wheel);
@@ -703,8 +711,8 @@ public final class GeniOSDesktop {
             list.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;setText((Files.isDirectory(p)? "📁  ":"▤  ")+p.getFileName()+(Files.isDirectory(p)?"/":""));setBorder(new EmptyBorder(5,8,5,8));return this;}});
             add(new JScrollPane(list),BorderLayout.CENTER);
             JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
-            JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), paste=button("Coller"), open=button("Ouvrir"), selectAll=button("Tout sélectionner");
-            for(JButton b:List.of(folder,file,rename,delete,copy,paste,open,selectAll))bottom.add(b);
+            JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), cut=button("Couper"), paste=button("Coller"), open=button("Ouvrir"), properties=button("Propriétés"), selectAll=button("Tout sélectionner");
+            for(JButton b:List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll))bottom.add(b);
             bottom.add(status); add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));
@@ -714,7 +722,9 @@ public final class GeniOSDesktop {
             folder.addActionListener(e->createEntry(true));file.addActionListener(e->createEntry(false));
             rename.addActionListener(e->renameSelected());delete.addActionListener(e->deleteSelected());
             copy.addActionListener(e->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;status.setText(clipboardPaths.size()+" élément(s) copié(s)");});
-            paste.addActionListener(e->paste());open.addActionListener(e->openSelected());selectAll.addActionListener(e->list.setSelectionInterval(0,Math.max(0,model.size()-1)));
+            cut.addActionListener(e->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;status.setText(clipboardPaths.size()+" élément(s) à déplacer");});
+            paste.addActionListener(e->paste());open.addActionListener(e->openSelected());properties.addActionListener(e->showProperties());
+            selectAll.addActionListener(e->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
             list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}});
             view.addActionListener(e->{list.setLayoutOrientation(view.getSelectedIndex()==0?JList.HORIZONTAL_WRAP:JList.VERTICAL);list.setVisibleRowCount(view.getSelectedIndex()==0?0:-1);});
             category.addActionListener(e->applyCategory());
@@ -728,6 +738,17 @@ public final class GeniOSDesktop {
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
         private void renameSelected(){Path p=selected();if(p==null)return;String name=JOptionPane.showInputDialog(this,"Nouveau nom :",p.getFileName().toString());if(name==null||name.isBlank())return;try{if(name.contains("/")||name.indexOf((char)92)>=0||name.equals(".")||name.equals(".."))throw new IOException("Nom invalide");Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");Files.move(p,target);refresh();}catch(Exception ex){error(ex);}}
         private void deleteSelected(){List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+chosen.size()+" élément(s) ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{for(Path p:chosen)deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
+        private void showProperties(){
+            Path p=selected();if(p==null)return;
+            try{
+                BasicFileAttributes a=Files.readAttributes(p,BasicFileAttributes.class);
+                String type=Files.isDirectory(p)?"Dossier":"Fichier";
+                String size=Files.isDirectory(p)?"—":formatSize(a.size());
+                String details="Nom : "+p.getFileName()+"\\nType : "+type+"\\nTaille : "+size
+                        +"\\nModifié : "+a.lastModifiedTime()+"\\nEmplacement : "+p;
+                JOptionPane.showMessageDialog(this,details,"Propriétés",JOptionPane.INFORMATION_MESSAGE);
+            }catch(Exception ex){error(ex);}
+        }
         private void paste(){
             if(clipboardPaths.isEmpty())return;
             try{
@@ -746,7 +767,7 @@ public final class GeniOSDesktop {
             }catch(Exception ex){error(ex);}
         }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
-        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
+        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Propriétés","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Propriétés":showProperties();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
     }
 
     private boolean isUserVisibleEntry(Path path){
@@ -1088,7 +1109,7 @@ public final class GeniOSDesktop {
         JPanel cards=new JPanel(new GridLayout(0,3,12,12));
         cards.setBackground(BG);cards.setBorder(new EmptyBorder(14,14,14,14));
         for(int i=0;i<tabs.getTabCount();i++){
-            final int index=i;String title=tabs.getTitleAt(i);
+            final Component pageComponent=tabs.getComponentAt(i);String title=tabs.getTitleAt(i);
             JButton card=new JButton("<html><div style='font-size:27px;color:#8ee7ff'>"+settingsGlyph(title)
                     +"</div><div style='font-size:13px;color:#f1edff'>"+title+"</div></html>");
             card.setPreferredSize(new Dimension(190,112));card.setBackground(PANEL2);card.setForeground(TEXT);
@@ -1096,7 +1117,7 @@ public final class GeniOSDesktop {
             card.addActionListener(e->{
                 JInternalFrame detail=createWindow("settings-page:"+title,title,760,520);
                 JPanel page=new JPanel(new BorderLayout());page.setBackground(BG);
-                page.add(tabs.getComponentAt(index),BorderLayout.CENTER);
+                page.add(pageComponent,BorderLayout.CENTER);
                 detail.setContentPane(page);detail.revalidate();detail.repaint();
             });
             cards.add(card);
