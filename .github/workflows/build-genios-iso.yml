@@ -315,9 +315,18 @@ jobs:
           }
 
           # Compile and package the native Java desktop with the same JDK as the embedded runtime.
-          mkdir -p work/java-classes work/rootfs/usr/share/genios work/rootfs/usr/lib/jvm
+          mkdir -p work/java-classes work/rootfs/usr/share/genios/boot work/rootfs/usr/share/genios/wallpapers work/rootfs/usr/lib/jvm
           "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
           "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
+          # Optional artwork can be added to the repository without changing the boot code.
+          if [ -f genios/assets/boot/genios-splash.png ]; then
+            install -m 644 genios/assets/boot/genios-splash.png work/rootfs/usr/share/genios/boot/genios-splash.png
+          fi
+          if [ -d genios/assets/wallpapers ]; then
+            find genios/assets/wallpapers -maxdepth 1 -type f \\
+              \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \\) \\
+              -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \\;
+          fi
           mkdir -p "work/rootfs$JAVA_HOME_DIR"
           cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
           # AWT/Swing loads native JNI libraries lazily; copy their ELF dependencies too.
