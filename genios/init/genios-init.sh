@@ -117,9 +117,18 @@ mkdir -p \
     /opt/genios/Settings \
     /opt/genios/Users/Documents \
     /opt/genios/Users/Pictures \
+    /opt/genios/Users/Pictures/Wallpapers \
     /opt/genios/Users/Music \
     /opt/genios/Users/Videos \
     /mnt/storage
+
+# Apply the language selected in the desktop settings on the next boot.
+if [ -r /opt/genios/Settings/language.txt ]; then
+    case "$(cat /opt/genios/Settings/language.txt 2>/dev/null)" in
+        en) export LANG="en_US.UTF-8" ;;
+        fr) export LANG="fr_FR.UTF-8" ;;
+    esac
+fi
 
 # A dedicated unprivileged account owns user data and extracted app files.
 mkdir -p /etc
@@ -133,6 +142,12 @@ chmod 755 /opt/genios /opt/genios/Applications /opt/genios/Cache 2>/dev/null || 
 # Copy the desktop interface into the writable GeniOS system tree.
 if [ -f /usr/share/genios/geni.html ]; then
     cp -f /usr/share/genios/geni.html /opt/genios/System/UI/geni.html
+fi
+
+# Install bundled wallpaper choices into the user's image library.
+if [ -d /usr/share/genios/wallpapers ]; then
+    cp -an /usr/share/genios/wallpapers/. /opt/genios/Users/Pictures/Wallpapers/ 2>/dev/null || true
+    chown -R 1000:1000 /opt/genios/Users/Pictures/Wallpapers 2>/dev/null || true
 fi
 
 boot_step "Détection du matériel et des pilotes"
