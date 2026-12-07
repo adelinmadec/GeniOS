@@ -222,6 +222,7 @@ public final class GeniOSDesktop {
         dock.setOpaque(false);
         dock.setBorder(new EmptyBorder(28,28,8,28));
         dock.setPreferredSize(new Dimension(10,150));
+        dock.setVisible(false);
 
         JButton settings= dockSideButton("⚙","Paramètres");
         settings.addActionListener(e->openSettings());
@@ -284,7 +285,8 @@ public final class GeniOSDesktop {
         JPanel launcherSlot=new JPanel(new GridBagLayout());launcherSlot.setOpaque(false);
         LauncherButton launcher=new LauncherButton();
         launcher.setToolTipText("Menu principal GeniOS");
-        launcher.addActionListener(e->showLauncher());
+        launcher.setToolTipText("Afficher / masquer le dock des applications");
+        launcher.addActionListener(e->{ dock.setVisible(!dock.isVisible()); frame.revalidate(); frame.repaint(); });
         launcherSlot.add(launcher);
         lower.add(launcherSlot,BorderLayout.CENTER);
         clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
