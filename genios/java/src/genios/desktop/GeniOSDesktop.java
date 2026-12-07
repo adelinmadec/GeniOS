@@ -6,6 +6,7 @@ import javax.swing.event.*;
 import javax.swing.filechooser.FileSystemView;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.geom.Point2D;
 import java.io.*;
 import javax.sound.sampled.*;
 import java.nio.charset.StandardCharsets;
@@ -78,6 +79,8 @@ public final class GeniOSDesktop {
     private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
     private JLabel clockLabel;
+    private Timer dockAnimation;
+    private float dockGlowProgress;
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private List<Path> clipboardPaths = new ArrayList<>();
     private boolean clipboardCut;
@@ -211,6 +214,15 @@ public final class GeniOSDesktop {
                 shape.quadTo(w/2,20,w/2,2); shape.quadTo(w/2,20,w/2+68,20);
                 shape.lineTo(w-68,20); shape.quadTo(w-22,20,w-22,58);
                 shape.lineTo(w-22,h-1); shape.closePath();
+                if(dockGlowProgress>0f && h>0){
+                    float radius=Math.max(35f,Math.max(w,h)*0.48f*dockGlowProgress);
+                    g.setPaint(new RadialGradientPaint(new Point2D.Float(w/2f,h),radius,
+                            new float[]{0f,0.55f,1f},
+                            new Color[]{new Color(110,220,255,(int)(150*dockGlowProgress)),
+                                    new Color(150,65,255,(int)(85*dockGlowProgress)),
+                                    new Color(70,120,255,0)}));
+                    g.fillRect(0,0,w,h);
+                }
                 g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
                 g.fill(shape);
                 g.setStroke(new BasicStroke(2.2f));
@@ -221,7 +233,7 @@ public final class GeniOSDesktop {
         };
         dock.setOpaque(false);
         dock.setBorder(new EmptyBorder(28,28,8,28));
-        dock.setPreferredSize(new Dimension(10,150));
+        dock.setPreferredSize(new Dimension(10,0));
         dock.setVisible(false);
 
         JButton settings= dockSideButton("⚙","Paramètres");
@@ -286,7 +298,7 @@ public final class GeniOSDesktop {
         LauncherButton launcher=new LauncherButton();
         launcher.setToolTipText("Menu principal GeniOS");
         launcher.setToolTipText("Afficher / masquer le dock des applications");
-        launcher.addActionListener(e->{ dock.setVisible(!dock.isVisible()); frame.revalidate(); frame.repaint(); });
+        launcher.addActionListener(e->animateNebulaDock(dock,launcher));
         launcherSlot.add(launcher);
         lower.add(launcherSlot,BorderLayout.CENTER);
         clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
@@ -296,6 +308,37 @@ public final class GeniOSDesktop {
         JPanel whole=new JPanel(new BorderLayout()); whole.setOpaque(false);
         whole.add(dock,BorderLayout.CENTER); whole.add(lower,BorderLayout.SOUTH);
         return whole;
+    }
+
+    private void animateNebulaDock(JPanel dock, Component launcher){
+        final int fullHeight=150;
+        final boolean opening=!dock.isVisible() || dock.getPreferredSize().height<fullHeight;
+        if(dockAnimation!=null && dockAnimation.isRunning())dockAnimation.stop();
+        if(opening){dock.setVisible(true);dockGlowProgress=0f;dock.setPreferredSize(new Dimension(10,0));}
+        final int startHeight=dock.getPreferredSize().height;
+        final int targetHeight=opening?fullHeight:0;
+        final long started=System.currentTimeMillis();
+        dockAnimation=new Timer(16,null);
+        dockAnimation.addActionListener(event->{
+            float t=Math.min(1f,(System.currentTimeMillis()-started)/320f);
+            float eased=1f-(float)Math.pow(1f-t,3);
+            int height=Math.round(startHeight+(targetHeight-startHeight)*eased);
+            dockGlowProgress=opening?eased:1f-eased;
+            dock.setPreferredSize(new Dimension(10,Math.max(0,height)));
+            dock.revalidate();
+            Container parent=dock.getParent();
+            if(parent!=null){parent.revalidate();parent.repaint();}
+            frame.revalidate();frame.repaint();
+            if(t>=1f){
+                dockAnimation.stop();dockGlowProgress=opening?1f:0f;
+                dock.setPreferredSize(new Dimension(10,opening?fullHeight:0));
+                if(!opening)dock.setVisible(false);
+                dock.revalidate();
+                if(parent!=null){parent.revalidate();parent.repaint();}
+                frame.revalidate();frame.repaint();
+            }
+        });
+        dockAnimation.start();
     }
 
     private JButton dockSideButton(String glyph,String tooltip){
