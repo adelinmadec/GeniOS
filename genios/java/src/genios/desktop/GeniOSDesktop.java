@@ -214,17 +214,19 @@ public final class GeniOSDesktop {
                 shape.quadTo(w/2,20,w/2,2); shape.quadTo(w/2,20,w/2+68,20);
                 shape.lineTo(w-68,20); shape.quadTo(w-22,20,w-22,58);
                 shape.lineTo(w-22,h-1); shape.closePath();
+                g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
+                g.fill(shape);
                 if(dockGlowProgress>0f && h>0){
                     float radius=Math.max(35f,Math.max(w,h)*0.48f*dockGlowProgress);
+                    g.setComposite(AlphaComposite.SrcAtop);
                     g.setPaint(new RadialGradientPaint(new Point2D.Float(w/2f,h),radius,
                             new float[]{0f,0.55f,1f},
                             new Color[]{new Color(110,220,255,(int)(150*dockGlowProgress)),
                                     new Color(150,65,255,(int)(85*dockGlowProgress)),
                                     new Color(70,120,255,0)}));
-                    g.fillRect(0,0,w,h);
+                    g.fill(shape);
+                    g.setComposite(AlphaComposite.SrcOver);
                 }
-                g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
-                g.fill(shape);
                 g.setStroke(new BasicStroke(2.2f));
                 g.setColor(new Color(176,74,255,205)); g.draw(shape);
                 g.setColor(new Color(65,190,255,55)); g.drawArc(w/2-90, h-70,180,120,8,164);
