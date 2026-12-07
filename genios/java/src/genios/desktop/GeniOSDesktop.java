@@ -230,16 +230,14 @@ public final class GeniOSDesktop {
         JPanel icons=new JPanel(new FlowLayout(FlowLayout.CENTER,8,8));
         icons.setOpaque(false);
         Object[][] entries={
-            {"▶","Lecteur vidéo",(Runnable)()->runExternal(List.of("mpv"),"Lecteur vidéo")},
-            {"▣","Réseaux",(Runnable)this::openMdcManager},
+            {"▰","Fichiers",(Runnable)()->openExplorer(HOME)},
             {"◇","Applications MDC",(Runnable)this::openMdcManager},
-            {"◉","Caméra",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
-            {"▧","Galerie",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
+            {"▤","Documents",(Runnable)()->openExplorer(HOME.resolve("Documents"))},
+            {"⬇","Téléchargements",(Runnable)()->openExplorer(HOME.resolve("Downloads"))},
             {"▱","Images",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
-            {"▤","Messages",(Runnable)()->openTerminal()},
             {"♫","Musique",(Runnable)()->openExplorer(HOME.resolve("Music"))},
-            {"●","Profil",(Runnable)()->openExplorer(HOME)},
-            {"▰","Fichiers",(Runnable)()->openExplorer(HOME)}
+            {"▶","Vidéos",(Runnable)()->openExplorer(HOME.resolve("Videos"))},
+            {"⌘","Terminal",(Runnable)this::openTerminal}
         };
         for(Object[] entry:entries){
             JButton icon=dockIconButton((String)entry[0],(String)entry[1]);
@@ -791,7 +789,7 @@ public final class GeniOSDesktop {
                 String[] fields=line.split("\\s+");
                 if(fields.length<3)continue;
                 String point=fields[1].replace("\\040"," ").replace("\\011","\\t");
-                if(!(point.startsWith("/mnt/storage/")||point.startsWith("/media/")))continue;
+                if(!(point.equals("/mnt/storage")||point.startsWith("/mnt/storage/")||point.equals("/media")||point.startsWith("/media/")))continue;
                 Path mount=Paths.get(point);
                 if(Files.isDirectory(mount)&&!roots.contains(mount))roots.add(mount);
             }
