@@ -692,8 +692,8 @@ public final class GeniOSDesktop {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
             JPanel nav = new JPanel(new FlowLayout(FlowLayout.LEFT,4,0)); nav.setOpaque(false);
-            JButton back=button("←"), up=button("↑"), home=button("⌂"), refresh=button("↻");
-            nav.add(back);nav.add(up);nav.add(home);nav.add(refresh);
+            JButton back=button("←"), up=button("↑"), home=button("⌂ Interne"), external=button("▣ Externe"), refresh=button("↻");
+            nav.add(back);nav.add(up);nav.add(home);nav.add(external);nav.add(refresh);
             location.setText(start.toString()); location.setBackground(PANEL); location.setForeground(TEXT); location.setCaretColor(CYAN);
             JPanel address=new JPanel(new BorderLayout(5,0));address.setOpaque(false);address.add(location,BorderLayout.CENTER);address.add(category,BorderLayout.EAST);
             top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(view,BorderLayout.EAST);
@@ -706,7 +706,9 @@ public final class GeniOSDesktop {
             for(JButton b:List.of(folder,file,rename,delete,copy,paste,open,selectAll))bottom.add(b);
             bottom.add(status); add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
-            home.addActionListener(e->navigate(HOME));refresh.addActionListener(e->refresh());
+            home.addActionListener(e->navigate(HOME));
+            external.addActionListener(e->showExternalVolumes(external));
+            refresh.addActionListener(e->refresh());
             location.addActionListener(e->navigate(Paths.get(location.getText().trim())));
             folder.addActionListener(e->createEntry(true));file.addActionListener(e->createEntry(false));
             rename.addActionListener(e->renameSelected());delete.addActionListener(e->deleteSelected());
@@ -718,8 +720,8 @@ public final class GeniOSDesktop {
             navigate(start);
         }
         private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
-        private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
-        private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c))model.addElement(p);}status.setText(model.size()+" élément(s) affiché(s) — "+current);}
+        private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
+        private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c))model.addElement(p);}status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));}
         private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
@@ -744,6 +746,51 @@ public final class GeniOSDesktop {
         }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
         private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
+    }
+
+    private boolean isUserVisibleEntry(Path path){
+        String name=path.getFileName()==null?"":path.getFileName().toString();
+        if(name.startsWith("."))return false;
+        return !Set.of("lost+found","System Volume Information","$RECYCLE.BIN","Recovery","Windows","Program Files","ProgramData").contains(name);
+    }
+
+    private String storageSummary(Path path){
+        try{
+            FileStore store=Files.getFileStore(path);
+            return "Libre : "+formatSize(store.getUsableSpace())+" / "+formatSize(store.getTotalSpace());
+        }catch(Exception ex){return "Espace mémoire indisponible";}
+    }
+
+    private List<Path> mountedExternalRoots(){
+        List<Path> roots=new ArrayList<>();
+        Path mounts=Paths.get("/proc/mounts");
+        try{
+            for(String line:Files.readAllLines(mounts,StandardCharsets.UTF_8)){
+                String[] fields=line.split("\\s+");
+                if(fields.length<3)continue;
+                String point=fields[1].replace("\\040"," ").replace("\\011","\\t");
+                if(!(point.startsWith("/mnt/storage/")||point.startsWith("/media/")))continue;
+                Path mount=Paths.get(point);
+                if(Files.isDirectory(mount)&&!roots.contains(mount))roots.add(mount);
+            }
+        }catch(Exception ignored){}
+        roots.sort(Comparator.comparing(Path::toString));
+        return roots;
+    }
+
+    private void showExternalVolumes(Component anchor){
+        JPopupMenu menu=new JPopupMenu();
+        List<Path> volumes=mountedExternalRoots();
+        if(volumes.isEmpty()){
+            JMenuItem empty=new JMenuItem("Aucun stockage externe détecté");
+            empty.setEnabled(false);menu.add(empty);
+        }else{
+            for(Path volume:volumes){
+                JMenuItem item=new JMenuItem(volume.getFileName()+" — "+storageSummary(volume));
+                item.addActionListener(e->navigate(volume));menu.add(item);
+            }
+        }
+        menu.show(anchor,0,anchor.getHeight());
     }
 
     private void openFile(Path p) {
