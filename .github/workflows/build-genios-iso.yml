@@ -323,9 +323,7 @@ jobs:
             install -m 644 genios/assets/boot/genios-splash.png work/rootfs/usr/share/genios/boot/genios-splash.png
           fi
           if [ -d genios/assets/wallpapers ]; then
-            find genios/assets/wallpapers -maxdepth 1 -type f \\
-              \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \\) \\
-              -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \\;
+            find genios/assets/wallpapers -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \) -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \;
           fi
           mkdir -p "work/rootfs$JAVA_HOME_DIR"
           cp -a "$JAVA_HOME_DIR/bin" "$JAVA_HOME_DIR/lib" "$JAVA_HOME_DIR/conf" "$JAVA_HOME_DIR/legal" "$JAVA_HOME_DIR/release" "work/rootfs$JAVA_HOME_DIR/"
