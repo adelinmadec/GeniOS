@@ -79,7 +79,7 @@ public final class GeniOSDesktop {
     private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
     private JLabel clockLabel;
-    private Timer dockAnimation;
+    private javax.swing.Timer dockAnimation;
     private float dockGlowProgress;
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private List<Path> clipboardPaths = new ArrayList<>();
@@ -320,7 +320,7 @@ public final class GeniOSDesktop {
         final int startHeight=dock.getPreferredSize().height;
         final int targetHeight=opening?fullHeight:0;
         final long started=System.currentTimeMillis();
-        dockAnimation=new Timer(16,null);
+        dockAnimation=new javax.swing.Timer(16,null);
         dockAnimation.addActionListener(event->{
             float t=Math.min(1f,(System.currentTimeMillis()-started)/320f);
             float eased=1f-(float)Math.pow(1f-t,3);
