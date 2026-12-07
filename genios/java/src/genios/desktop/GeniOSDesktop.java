@@ -75,7 +75,7 @@ public final class GeniOSDesktop {
         }
     }
 
-    private final JFrame frame = new JFrame("GeniOS Nebula");
+    private final JFrame frame;
     private final WallpaperDesktop desktop = new WallpaperDesktop();
     private final JPanel taskApps = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
     private JLabel clockLabel;
@@ -86,6 +86,17 @@ public final class GeniOSDesktop {
     private boolean clipboardCut;
     private long windowSequence = 0;
     private static volatile boolean desktopReady;
+
+    // Keep construction checkpoints visible in the live boot log. The CI QEMU
+    // trace previously stopped immediately after the EventQueue marker, before
+    // start() could report anything, so isolate heavyweight AWT window creation.
+    private GeniOSDesktop() {
+        System.out.println("[GENIOS_DESKTOP_DIAG] Constructor entered; creating main JFrame");
+        System.out.flush();
+        frame = new JFrame("GeniOS Nebula");
+        System.out.println("[GENIOS_DESKTOP_DIAG] Main JFrame constructed");
+        System.out.flush();
+    }
 
     public static void main(String[] args) {
         if (args.length > 0 && "--self-test".equals(args[0])) {
