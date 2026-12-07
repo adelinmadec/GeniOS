@@ -81,6 +81,7 @@ public final class GeniOSDesktop {
     private final Map<String,JInternalFrame> windows = new LinkedHashMap<>();
     private List<Path> clipboardPaths = new ArrayList<>();
     private boolean clipboardCut;
+    private long windowSequence = 0;
     private static volatile boolean desktopReady;
 
     public static void main(String[] args) {
@@ -139,16 +140,30 @@ public final class GeniOSDesktop {
     }
 
     private void start() {
+        BootSplash splash = new BootSplash();
+        splash.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Initialisation de la fenêtre principale");
         System.out.flush();
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception error) {
             System.err.println("[GENIOS_DESKTOP] LookAndFeel système indisponible: " + error);
         }
-        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        // Alt+F4 must close the active application window, never PID 1's desktop.
+        frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) { closeActiveWindowOrShowLauncher(); }
+        });
+        frame.getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_F4, InputEvent.ALT_DOWN_MASK), "genios-close-active");
+        frame.getRootPane().getActionMap().put("genios-close-active", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { closeActiveWindowOrShowLauncher(); }
+        });
         frame.setUndecorated(true);
         frame.setBackground(BG);
         desktop.setBackground(BG);
         desktop.setDragMode(JDesktopPane.OUTLINE_DRAG_MODE);
+        desktop.setDoubleBuffered(true);
+        desktop.setOpaque(true);
+        installDesktopContextMenu();
         desktop.setLayout(null);
         frame.setContentPane(new JPanel(new BorderLayout()) {{
             setBackground(BG);
@@ -164,6 +179,7 @@ public final class GeniOSDesktop {
         System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        splash.dispose();
         System.out.println("[GENIOS_DESKTOP] Swing interface visible");
         desktopReady = true;
         System.out.flush();
@@ -379,9 +395,14 @@ public final class GeniOSDesktop {
 
         shell.add(top, BorderLayout.NORTH);
         shell.add(new JScrollPane(gridWrap), BorderLayout.CENTER);
-        JLabel footer = new JLabel("GeniOS Nebula  •  Lanceur système");
-        footer.setForeground(new Color(112, 126, 165));
-        footer.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+        footer.setOpaque(false);
+        JButton backToDesktop = button("← Retour au bureau");
+        backToDesktop.addActionListener(e -> { menu.setVisible(false); showDesktop(); });
+        JButton quickSettings = button("⚙ Paramètres");
+        quickSettings.addActionListener(e -> { menu.setVisible(false); openSettings(); });
+        footer.add(backToDesktop);
+        footer.add(quickSettings);
         shell.add(footer, BorderLayout.SOUTH);
         menu.add(shell);
         menu.setPopupSize(430, 390);
@@ -392,26 +413,116 @@ public final class GeniOSDesktop {
     }
 
     private JInternalFrame createWindow(String id, String title, int width, int height) {
-        JInternalFrame old = windows.get(id);
-        if (old != null && old.isDisplayable()) {
-            old.setVisible(true); try { old.setIcon(false); old.setSelected(true); } catch (Exception ignored) {}
-            return old;
-        }
+        // Every launch creates a separate window, even for the same application.
+        // The logical id is kept only as a prefix for diagnostics/task tracking.
+        final String windowKey = id + "#" + (++windowSequence);
         JInternalFrame w = new JInternalFrame(title, true, true, true, true);
         w.setSize(width,height);
-        int offset = (windows.size()*28)%180;
+        int offset = (int)((windowSequence * 28) % 180);
         w.setLocation(95+offset,55+offset);
         w.getContentPane().setBackground(BG);
         w.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         w.addInternalFrameListener(new InternalFrameAdapter() {
-            @Override public void internalFrameClosed(InternalFrameEvent e) { windows.remove(id); rebuildTaskApps(); }
+            @Override public void internalFrameClosed(InternalFrameEvent e) {
+                windows.remove(windowKey);
+                rebuildTaskApps();
+            }
         });
-        windows.put(id,w);
+        windows.put(windowKey,w);
         desktop.add(w, JLayeredPane.PALETTE_LAYER);
         w.setVisible(true);
         try { w.setSelected(true); } catch (Exception ignored) {}
         rebuildTaskApps();
         return w;
+    }
+
+    private void closeActiveWindowOrShowLauncher() {
+        JInternalFrame active = desktop.getSelectedFrame();
+        if (active != null) {
+            active.dispose();
+            return;
+        }
+        showLauncher();
+    }
+
+    private void showDesktop() {
+        for (JInternalFrame window : new ArrayList<>(windows.values())) {
+            if (!window.isDisplayable()) continue;
+            try { window.setIcon(true); } catch (Exception ignored) { window.setVisible(false); }
+        }
+        desktop.requestFocusInWindow();
+    }
+
+    private void installDesktopContextMenu() {
+        desktop.addMouseListener(new MouseAdapter() {
+            private void showContext(MouseEvent e) {
+                if (!SwingUtilities.isRightMouseButton(e)) return;
+                JPopupMenu context = new JPopupMenu();
+                JMenuItem explorer = new JMenuItem("Ouvrir l’explorateur");
+                explorer.addActionListener(event -> openExplorer(HOME));
+                JMenuItem settings = new JMenuItem("Paramètres");
+                settings.addActionListener(event -> openSettings());
+                JMenuItem wallpaper = new JMenuItem("Changer le fond d’écran");
+                wallpaper.addActionListener(event -> chooseWallpaper());
+                JMenuItem showDesk = new JMenuItem("Retour au bureau");
+                showDesk.addActionListener(event -> showDesktop());
+                context.add(explorer); context.add(settings); context.add(wallpaper);
+                context.addSeparator(); context.add(showDesk);
+                context.show(desktop, e.getX(), e.getY());
+            }
+            @Override public void mousePressed(MouseEvent e) { showContext(e); }
+            @Override public void mouseReleased(MouseEvent e) { showContext(e); }
+        });
+    }
+
+    private static final class BootSplash extends JWindow {
+        BootSplash() {
+            JPanel panel = new JPanel(new BorderLayout(12, 14)) {
+                @Override protected void paintComponent(Graphics graphics) {
+                    super.paintComponent(graphics);
+                    Graphics2D g=(Graphics2D)graphics.create();
+                    g.setPaint(new GradientPaint(0,0,new Color(4,8,24),getWidth(),getHeight(),new Color(35,12,68)));
+                    g.fillRect(0,0,getWidth(),getHeight());
+                    g.setColor(new Color(104,74,220,130));
+                    g.setStroke(new BasicStroke(2.0f));
+                    g.drawArc(getWidth()/2-105,35,210,150,15,150);
+                    g.setColor(new Color(75,210,255,110));
+                    g.drawArc(getWidth()/2-88,52,176,116,15,150);
+                    g.dispose();
+                }
+            };
+            panel.setBorder(new EmptyBorder(24,32,24,32));
+            panel.setOpaque(false);
+            JLabel logo=new JLabel("GENI·OS  /  NEBULA",SwingConstants.CENTER);
+            logo.setForeground(new Color(245,155,255));
+            logo.setFont(new Font("SansSerif",Font.BOLD,25));
+            JLabel status=new JLabel("Préparation de votre espace de travail…",SwingConstants.CENTER);
+            status.setForeground(TEXT);
+            JProgressBar progress=new JProgressBar();
+            progress.setIndeterminate(true);
+            progress.setForeground(new Color(180,75,255));
+            progress.setBackground(new Color(22,28,52));
+            panel.add(logo,BorderLayout.CENTER);
+            panel.add(status,BorderLayout.SOUTH);
+            panel.add(progress,BorderLayout.NORTH);
+            setContentPane(panel);
+            setSize(520,230);
+            setLocationRelativeTo(null);
+            setAlwaysOnTop(true);
+        }
+    }
+
+    private void chooseWallpaper() {
+        JFileChooser fc=new JFileChooser(HOME.resolve("Pictures").toFile());
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Images","png","jpg","jpeg","gif","bmp","webp"));
+        if(fc.showOpenDialog(frame)==JFileChooser.APPROVE_OPTION) {
+            try {
+                Path selected=fc.getSelectedFile().toPath().toRealPath();
+                desktop.setWallpaper(selected);
+                Files.createDirectories(ROOT.resolve("Settings"));
+                Files.writeString(ROOT.resolve("Settings/wallpaper.path"),selected.toString(),StandardCharsets.UTF_8);
+            } catch(Exception ex) { error(ex); }
+        }
     }
     private void rebuildTaskApps() {
         taskApps.removeAll();
@@ -657,18 +768,149 @@ public final class GeniOSDesktop {
     }
 
     private void openSettings() {
-        JInternalFrame w=createWindow("settings","Paramètres GeniOS",650,500);
-        JPanel p=appPanel();JTabbedPane tabs=new JTabbedPane();
-        JPanel system=new JPanel(new GridLayout(0,1,8,8));system.setBackground(BG);
-        system.add(info("Système","GeniOS Nebula — environnement natif Java"));
-        system.add(info("Runtime","Java : "+System.getProperty("java.version")));
+        JInternalFrame w=createWindow("settings","Paramètres GeniOS",900,620);
+        JPanel p=appPanel();
+        JTabbedPane tabs=new JTabbedPane();
+
+        JPanel system=settingsPage();
+        system.add(info("Système","GeniOS Nebula — bureau natif Java"));
+        system.add(info("Version Java",System.getProperty("java.version")));
         system.add(info("Architecture",System.getProperty("os.arch")+" / "+System.getProperty("os.name")));
-        system.add(info("Mémoire",Runtime.getRuntime().maxMemory()/1024/1024+" Mo maximum pour le processus"));
-        JPanel storage=new JPanel(new GridLayout(0,1,8,8));storage.setBackground(BG);
+        system.add(info("Processeurs détectés",Runtime.getRuntime().availableProcessors()+" cœur(s) logique(s)"));
+        system.add(info("Session",System.getenv().getOrDefault("XDG_SESSION_TYPE","X11")+" — utilisateur "+System.getProperty("user.name")));
+        tabs.addTab("Système",new JScrollPane(system));
+
+        JPanel memory=settingsPage();
+        memory.add(info("Mémoire JVM","Utilisée : "+formatSize(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())
+                +" — maximum : "+formatSize(Runtime.getRuntime().maxMemory())));
+        memory.add(info("Mémoire physique",readFirstLine(Paths.get("/proc/meminfo"))));
+        JButton refreshMemory=button("Actualiser les informations");
+        refreshMemory.addActionListener(e->{tabs.setComponentAt(1,new JScrollPane(buildMemoryPage()));});
+        memory.add(refreshMemory);
+        tabs.addTab("Mémoire",new JScrollPane(memory));
+
+        JPanel display=settingsPage();
+        display.add(info("Écran","Résolution et moniteurs détectés par XRandR"));
+        display.add(info("Moniteurs",commandOutput("xrandr","--query")));
+        display.add(info("Conseil","Connectez l’écran externe avant d’ouvrir ces paramètres, puis actualisez."));
+        JButton refreshDisplay=button("Actualiser les écrans");
+        refreshDisplay.addActionListener(e->{display.removeAll();display.add(info("Moniteurs",commandOutput("xrandr","--query")));display.revalidate();display.repaint();});
+        display.add(refreshDisplay);
+        tabs.addTab("Écran",new JScrollPane(display));
+
+        JPanel sound=settingsPage();
+        sound.add(info("Audio",commandOutput("pactl","info")));
+        sound.add(info("Contrôle du son","Le panneau audio apparaît si PulseAudio/PipeWire est installé."));
+        JButton audioPanel=button("Ouvrir le contrôle audio");
+        audioPanel.addActionListener(e->runExternal(List.of("pavucontrol"),"Audio"));
+        sound.add(audioPanel);
+        tabs.addTab("Son",new JScrollPane(sound));
+
+        JPanel network=settingsPage();
+        network.add(info("Réseau",commandOutput("nmcli","general","status")));
+        network.add(info("Wi-Fi",commandOutput("nmcli","radio","wifi")));
+        JPanel networkActions=new JPanel(new FlowLayout(FlowLayout.LEFT));networkActions.setOpaque(false);
+        JButton wifiOn=button("Activer Wi-Fi"),wifiOff=button("Désactiver Wi-Fi"),networkEditor=button("Connexions");
+        wifiOn.addActionListener(e->runExternal(List.of("nmcli","radio","wifi","on"),"Wi-Fi"));
+        wifiOff.addActionListener(e->runExternal(List.of("nmcli","radio","wifi","off"),"Wi-Fi"));
+        networkEditor.addActionListener(e->runExternal(List.of("nm-connection-editor"),"Connexions"));
+        networkActions.add(wifiOn);networkActions.add(wifiOff);networkActions.add(networkEditor);network.add(networkActions);
+        tabs.addTab("Connexion / Wi-Fi",new JScrollPane(network));
+
+        JPanel devices=settingsPage();
+        devices.add(info("Périphériques d’entrée",commandOutput("sh","-c","ls -l /dev/input 2>/dev/null")));
+        devices.add(info("USB",commandOutput("lsusb")));
+        devices.add(info("Bluetooth",commandOutput("bluetoothctl","show")));
+        devices.add(info("Souris","Réglez la vitesse du pointeur ci-dessous. Le réglage est appliqué à la session X11."));
+        JSlider mouseSpeed=new JSlider(0,20,10);mouseSpeed.setMajorTickSpacing(5);mouseSpeed.setPaintTicks(true);mouseSpeed.setPaintLabels(true);
+        mouseSpeed.addChangeListener(e->{if(!mouseSpeed.getValueIsAdjusting())runExternal(List.of("xset","m",String.format(Locale.US,"%.1f",0.5+mouseSpeed.getValue()/20.0),"0"),"Souris");});
+        devices.add(new JLabel("Vitesse du pointeur"));devices.add(mouseSpeed);
+        tabs.addTab("Périphériques",new JScrollPane(devices));
+
+        JPanel personalization=settingsPage();
+        personalization.add(info("Fond d’écran","Choisissez une image personnelle. Les images ajoutées dans votre dossier Pictures/Wallpapers pourront être sélectionnées."));
+        JButton wallpaper=button("Choisir un fond d’écran");
+        wallpaper.addActionListener(e->chooseWallpaper());
+        personalization.add(wallpaper);
+        Path wallpaperFolder=HOME.resolve("Pictures/Wallpapers");
+        if(Files.isDirectory(wallpaperFolder)) {
+            try(DirectoryStream<Path> images=Files.newDirectoryStream(wallpaperFolder)) {
+                for(Path image:images) if(Files.isRegularFile(image)&&image.getFileName().toString().matches("(?i).*\\.(png|jpg|jpeg|bmp|gif|webp)$")) {
+                    JButton pick=button("Utiliser : "+image.getFileName());
+                    pick.addActionListener(e->{try{desktop.setWallpaper(image);Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/wallpaper.path"),image.toString(),StandardCharsets.UTF_8);}catch(Exception ex){error(ex);}});
+                    personalization.add(pick);
+                }
+            } catch(IOException ignored) {}
+        }
+        tabs.addTab("Personnalisation",new JScrollPane(personalization));
+
+        JPanel language=settingsPage();
+        JComboBox<String> languageChoice=new JComboBox<>(new String[]{"Français","English"});
+        String currentLanguage="Français";
+        try { if(Files.exists(ROOT.resolve("Settings/language.txt"))&&Files.readString(ROOT.resolve("Settings/language.txt")).trim().startsWith("en"))currentLanguage="English"; } catch(IOException ignored) {}
+        languageChoice.setSelectedItem(currentLanguage);
+        language.add(info("Langue de l’interface","Le choix sera appliqué au prochain démarrage du système."));
+        JButton saveLanguage=button("Enregistrer la langue");
+        saveLanguage.addActionListener(e->{try{Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/language.txt"),"English".equals(languageChoice.getSelectedItem())?"en":"fr",StandardCharsets.UTF_8);JOptionPane.showMessageDialog(w,"Langue enregistrée. Redémarrez GeniOS pour appliquer le réglage.");}catch(Exception ex){error(ex);}});
+        language.add(languageChoice);language.add(saveLanguage);
+        tabs.addTab("Langue",new JScrollPane(language));
+
+        JPanel sharing=settingsPage();
+        sharing.add(info("Partage","Le panneau central est prêt. Les services de partage réseau et de fichiers doivent être activés dans les prochaines versions."));
+        sharing.add(info("Sécurité","Aucun dossier personnel n’est partagé automatiquement."));
+        tabs.addTab("Partage",new JScrollPane(sharing));
+
+        JPanel apps=settingsPage();
+        apps.add(info("Applications", "Les applications natives et les paquets .MDC sont gérés séparément."));
+        apps.add(info("Jeux .MDC","Le moteur WebView prend en charge les applications HTML/CSS/JavaScript embarquées."));
+        apps.add(info("Performances","Le bureau privilégie la compatibilité logicielle. Les performances 3D dépendent du pilote graphique et de Mesa."));
+        JButton manageApps=button("Gérer les applications .MDC");manageApps.addActionListener(e->openMdcManager());apps.add(manageApps);
+        tabs.addTab("Jeux & applications",new JScrollPane(apps));
+
+        JPanel storage=settingsPage();
         for(File root:File.listRoots())storage.add(info(root.getAbsolutePath(),formatSize(root.getTotalSpace())+" total — "+formatSize(root.getUsableSpace())+" disponible"));
-        JButton wallpaper=button("Choisir un fond d'écran");wallpaper.addActionListener(e->{JFileChooser fc=new JFileChooser();fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Images","png","jpg","jpeg","gif","bmp"));if(fc.showOpenDialog(w)==JFileChooser.APPROVE_OPTION){try{Path selected=fc.getSelectedFile().toPath().toRealPath();desktop.setWallpaper(selected);Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/wallpaper.path"),selected.toString(),StandardCharsets.UTF_8);}catch(Exception ex){error(ex);}}});
-        system.add(wallpaper);
-        tabs.addTab("Système",new JScrollPane(system));tabs.addTab("Stockage",new JScrollPane(storage));p.add(tabs);w.add(p);
+        tabs.addTab("Stockage",new JScrollPane(storage));
+
+        JPanel about=settingsPage();
+        about.add(info("GeniOS Nebula","Bureau natif Java — système live"));
+        about.add(info("Base système","Noyau Linux, Xorg, libinput et runtime Java"));
+        about.add(info("Applications","Applications natives + paquets .MDC"));
+        about.add(info("Projet","GeniOS — Madec"));
+        tabs.addTab("À propos",new JScrollPane(about));
+
+        p.add(tabs,BorderLayout.CENTER);
+        w.setContentPane(p);
+        w.revalidate();w.repaint();
+    }
+
+    private JPanel settingsPage() {
+        JPanel panel=new JPanel();
+        panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));
+        panel.setBackground(BG);
+        panel.setBorder(new EmptyBorder(12,12,12,12));
+        return panel;
+    }
+
+    private JPanel buildMemoryPage() {
+        JPanel page=settingsPage();
+        page.add(info("Mémoire JVM","Utilisée : "+formatSize(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())
+                +" — maximum : "+formatSize(Runtime.getRuntime().maxMemory())));
+        page.add(info("Mémoire physique",readFirstLine(Paths.get("/proc/meminfo"))));
+        return page;
+    }
+
+    private String readFirstLine(Path file) {
+        try { return Files.readAllLines(file).stream().findFirst().orElse("Information indisponible"); }
+        catch(Exception ex) { return "Information indisponible"; }
+    }
+
+    private String commandOutput(String... command) {
+        try {
+            Process process=new ProcessBuilder(command).redirectErrorStream(true).start();
+            if(!process.waitFor(2,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();return "Service indisponible ou délai dépassé.";}
+            String output=new String(process.getInputStream().readAllBytes(),StandardCharsets.UTF_8).trim();
+            return output.isEmpty()?"Aucune information retournée (outil/service absent).":output;
+        } catch(Exception ex) { return "Non disponible : "+ex.getMessage(); }
     }
     private JPanel info(String title,String value){JPanel p=new JPanel(new BorderLayout());p.setBackground(PANEL);p.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,60)),new EmptyBorder(10,12,10,12)));JLabel a=new JLabel(title);a.setForeground(CYAN);JLabel b=new JLabel(value);b.setForeground(TEXT);p.add(a,BorderLayout.NORTH);p.add(b,BorderLayout.CENTER);return p;}
     private void about(){JOptionPane.showMessageDialog(frame,"GeniOS Nebula\nBureau natif Java\nApplications natives + paquets .MDC\n\nLe noyau et les pilotes restent fournis par Linux.","À propos",JOptionPane.INFORMATION_MESSAGE);}
