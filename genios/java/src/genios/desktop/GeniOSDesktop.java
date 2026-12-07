@@ -140,6 +140,7 @@ public final class GeniOSDesktop {
     }
 
     private void start() {
+        loadUIFont();
         BootSplash splash = new BootSplash();
         splash.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Initialisation de la fenêtre principale");
@@ -191,6 +192,16 @@ public final class GeniOSDesktop {
             }
         });
         new javax.swing.Timer(1000, e -> updateClock()).start();
+    }
+
+    private void loadUIFont(){
+        try{
+            Path file=ROOT.resolve("Settings/font.txt");
+            if(Files.isRegularFile(file)){
+                String[] values=Files.readString(file,StandardCharsets.UTF_8).trim().split(",",2);
+                if(values.length==2)applyUIFont(new Font(values[0],Font.PLAIN,Math.max(10,Math.min(24,Integer.parseInt(values[1])))));
+            }
+        }catch(Exception ignored){}
     }
 
     private JPanel buildTaskbar() {
@@ -986,6 +997,37 @@ public final class GeniOSDesktop {
         for(File root:File.listRoots())storage.add(info(root.getAbsolutePath(),formatSize(root.getTotalSpace())+" total — "+formatSize(root.getUsableSpace())+" disponible"));
         tabs.addTab("Stockage",new JScrollPane(storage));
 
+        JPanel typography=settingsPage();
+        String[] fontFamilies=GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        JComboBox<String> fontFamily=new JComboBox<>(fontFamilies);
+        JSlider fontSize=new JSlider(10,24,14);fontSize.setMajorTickSpacing(2);fontSize.setPaintTicks(true);fontSize.setPaintLabels(true);
+        String savedFamily="SansSerif";int savedSize=14;
+        try{
+            Path fontFile=ROOT.resolve("Settings/font.txt");
+            if(Files.isRegularFile(fontFile)){
+                String[] values=Files.readString(fontFile,StandardCharsets.UTF_8).trim().split(",",2);
+                if(values.length>0)savedFamily=values[0];
+                if(values.length>1)savedSize=Integer.parseInt(values[1]);
+            }
+        }catch(Exception ignored){}
+        fontFamily.setSelectedItem(savedFamily);fontSize.setValue(Math.max(10,Math.min(24,savedSize)));
+        typography.add(info("Police de l’interface","Choisissez la famille et la taille du texte dans les fenêtres et menus GeniOS."));
+        typography.add(new JLabel("Famille de police"));typography.add(fontFamily);
+        typography.add(new JLabel("Taille : "+fontSize.getValue()+" pt"));typography.add(fontSize);
+        JButton applyFont=button("Appliquer et enregistrer");
+        applyFont.addActionListener(e->{
+            String family=(String)fontFamily.getSelectedItem();int size=fontSize.getValue();
+            try{
+                Files.createDirectories(ROOT.resolve("Settings"));
+                Files.writeString(ROOT.resolve("Settings/font.txt"),family+","+size,StandardCharsets.UTF_8);
+                applyUIFont(new Font(family,Font.PLAIN,size));
+                JOptionPane.showMessageDialog(w,"Police appliquée et enregistrée.");
+            }catch(Exception ex){error(ex);}
+        });
+        fontSize.addChangeListener(e->typography.getComponent(2).setVisible(true));
+        typography.add(applyFont);
+        tabs.addTab("Police & texte",new JScrollPane(typography));
+
         JPanel about=settingsPage();
         about.add(info("GeniOS Nebula","Bureau natif Java — système live"));
         about.add(info("Base système","Noyau Linux, Xorg, libinput et runtime Java"));
@@ -993,9 +1035,44 @@ public final class GeniOSDesktop {
         about.add(info("Projet","GeniOS — Madec"));
         tabs.addTab("À propos",new JScrollPane(about));
 
-        p.add(tabs,BorderLayout.CENTER);
+        JPanel cards=new JPanel(new GridLayout(0,3,12,12));
+        cards.setBackground(BG);cards.setBorder(new EmptyBorder(14,14,14,14));
+        for(int i=0;i<tabs.getTabCount();i++){
+            final int index=i;String title=tabs.getTitleAt(i);
+            JButton card=new JButton("<html><div style='font-size:27px;color:#8ee7ff'>"+settingsGlyph(title)
+                    +"</div><div style='font-size:13px;color:#f1edff'>"+title+"</div></html>");
+            card.setPreferredSize(new Dimension(190,112));card.setBackground(PANEL2);card.setForeground(TEXT);
+            card.setFocusPainted(false);card.setBorder(new CompoundBorder(new LineBorder(new Color(110,90,210,150),1,true),new EmptyBorder(14,8,14,8)));
+            card.addActionListener(e->{
+                JInternalFrame detail=createWindow("settings-page:"+title,title,760,520);
+                JPanel page=new JPanel(new BorderLayout());page.setBackground(BG);
+                page.add(tabs.getComponentAt(index),BorderLayout.CENTER);
+                detail.setContentPane(page);detail.revalidate();detail.repaint();
+            });
+            cards.add(card);
+        }
+        p.add(new JScrollPane(cards),BorderLayout.CENTER);
         w.setContentPane(p);
         w.revalidate();w.repaint();
+    }
+
+    private String settingsGlyph(String title){
+        if(title.contains("Système"))return "◈";if(title.contains("Mémoire")||title.contains("Stockage"))return "▤";
+        if(title.contains("Écran"))return "▣";if(title.contains("Son"))return "♫";
+        if(title.contains("Connexion"))return "⌁";if(title.contains("Périphériques"))return "⌘";
+        if(title.contains("Personnalisation"))return "✧";if(title.contains("Langue"))return "文";
+        if(title.contains("Partage"))return "⇄";if(title.contains("applications"))return "◇";
+        if(title.contains("Police"))return "Aa";return "✦";
+    }
+
+    private void applyUIFont(Font font){
+        UIDefaults defaults=UIManager.getLookAndFeelDefaults();
+        for(Object key:Collections.list(defaults.keys())){
+            Object value=defaults.get(key);
+            if(value instanceof Font old)defaults.put(key,new Font(font.getFamily(),old.getStyle(),font.getSize()));
+        }
+        SwingUtilities.updateComponentTreeUI(frame);
+        for(JInternalFrame window:windows.values())SwingUtilities.updateComponentTreeUI(window);
     }
 
     private JPanel settingsPage() {
