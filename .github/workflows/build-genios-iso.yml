@@ -814,7 +814,7 @@ jobs:
           grep -q 'Interactive terminal is intentionally disabled on normal boots' genios/init/genios-init.sh
           grep -q 'genios.recovery=1' genios/init/genios-init.sh
           grep -q 'genios.nogui=1' genios/init/genios-init.sh
-          grep -q 'No automatic terminal fallback' genios/desktop/genios-graphical-session.sh
+          grep -q 'No automatic terminal fallback' genios/init/genios-init.sh
 
           # Boot the generated ISO in QEMU and verify that PID 1 reaches
           # the GeniOS console. The timeout is expected because the menu waits
