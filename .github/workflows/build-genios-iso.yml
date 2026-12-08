@@ -45,6 +45,8 @@ jobs:
             ca-certificates \
             busybox-static \
             usbutils \
+            joystick \
+            evtest \
             bluez \
             network-manager \
             x11-xserver-utils \
