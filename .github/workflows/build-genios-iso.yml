@@ -44,6 +44,10 @@ jobs:
             curl \
             ca-certificates \
             busybox-static \
+            usbutils \
+            bluez \
+            network-manager \
+            x11-xserver-utils \
             linux-image-generic \
             qemu-system-x86 \
             apt-rdepends \
