@@ -756,8 +756,11 @@ jobs:
           echo "Outils de diagnostic intégrés à l’initramfs : OK"
 
           cat << 'EOF' > work/iso/boot/grub/grub.cfg
+          # Normal users boot straight into Nebula. Recovery and diagnostics
+          # remain available through the hidden GRUB menu when explicitly requested.
           set default=0
-          set timeout=5
+          set timeout_style=hidden
+          set timeout=0
 
           menuentry "GeniOS (Boot PC)" {
               linux /boot/vmlinuz init=/init rdinit=/init console=tty0 clearcpuid=avx,avx2,sse4_2 noxsave quiet splash
@@ -846,7 +849,8 @@ jobs:
           sed -i '/^terminal_input serial/a terminal_output serial' work/iso-gui-qemu/boot/grub/grub.cfg
           grub-mkrescue -o GeniOS-gui-qemu.iso work/iso-gui-qemu
           set +e
-          timeout 90s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga virtio \
+          # Java 21/AWT startup is slow under QEMU TCG; allow a longer boot window.
+          timeout 180s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga virtio \
             -device qemu-xhci -device usb-kbd -device usb-tablet \
             -cdrom GeniOS-gui-qemu.iso -boot d -display vnc=:1 -serial stdio -monitor none -no-reboot \
             > gui-qemu-boot.log 2>&1
