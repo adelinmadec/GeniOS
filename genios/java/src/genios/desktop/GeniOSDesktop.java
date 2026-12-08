@@ -7,6 +7,7 @@ import javax.swing.filechooser.FileSystemView;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.Point2D;
+import java.awt.datatransfer.*;
 import java.io.*;
 import javax.sound.sampled.*;
 import java.nio.charset.StandardCharsets;
@@ -202,6 +203,7 @@ public final class GeniOSDesktop {
         desktop.setOpaque(true);
         installDesktopContextMenu();
         desktop.setLayout(null);
+        installDesktopDropTarget();
         frame.setContentPane(new JPanel(new BorderLayout()) {{
             setBackground(BG);
             add(desktop, BorderLayout.CENTER);
@@ -291,6 +293,7 @@ public final class GeniOSDesktop {
             JButton icon=dockIconButton((String)entry[0],(String)entry[1]);
             Runnable action=(Runnable)entry[2];
             icon.addActionListener(e->action.run());
+            installAppDragSource(icon, (String)entry[1]);
             icons.add(icon);
         }
 
@@ -577,6 +580,7 @@ public final class GeniOSDesktop {
                 tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 Runnable action = (Runnable) app[2];
                 tile.addActionListener(e -> { menu.setVisible(false); action.run(); });
+                installAppDragSource(tile, name);
                 grid.add(tile);
             }
             if (grid.getComponentCount() == 0) {
@@ -743,6 +747,137 @@ public final class GeniOSDesktop {
         desktop.requestFocusInWindow();
     }
 
+    private void installAppDragSource(JComponent source, String appName) {
+        source.setTransferHandler(new TransferHandler() {
+            @Override protected Transferable createTransferable(JComponent component) {
+                return new StringSelection("GENIOS_APP:" + appName);
+            }
+            @Override public int getSourceActions(JComponent component) { return COPY; }
+        });
+        source.addMouseMotionListener(new MouseMotionAdapter() {
+            private Point pressed;
+            @Override public void mouseDragged(MouseEvent event) {
+                if (pressed == null) pressed = event.getPoint();
+                if ((event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+                    source.getTransferHandler().exportAsDrag(source, event, TransferHandler.COPY);
+                    pressed = null;
+                }
+            }
+        });
+        source.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent event) { ((JComponent)event.getSource()).putClientProperty("genios.drag.origin", event.getPoint()); }
+        });
+    }
+
+    private void installDesktopDropTarget() {
+        desktop.setTransferHandler(new TransferHandler() {
+            @Override public boolean canImport(TransferSupport support) {
+                return support.isDataFlavorSupported(DataFlavor.stringFlavor);
+            }
+            @Override public boolean importData(TransferSupport support) {
+                if (!canImport(support)) return false;
+                try {
+                    String value = (String)support.getTransferable().getTransferData(DataFlavor.stringFlavor);
+                    if (!value.startsWith("GENIOS_APP:")) return false;
+                    String appName = value.substring("GENIOS_APP:".length());
+                    Point point = support.isDrop() ? support.getDropLocation().getDropPoint()
+                            : new Point(45, 45);
+                    addDesktopAppShortcut(appName, point);
+                    return true;
+                } catch (Exception error) {
+                    error.printStackTrace(System.err);
+                    return false;
+                }
+            }
+        });
+    }
+
+    private void addDesktopAppShortcut(String appName, Point point) {
+        Runnable action = appAction(appName);
+        if (action == null) return;
+        JButton shortcut = new JButton("<html><div style='font-size:25px'>✦</div><div>"
+                + appName + "</div></html>");
+        shortcut.setForeground(TEXT);
+        shortcut.setBackground(new Color(13, 23, 46, 225));
+        shortcut.setOpaque(true);
+        shortcut.setFocusPainted(false);
+        shortcut.setBorder(new CompoundBorder(new LineBorder(new Color(90, 150, 220, 130), 1, true),
+                new EmptyBorder(7, 8, 7, 8)));
+        shortcut.setHorizontalTextPosition(SwingConstants.CENTER);
+        shortcut.setVerticalTextPosition(SwingConstants.CENTER);
+        shortcut.setBounds(Math.max(8, Math.min(point.x - 48, desktop.getWidth() - 112)),
+                Math.max(8, Math.min(point.y - 35, desktop.getHeight() - 105)), 104, 82);
+        shortcut.setToolTipText("Ouvrir " + appName);
+        shortcut.addActionListener(e -> action.run());
+        shortcut.setComponentPopupMenu(desktopShortcutMenu(shortcut, appName));
+        desktop.add(shortcut, JLayeredPane.DEFAULT_LAYER);
+        desktop.revalidate();
+        desktop.repaint();
+    }
+
+    private JPopupMenu desktopShortcutMenu(JButton shortcut, String appName) {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem open = new JMenuItem("Ouvrir");
+        open.addActionListener(e -> shortcut.doClick());
+        JMenuItem remove = new JMenuItem("Retirer du bureau");
+        remove.addActionListener(e -> { desktop.remove(shortcut); desktop.repaint(); });
+        menu.add(open);
+        menu.add(remove);
+        return menu;
+    }
+
+    private Runnable appAction(String name) {
+        switch (name) {
+            case "Fichiers": case "Explorateur": return () -> openExplorer(HOME);
+            case "Applications MDC": return this::openMdcManager;
+            case "Documents": return () -> openExplorer(HOME.resolve("Documents"));
+            case "Téléchargements": return () -> openExplorer(HOME.resolve("Downloads"));
+            case "Images": return () -> openExplorer(HOME.resolve("Pictures"));
+            case "Musique": return () -> openExplorer(HOME.resolve("Music"));
+            case "Vidéos": return () -> openExplorer(HOME.resolve("Videos"));
+            case "Terminal": return this::openTerminal;
+            case "Paramètres": return this::openSettings;
+            case "À propos": return this::about;
+            default: return null;
+        }
+    }
+
+    private void createHomeEntry(boolean directory) {
+        String prompt = directory ? "Nom du nouveau dossier :" : "Nom du nouveau fichier (ex. notes.txt) :";
+        String name = JOptionPane.showInputDialog(frame, prompt);
+        if (name == null || name.isBlank()) return;
+        try {
+            Files.createDirectories(HOME);
+            Path base = HOME.toRealPath();
+            Path target = base.resolve(name.trim()).normalize();
+            if (!base.equals(target.getParent()) || name.contains("/") || name.indexOf((char)92) >= 0
+                    || name.equals(".") || name.equals(".."))
+                throw new IOException("Nom invalide.");
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Un élément portant ce nom existe déjà.");
+            if (directory) Files.createDirectory(target); else Files.createFile(target);
+            openExplorer(base);
+        } catch (Exception error) { error(error); }
+    }
+
+    private void pasteIntoHome() {
+        if (clipboardPaths.isEmpty()) return;
+        try {
+            Files.createDirectories(HOME);
+            Path destination = HOME.toRealPath();
+            for (Path original : new ArrayList<>(clipboardPaths)) {
+                Path source = original.toRealPath();
+                if (!safePath(source)) throw new IOException("Source non autorisée.");
+                Path target = destination.resolve(source.getFileName()).normalize();
+                if (!target.getParent().equals(destination) || Files.exists(target))
+                    throw new IOException("Destination déjà utilisée : " + target.getFileName());
+                if (clipboardCut) Files.move(source, target); else copyTree(source, target);
+            }
+            if (clipboardCut) clipboardPaths.clear();
+            openExplorer(destination);
+        } catch (Exception error) { error(error); }
+    }
+
     private void installDesktopContextMenu() {
         desktop.addMouseListener(new MouseAdapter() {
             private void showContext(MouseEvent e) {
@@ -754,9 +889,18 @@ public final class GeniOSDesktop {
                 settings.addActionListener(event -> openSettings());
                 JMenuItem wallpaper = new JMenuItem("Changer le fond d’écran");
                 wallpaper.addActionListener(event -> chooseWallpaper());
-                JMenuItem showDesk = new JMenuItem("Retour au bureau");
+                JMenuItem newFolder = new JMenuItem("Nouveau dossier");
+                newFolder.addActionListener(event -> createHomeEntry(true));
+                JMenuItem newFile = new JMenuItem("Nouveau fichier");
+                newFile.addActionListener(event -> createHomeEntry(false));
+                JMenuItem paste = new JMenuItem("Coller");
+                paste.setEnabled(!clipboardPaths.isEmpty());
+                paste.addActionListener(event -> pasteIntoHome());
+                JMenuItem showDesk = new JMenuItem("Afficher le bureau");
                 showDesk.addActionListener(event -> showDesktop());
-                context.add(explorer); context.add(settings); context.add(wallpaper);
+                context.add(explorer);
+                context.add(newFolder); context.add(newFile); context.add(paste);
+                context.addSeparator(); context.add(settings); context.add(wallpaper);
                 context.addSeparator(); context.add(showDesk);
                 context.show(desktop, e.getX(), e.getY());
             }
@@ -892,9 +1036,45 @@ public final class GeniOSDesktop {
             cut.addActionListener(e->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;status.setText(clipboardPaths.size()+" élément(s) à déplacer");});
             paste.addActionListener(e->paste());open.addActionListener(e->openSelected());properties.addActionListener(e->showProperties());
             selectAll.addActionListener(e->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
-            list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}});
+            list.addMouseListener(new MouseAdapter(){
+                public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();}
+                public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}
+                public void mouseReleased(MouseEvent e){if(SwingUtilities.isRightMouseButton(e) && !e.isPopupTrigger()){} }
+            });
+            list.setTransferHandler(new TransferHandler(){
+                @Override public int getSourceActions(JComponent component){return COPY_OR_MOVE;}
+                @Override protected Transferable createTransferable(JComponent component){
+                    List<Path> selected=list.getSelectedValuesList();
+                    List<File> files=new ArrayList<>();
+                    for(Path path:selected)files.add(path.toFile());
+                    return new java.awt.datatransfer.Transferable(){
+                        public DataFlavor[] getTransferDataFlavors(){return new DataFlavor[]{DataFlavor.javaFileListFlavor};}
+                        public boolean isDataFlavorSupported(DataFlavor flavor){return DataFlavor.javaFileListFlavor.equals(flavor);}
+                        public Object getTransferData(DataFlavor flavor)throws UnsupportedFlavorException{
+                            if(!isDataFlavorSupported(flavor))throw new UnsupportedFlavorException(flavor);
+                            return files;
+                        }
+                    };
+                }
+            });
+            list.addMouseMotionListener(new MouseMotionAdapter(){
+                @Override public void mouseDragged(MouseEvent e){
+                    if((e.getModifiersEx()&InputEvent.BUTTON1_DOWN_MASK)!=0)
+                        list.getTransferHandler().exportAsDrag(list,e,TransferHandler.COPY_OR_MOVE);
+                }
+            });
             view.addActionListener(e->{list.setLayoutOrientation(view.getSelectedIndex()==0?JList.HORIZONTAL_WRAP:JList.VERTICAL);list.setVisibleRowCount(view.getSelectedIndex()==0?0:-1);});
             category.addActionListener(e->applyCategory());
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl N"),"new-file");
+            list.getActionMap().put("new-file",new AbstractAction(){public void actionPerformed(ActionEvent e){createEntry(false);}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl shift N"),"new-folder");
+            list.getActionMap().put("new-folder",new AbstractAction(){public void actionPerformed(ActionEvent e){createEntry(true);}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl C"),"copy-files");
+            list.getActionMap().put("copy-files",new AbstractAction(){public void actionPerformed(ActionEvent e){clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl X"),"cut-files");
+            list.getActionMap().put("cut-files",new AbstractAction(){public void actionPerformed(ActionEvent e){clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl V"),"paste-files");
+            list.getActionMap().put("paste-files",new AbstractAction(){public void actionPerformed(ActionEvent e){paste();}});
             navigate(start);
         }
         private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();}catch(Exception ex){status.setText(ex.getMessage());}}
@@ -934,7 +1114,33 @@ public final class GeniOSDesktop {
             }catch(Exception ex){error(ex);}
         }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
-        private void context(int x,int y){JPopupMenu m=new JPopupMenu();for(String a:List.of("Ouvrir","Copier","Couper","Renommer","Propriétés","Supprimer")){JMenuItem i=new JMenuItem(a);i.addActionListener(e->{switch(a){case "Ouvrir":openSelected();break;case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;case "Renommer":renameSelected();break;case "Propriétés":showProperties();break;case "Supprimer":deleteSelected();break;}});m.add(i);}m.show(list,x,y);}
+        private void context(int x,int y){
+            int row=list.locationToIndex(new Point(x,y));
+            if(row>=0 && list.getCellBounds(row,row)!=null && list.getCellBounds(row,row).contains(x,y)
+                    && !list.isSelectedIndex(row)) list.setSelectedIndex(row);
+            JPopupMenu m=new JPopupMenu();
+            JMenuItem newFolder=new JMenuItem("Nouveau dossier");
+            newFolder.addActionListener(e->createEntry(true));
+            JMenuItem newFile=new JMenuItem("Nouveau fichier");
+            newFile.addActionListener(e->createEntry(false));
+            m.add(newFolder);m.add(newFile);m.addSeparator();
+            for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés","Supprimer")){
+                JMenuItem i=new JMenuItem(a);
+                if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Supprimer")) i.setEnabled(!list.isSelectionEmpty());
+                if(a.equals("Coller"))i.setEnabled(!clipboardPaths.isEmpty());
+                i.addActionListener(e->{switch(a){
+                    case "Ouvrir":openSelected();break;
+                    case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;
+                    case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;
+                    case "Coller":paste();break;
+                    case "Renommer":renameSelected();break;
+                    case "Propriétés":showProperties();break;
+                    case "Supprimer":deleteSelected();break;
+                }});
+                m.add(i);
+            }
+            m.show(list,x,y);
+        }
     }
 
     private boolean isUserVisibleEntry(Path path){
