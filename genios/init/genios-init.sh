@@ -60,6 +60,22 @@ SYS_STATUS=$?
 [ "$SYS_STATUS" -eq 0 ] && boot_ok "/sys disponible" || boot_warn "Montage /sys en échec"
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
 mkdir -p /dev/input /run/udev
+# /dev/null is a required character device. Repair it before any service or
+# redirection starts; a regular file or wrong major/minor breaks shell scripts.
+if [ ! -c /dev/null ] || [ "$(stat -c '%t:%T' /dev/null 2>/dev/null)" != "1:3" ]; then
+    rm -f /dev/null
+    if command -v mknod >/dev/null 2>&1; then
+        mknod -m 666 /dev/null c 1 3 2>>"$BOOT_LOG" || true
+    elif [ -x /bin/busybox ]; then
+        /bin/busybox mknod -m 666 /dev/null c 1 3 2>>"$BOOT_LOG" || true
+    fi
+fi
+if [ -c /dev/null ] && [ "$(stat -c '%t:%T' /dev/null 2>/dev/null)" = "1:3" ]; then
+    chmod 666 /dev/null 2>/dev/null || true
+    boot_ok "/dev/null (périphérique 1:3) vérifié"
+else
+    boot_error "Impossible de restaurer /dev/null ; les commandes système peuvent échouer"
+fi
 [ -c /dev/console ] && boot_ok "Console noyau disponible" || boot_warn "/dev/console absent"
 
 # Start udev before Xorg: libinput relies on udev device discovery and metadata.
@@ -158,6 +174,27 @@ if [ -d /usr/share/genios/wallpapers ]; then
 fi
 
 boot_step "Détection du matériel et des pilotes"
+# Start the system D-Bus and optional hardware managers used by the settings UI.
+# The live image is not systemd-based, so launch the daemons directly.
+if command -v dbus-daemon >/dev/null 2>&1 && [ ! -S /run/dbus/system_bus_socket ]; then
+    mkdir -p /run/dbus
+    dbus-daemon --system --fork >>"$BOOT_LOG" 2>&1 || boot_warn "D-Bus n'a pas démarré"
+fi
+if command -v NetworkManager >/dev/null 2>&1; then
+    NetworkManager --no-daemon >>/opt/genios/Cache/network-manager.log 2>&1 &
+    echo $! >/run/genios-network-manager.pid
+    boot_log "NetworkManager lancé"
+else
+    boot_warn "NetworkManager absent : Wi-Fi non géré par nmcli"
+fi
+if command -v bluetoothd >/dev/null 2>&1; then
+    bluetoothd --nodetach >>/opt/genios/Cache/bluetooth.log 2>&1 &
+    echo $! >/run/genios-bluetooth.pid
+    boot_log "Service Bluetooth lancé"
+else
+    boot_warn "bluetoothd absent : Bluetooth indisponible"
+fi
+
 # 2.5 Detect laptop hardware and request matching kernel drivers.
 # Missing optional modules are logged, never fatal to boot.
 if [ -x /usr/local/bin/genios-hardware-init.sh ]; then
