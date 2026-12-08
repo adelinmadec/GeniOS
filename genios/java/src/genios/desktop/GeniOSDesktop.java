@@ -777,20 +777,38 @@ public final class GeniOSDesktop {
     private void installDesktopDropTarget() {
         desktop.setTransferHandler(new TransferHandler() {
             @Override public boolean canImport(TransferSupport support) {
-                return support.isDataFlavorSupported(DataFlavor.stringFlavor);
+                return support.isDataFlavorSupported(DataFlavor.stringFlavor)
+                        || support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
             }
             @Override public boolean importData(TransferSupport support) {
                 if (!canImport(support)) return false;
                 try {
-                    String value = (String)support.getTransferable().getTransferData(DataFlavor.stringFlavor);
-                    if (!value.startsWith("GENIOS_APP:")) return false;
-                    String appName = value.substring("GENIOS_APP:".length());
-                    Point point = support.isDrop() ? support.getDropLocation().getDropPoint()
-                            : new Point(45, 45);
-                    addDesktopAppShortcut(appName, point);
+                    if (support.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+                        String value = (String)support.getTransferable().getTransferData(DataFlavor.stringFlavor);
+                        if (!value.startsWith("GENIOS_APP:")) return false;
+                        String appName = value.substring("GENIOS_APP:".length());
+                        Point point = support.isDrop() ? support.getDropLocation().getDropPoint()
+                                : new Point(45, 45);
+                        addDesktopAppShortcut(appName, point);
+                        return true;
+                    }
+                    Files.createDirectories(HOME);
+                    Path destination = HOME.toRealPath();
+                    @SuppressWarnings("unchecked")
+                    List<File> files = (List<File>)support.getTransferable()
+                            .getTransferData(DataFlavor.javaFileListFlavor);
+                    boolean move = support.isDrop() && support.getDropAction() == MOVE;
+                    for (File file : files) {
+                        Path source = file.toPath().toRealPath();
+                        if (!safePath(source)) throw new IOException("Source non autorisée.");
+                        Path target = destination.resolve(source.getFileName()).normalize();
+                        if (!target.getParent().equals(destination) || Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+                            throw new IOException("Un élément existe déjà sur le bureau : " + target.getFileName());
+                        if (move) Files.move(source, target); else copyTree(source, target);
+                    }
                     return true;
                 } catch (Exception error) {
-                    error.printStackTrace(System.err);
+                    error(error);
                     return false;
                 }
             }
