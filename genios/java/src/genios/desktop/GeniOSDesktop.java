@@ -637,12 +637,14 @@ public final class GeniOSDesktop {
     }
 
     private void closeActiveWindowOrShowLauncher() {
+        // Alt+F4 closes only an actual application window. It must never open
+        // the half-circle launcher: that launcher is reserved for its own click.
         JInternalFrame active = desktop.getSelectedFrame();
-        if (active != null) {
+        if (active != null && active.isDisplayable()) {
             active.dispose();
-            return;
+        } else {
+            desktop.requestFocusInWindow();
         }
-        showLauncher();
     }
 
     private void showDesktop() {
