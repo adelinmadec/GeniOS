@@ -20,9 +20,13 @@ APPS_DIR = os.path.join(GENIOS_ROOT, "Applications")
 CACHE_DIR = os.path.join(GENIOS_ROOT, "Cache", "MDC")
 SETTINGS_DIR = os.path.join(GENIOS_ROOT, "Settings")
 STARTUP_FILE = os.path.join(SETTINGS_DIR, "startup.cfg")
-MAX_ARCHIVE_FILES = 2000
-MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
-MAX_FILE_BYTES = 128 * 1024 * 1024
+# Large native games (for example Xonotic) must fit in one offline .MDC.
+# Limits remain finite to protect the installer from ZIP bombs and disk exhaustion.
+MAX_ARCHIVE_FILES = 20000
+MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024
+MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 1000
+MIN_FREE_SPACE_BYTES = 256 * 1024 * 1024
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$")
 
 
@@ -120,7 +124,7 @@ def validate_archive(archive_path):
             total += info.file_size
             if total > MAX_ARCHIVE_BYTES:
                 raise ValueError("Archive trop volumineuse après décompression.")
-            if info.compress_size and info.file_size > info.compress_size * 250:
+            if info.compress_size and info.file_size > info.compress_size * MAX_COMPRESSION_RATIO:
                 raise ValueError(f"Taux de compression anormal : {raw}")
         bad = archive.testzip()
         if bad:
@@ -147,6 +151,10 @@ def install_mdc(source_path):
         return False
 
     destination = os.path.join(APPS_DIR, name + ".MDC")
+    required_space = os.path.getsize(source) + MIN_FREE_SPACE_BYTES
+    if shutil.disk_usage(APPS_DIR).free < required_space:
+        print("Installation refusée : espace disque insuffisant pour copier le paquet complet.")
+        return False
     fd, temporary = tempfile.mkstemp(prefix=".install-", suffix=".MDC", dir=APPS_DIR)
     os.close(fd)
     try:
@@ -208,6 +216,14 @@ def safe_extract(archive_path, destination):
     validate_archive(archive_path)
     parent = os.path.dirname(destination)
     os.makedirs(parent, exist_ok=True)
+    with zipfile.ZipFile(archive_path, "r") as package:
+        expanded_bytes = sum(item.file_size for item in package.infolist())
+    required_space = expanded_bytes + MIN_FREE_SPACE_BYTES
+    if shutil.disk_usage(parent).free < required_space:
+        raise OSError(
+            "Espace disque insuffisant pour préparer cette application .MDC "
+            f"({expanded_bytes / (1024 ** 3):.2f} Gio nécessaires, hors réserve)."
+        )
     temporary = tempfile.mkdtemp(prefix=".mdc-extract-", dir=parent)
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
@@ -222,7 +238,10 @@ def safe_extract(archive_path, destination):
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with archive.open(info, "r") as source, open(target, "xb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
-                os.chmod(target, 0o644)
+                # Preserve executable bits for native Linux game binaries and scripts,
+                # while never preserving setuid/setgid or other privileged mode bits.
+                source_mode = (info.external_attr >> 16) & 0xFFFF
+                os.chmod(target, 0o755 if source_mode & 0o111 else 0o644)
         if os.path.isdir(destination):
             shutil.rmtree(destination)
         os.replace(temporary, destination)
