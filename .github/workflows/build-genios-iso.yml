@@ -852,7 +852,7 @@ jobs:
             > gui-qemu-boot.log 2>&1
           GUI_QEMU_STATUS=$?
           set -e
-          if ! grep -q "Démarrage du bureau natif Java GeniOS" gui-qemu-boot.log; then
+          if ! grep -Fq "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "QEMU n'a pas atteint le lancement du bureau graphique."
             exit 1
