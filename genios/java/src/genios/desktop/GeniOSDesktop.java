@@ -1734,8 +1734,9 @@ public final class GeniOSDesktop {
 
     private boolean safePath(Path p) {
         Path n=p.toAbsolutePath().normalize();
-        return n.startsWith(HOME.toAbsolutePath().normalize()) || n.startsWith(Paths.get("/mnt/storage")) ||
-               n.startsWith(Paths.get("/media"));
+        return n.startsWith(HOME.toAbsolutePath().normalize()) ||
+               n.startsWith(APPS.toAbsolutePath().normalize()) ||
+               n.startsWith(Paths.get("/mnt/storage")) || n.startsWith(Paths.get("/media"));
     }
     private void openTerminal() {
         JInternalFrame w=createWindow("terminal","Terminal GeniOS",760,480);
