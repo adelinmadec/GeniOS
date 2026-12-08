@@ -88,7 +88,7 @@ if [ -n "$UDEV_DAEMON" ]; then
     "$UDEV_DAEMON" --daemon 2>>"$BOOT_LOG" || boot_warn "udevd n'a pas démarré correctement"
     # Explicitly load both legacy laptop PS/2 and USB HID input stacks.
     # Many older laptops expose the touchpad through psmouse/i8042 rather than USB.
-    for module in i8042 atkbd psmouse serio_raw evdev usbhid hid_generic hid_multitouch; do
+    for module in i8042 atkbd psmouse serio_raw evdev joydev usbhid hid_generic hid_multitouch xpad hid_playstation hid_nintendo ff_memless; do
         if command -v modprobe >/dev/null 2>&1; then
             modprobe "$module" >>"$BOOT_LOG" 2>&1 || true
         fi
@@ -103,8 +103,15 @@ if [ -n "$UDEV_DAEMON" ]; then
 else
     boot_warn "udevd absent : les périphériques souris/clavier peuvent ne pas être détectés"
 fi
+# Make sure the legacy joystick API is available for SDL games and the native tester.
+if command -v modprobe >/dev/null 2>&1; then
+    modprobe joydev >>"$BOOT_LOG" 2>&1 || boot_warn "Pilote joydev indisponible : certains jeux ne verront pas /dev/input/js*"
+    modprobe xpad >>"$BOOT_LOG" 2>&1 || true
+    modprobe hid_playstation >>"$BOOT_LOG" 2>&1 || true
+    modprobe hid_nintendo >>"$BOOT_LOG" 2>&1 || true
+fi
 INPUT_COUNT=0
-for node in /dev/input/event* /dev/input/mice; do
+for node in /dev/input/event* /dev/input/js* /dev/input/mice; do
     if [ -e "$node" ]; then
         boot_log "Périphérique d'entrée détecté : $node"
         printf "${GREEN}[INPUT] Périphérique d'entrée détecté : %s${RESET}\\n" "$node"
