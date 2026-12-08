@@ -287,7 +287,8 @@ public final class GeniOSDesktop {
             {"▱","Images",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
             {"♫","Musique",(Runnable)()->openExplorer(HOME.resolve("Music"))},
             {"▶","Vidéos",(Runnable)()->openExplorer(HOME.resolve("Videos"))},
-            {"⌘","Terminal",(Runnable)this::openTerminal}
+            {"⌘","Terminal",(Runnable)this::openTerminal},
+            {"🎮","Manettes",(Runnable)this::openGamepadSettings}
         };
         for(Object[] entry:entries){
             JButton icon=dockIconButton((String)entry[0],(String)entry[1]);
@@ -555,6 +556,7 @@ public final class GeniOSDesktop {
                 {"▤", "Documents", (Runnable) () -> openExplorer(HOME.resolve("Documents"))},
                 {"⬇", "Téléchargements", (Runnable) () -> openExplorer(HOME.resolve("Downloads"))},
                 {"⌘", "Terminal", (Runnable) this::openTerminal},
+                {"🎮", "Manettes", (Runnable) this::openGamepadSettings},
                 {"✦", "À propos", (Runnable) this::about}
         };
 
@@ -859,6 +861,7 @@ public final class GeniOSDesktop {
             case "Musique": return () -> openExplorer(HOME.resolve("Music"));
             case "Vidéos": return () -> openExplorer(HOME.resolve("Videos"));
             case "Terminal": return this::openTerminal;
+            case "Manettes": return this::openGamepadSettings;
             case "Paramètres": return this::openSettings;
             case "À propos": return this::about;
             default: return null;
@@ -1516,6 +1519,79 @@ public final class GeniOSDesktop {
         } catch(Exception ex){error(ex);}
     }
 
+    private void openGamepadSettings() {
+        JInternalFrame window=createWindow("gamepads","Manettes — configuration de jeu",820,590);
+        JPanel root=appPanel();root.setLayout(new BorderLayout(12,12));
+        JPanel header=settingsPage();
+        header.add(info("MANETTES / GAME INPUT","Connectez une manette USB ou Bluetooth. GeniOS détecte les contrôleurs exposés par Linux."));
+        header.add(info("Compatibilité","Manettes USB, Xbox, PlayStation et contrôleurs Bluetooth compatibles avec les pilotes Linux evdev/joystick. La compatibilité réelle dépend du pilote."));
+        root.add(header,BorderLayout.NORTH);
+        DefaultListModel<String> devicesModel=new DefaultListModel<>();
+        JList<String> devices=new JList<>(devicesModel);devices.setBackground(PANEL);devices.setForeground(TEXT);
+        JTextArea monitor=new JTextArea("Sélectionnez une manette puis cliquez sur « Tester les boutons ».");
+        monitor.setEditable(false);monitor.setBackground(PANEL);monitor.setForeground(TEXT);
+        monitor.setFont(new Font(Font.MONOSPACED,Font.PLAIN,12));
+        JPanel center=new JPanel(new GridLayout(1,2,10,0));center.setOpaque(false);
+        JPanel left=new JPanel(new BorderLayout(5,5));left.setOpaque(false);left.add(new JLabel("Manettes détectées"),BorderLayout.NORTH);left.add(new JScrollPane(devices),BorderLayout.CENTER);
+        JPanel right=new JPanel(new BorderLayout(5,5));right.setOpaque(false);right.add(new JLabel("Test des boutons et axes"),BorderLayout.NORTH);right.add(new JScrollPane(monitor),BorderLayout.CENTER);
+        center.add(left);center.add(right);root.add(center,BorderLayout.CENTER);
+        JPanel options=settingsPage();Path config=HOME.resolve(".config/genios/gamepad.properties");
+        Properties saved=new Properties();try{if(Files.isRegularFile(config))try(InputStream in=Files.newInputStream(config)){saved.load(in);}}catch(Exception ex){error(ex);}
+        JSlider deadzone=new JSlider(0,40,parseInt(saved.getProperty("deadzone"),12));
+        JSlider sensitivity=new JSlider(50,200,parseInt(saved.getProperty("sensitivity"),100));
+        JCheckBox invertX=new JCheckBox("Inverser l’axe horizontal",Boolean.parseBoolean(saved.getProperty("invertX","false")));
+        JCheckBox invertY=new JCheckBox("Inverser l’axe vertical",Boolean.parseBoolean(saved.getProperty("invertY","false")));
+        invertX.setOpaque(false);invertY.setOpaque(false);invertX.setForeground(TEXT);invertY.setForeground(TEXT);
+        deadzone.setMajorTickSpacing(10);deadzone.setPaintTicks(true);deadzone.setPaintLabels(true);
+        sensitivity.setMajorTickSpacing(50);sensitivity.setPaintTicks(true);sensitivity.setPaintLabels(true);
+        options.add(new JLabel("Zone morte des sticks : "+deadzone.getValue()+" %"));options.add(deadzone);
+        options.add(new JLabel("Sensibilité : "+sensitivity.getValue()+" %"));options.add(sensitivity);
+        options.add(invertX);options.add(invertY);
+        JButton save=button("Enregistrer les réglages");
+        save.addActionListener(e->{try{Files.createDirectories(config.getParent());Properties p=new Properties();
+            p.setProperty("deadzone",Integer.toString(deadzone.getValue()));p.setProperty("sensitivity",Integer.toString(sensitivity.getValue()));
+            p.setProperty("invertX",Boolean.toString(invertX.isSelected()));p.setProperty("invertY",Boolean.toString(invertY.isSelected()));
+            try(OutputStream out=Files.newOutputStream(config)){p.store(out,"GeniOS gamepad settings");}
+            JOptionPane.showMessageDialog(window,"Réglages enregistrés. Les jeux doivent lire ces paramètres pour les appliquer.");
+        }catch(Exception ex){error(ex);}});
+        JButton test=button("Tester les boutons");
+        test.addActionListener(e->{String selected=devices.getSelectedValue();
+            if(selected==null||!selected.startsWith("/dev/input/js")){monitor.setText("Aucune manette sélectionnée.");return;}
+            String device=selected.substring(0,selected.indexOf(" — "));
+            try{Process process=new ProcessBuilder("jstest","--event",device).redirectErrorStream(true).start();
+                monitor.setText("Écoute de "+device+"… Appuyez sur les boutons et déplacez les sticks.\n");
+                Thread reader=new Thread(()->{try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                    String line;while((line=in.readLine())!=null){String value=line;SwingUtilities.invokeLater(()->{monitor.append(value+"\n");monitor.setCaretPosition(monitor.getDocument().getLength());});}
+                }catch(IOException ignored){}},"GeniOS-Gamepad-Test");reader.setDaemon(true);reader.start();window.putClientProperty("gamepad.process",process);
+            }catch(Exception ex){monitor.setText("Test indisponible : "+ex.getMessage()+"\nVérifiez le paquet joystick et les droits /dev/input.");}});
+        JButton refresh=button("Actualiser");refresh.addActionListener(e->refreshGamepadList(devicesModel));
+        JButton bluetooth=button("Bluetooth / appairage");bluetooth.addActionListener(e->runExternal(List.of("bluetoothctl"),"Bluetooth — appairage de la manette"));
+        JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);actions.add(refresh);actions.add(test);actions.add(bluetooth);actions.add(save);
+        JPanel south=new JPanel(new BorderLayout());south.setOpaque(false);south.add(options,BorderLayout.CENTER);south.add(actions,BorderLayout.SOUTH);root.add(south,BorderLayout.SOUTH);
+        refreshGamepadList(devicesModel);
+        javax.swing.Timer poll=new javax.swing.Timer(3000,e->refreshGamepadList(devicesModel));poll.start();
+        window.addInternalFrameListener(new javax.swing.event.InternalFrameAdapter(){
+            private void stop(){poll.stop();Object proc=window.getClientProperty("gamepad.process");if(proc instanceof Process p)p.destroyForcibly();}
+            @Override public void internalFrameClosing(javax.swing.event.InternalFrameEvent e){stop();}
+            @Override public void internalFrameClosed(javax.swing.event.InternalFrameEvent e){stop();}
+        });
+        window.setContentPane(root);window.revalidate();window.repaint();
+    }
+
+    private int parseInt(String value,int fallback){try{return Integer.parseInt(value);}catch(Exception ex){return fallback;}}
+
+    private void refreshGamepadList(DefaultListModel<String> model){
+        try{Path dev=Paths.get("/dev/input");if(!Files.isDirectory(dev)){model.clear();model.addElement("/dev/input indisponible");return;}
+            List<Path> sticks;try(java.util.stream.Stream<Path> stream=Files.list(dev)){sticks=stream.filter(p->p.getFileName().toString().matches("js[0-9]+")).sorted().collect(Collectors.toList());}
+            String selected=null;model.clear();
+            for(Path stick:sticks){String name="Manette Linux";Path sys=Paths.get("/sys/class/input",stick.getFileName().toString(),"device/name");
+                try{if(Files.isReadable(sys))name=Files.readString(sys).trim();}catch(Exception ignored){}
+                model.addElement(stick+" — "+name);
+            }
+            if(sticks.isEmpty())model.addElement("Aucune manette détectée — connectez une manette USB ou Bluetooth.");
+        }catch(Exception ex){model.clear();model.addElement("Erreur de détection : "+ex.getMessage());}
+    }
+
     private void openSettings() {
         JInternalFrame w=createWindow("settings","Paramètres GeniOS",900,620);
         JPanel p=appPanel();
@@ -1575,6 +1651,12 @@ public final class GeniOSDesktop {
         mouseSpeed.addChangeListener(e->{if(!mouseSpeed.getValueIsAdjusting())runExternal(List.of("xset","m",String.format(Locale.US,"%.1f",0.5+mouseSpeed.getValue()/20.0),"0"),"Souris");});
         devices.add(new JLabel("Vitesse du pointeur"));devices.add(mouseSpeed);
         tabs.addTab("Périphériques",new JScrollPane(devices));
+        JPanel gamepads=settingsPage();
+        gamepads.add(info("Manettes de jeu","Configuration native des manettes USB et Bluetooth pour les jeux GeniOS."));
+        JButton openGamepads=button("Ouvrir les réglages des manettes");
+        openGamepads.addActionListener(e->openGamepadSettings());
+        gamepads.add(openGamepads);
+        tabs.addTab("Manettes",new JScrollPane(gamepads));
 
         JPanel personalization=settingsPage();
         personalization.add(info("Fond d’écran","Choisissez une image personnelle. Les images ajoutées dans votre dossier Pictures/Wallpapers pourront être sélectionnées."));
