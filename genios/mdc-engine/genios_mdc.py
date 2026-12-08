@@ -399,6 +399,18 @@ def run_mdc(target):
             manifest = read_archive_manifest(package)
         runtime = str(manifest.get("TYPE", manifest.get("RUNTIME",
                     manifest.get("type", manifest.get("runtime", ""))))).strip().upper()
+        if runtime in ("NATIVE", "LINUX", "EXECUTABLE"):
+            if not os.access(entry, os.X_OK):
+                raise OSError("Le point d'entrée natif n'est pas exécutable dans le paquet.")
+            log_path = os.path.join(CACHE_DIR, name + ".log")
+            with open(log_path, "ab") as log:
+                process = subprocess.Popen(
+                    [entry], cwd=cwd, stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT, close_fds=True,
+                    start_new_session=True, preexec_fn=privilege_drop,
+                )
+            print(f"Application native lancée (PID {process.pid}).")
+            return 0
         if runtime in ("JAVA", "JVM", "JAVAFX") or entry.lower().endswith(".jar"):
             java = shutil.which("java") or "/usr/bin/java"
             if not os.path.isfile(java):
