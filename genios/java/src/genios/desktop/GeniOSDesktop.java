@@ -193,6 +193,7 @@ public final class GeniOSDesktop {
         frame.getRootPane().getActionMap().put("genios-close-active", new AbstractAction() {
             @Override public void actionPerformed(ActionEvent e) { closeActiveWindowOrShowLauncher(); }
         });
+        installKeyboardShortcuts();
         frame.setUndecorated(true);
         frame.setBackground(BG);
         desktop.setBackground(BG);
@@ -634,6 +635,93 @@ public final class GeniOSDesktop {
         try { w.setSelected(true); } catch (Exception ignored) {}
         rebuildTaskApps();
         return w;
+    }
+
+    /**
+     * Global Nebula keyboard shortcuts. Bindings live on the desktop root pane,
+     * so they work while an application window is focused without stealing
+     * normal typing shortcuts from text fields.
+     */
+    private void installKeyboardShortcuts() {
+        JRootPane root = frame.getRootPane();
+        InputMap input = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        ActionMap actions = root.getActionMap();
+
+        bindShortcut(input, actions, "meta E", "genios-explorer", () -> openExplorer(HOME));
+        bindShortcut(input, actions, "meta D", "genios-show-desktop", this::showDesktop);
+        bindShortcut(input, actions, "meta I", "genios-settings", this::openSettings);
+        bindShortcut(input, actions, "meta R", "genios-run", this::openTerminal);
+        bindShortcut(input, actions, "ctrl alt T", "genios-terminal", this::openTerminal);
+        bindShortcut(input, actions, "ctrl shift ESCAPE", "genios-task-manager", this::openTaskManager);
+        bindShortcut(input, actions, "ctrl W", "genios-close-window", this::closeActiveWindowOrShowLauncher);
+        bindShortcut(input, actions, "meta TAB", "genios-next-window", this::activateNextWindow);
+        bindShortcut(input, actions, "alt TAB", "genios-alt-tab", this::activateNextWindow);
+        bindShortcut(input, actions, "meta SPACE", "genios-launcher", this::showLauncher);
+    }
+
+    private void bindShortcut(InputMap input, ActionMap actions, String stroke,
+                              String name, Runnable operation) {
+        KeyStroke key = KeyStroke.getKeyStroke(stroke);
+        if (key == null) {
+            System.err.println("[GENIOS_SHORTCUTS] Raccourci ignoré (invalide) : " + stroke);
+            return;
+        }
+        input.put(key, name);
+        actions.put(name, new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) {
+                operation.run();
+            }
+        });
+    }
+
+    private void activateNextWindow() {
+        List<JInternalFrame> open = new ArrayList<>();
+        for (JInternalFrame window : windows.values()) {
+            if (window.isDisplayable() && window.isVisible() && !window.isIcon()) open.add(window);
+        }
+        if (open.isEmpty()) {
+            desktop.requestFocusInWindow();
+            return;
+        }
+        JInternalFrame current = desktop.getSelectedFrame();
+        int index = current == null ? -1 : open.indexOf(current);
+        JInternalFrame next = open.get((index + 1) % open.size());
+        try {
+            next.setIcon(false);
+            next.setSelected(true);
+            next.toFront();
+        } catch (java.beans.PropertyVetoException ignored) {
+            next.setVisible(true);
+        }
+    }
+
+    private void openTaskManager() {
+        JInternalFrame w = createWindow("task-manager", "Gestionnaire des tâches", 620, 430);
+        JPanel panel = appPanel();
+        DefaultListModel<String> model = new DefaultListModel<>();
+        model.addElement("Mémoire JVM : " + formatSize(Runtime.getRuntime().totalMemory()
+                - Runtime.getRuntime().freeMemory()) + " utilisée");
+        model.addElement("Mémoire maximale JVM : " + formatSize(Runtime.getRuntime().maxMemory()));
+        model.addElement("Processeurs : " + Runtime.getRuntime().availableProcessors());
+        model.addElement("Fenêtres ouvertes : " + windows.size());
+        model.addElement("Système : " + System.getProperty("os.name") + " / " + System.getProperty("os.arch"));
+        JList<String> list = new JList<>(model);
+        list.setBackground(PANEL);
+        list.setForeground(TEXT);
+        panel.add(new JLabel("État des ressources GeniOS"), BorderLayout.NORTH);
+        panel.add(new JScrollPane(list), BorderLayout.CENTER);
+        JButton refresh = button("Actualiser");
+        refresh.addActionListener(e -> {
+            model.clear();
+            model.addElement("Mémoire JVM : " + formatSize(Runtime.getRuntime().totalMemory()
+                    - Runtime.getRuntime().freeMemory()) + " utilisée");
+            model.addElement("Mémoire maximale JVM : " + formatSize(Runtime.getRuntime().maxMemory()));
+            model.addElement("Processeurs : " + Runtime.getRuntime().availableProcessors());
+            model.addElement("Fenêtres ouvertes : " + windows.size());
+            model.addElement("Système : " + System.getProperty("os.name") + " / " + System.getProperty("os.arch"));
+        });
+        panel.add(refresh, BorderLayout.SOUTH);
+        w.setContentPane(panel);
     }
 
     private void closeActiveWindowOrShowLauncher() {
