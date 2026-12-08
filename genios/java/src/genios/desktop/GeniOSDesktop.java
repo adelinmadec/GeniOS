@@ -754,18 +754,23 @@ public final class GeniOSDesktop {
             }
             @Override public int getSourceActions(JComponent component) { return COPY; }
         });
-        source.addMouseMotionListener(new MouseMotionAdapter() {
-            private Point pressed;
-            @Override public void mouseDragged(MouseEvent event) {
-                if (pressed == null) pressed = event.getPoint();
-                if ((event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
-                    source.getTransferHandler().exportAsDrag(source, event, TransferHandler.COPY);
-                    pressed = null;
-                }
+        source.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent event) {
+                source.putClientProperty("genios.drag.origin", event.getPoint());
+            }
+            @Override public void mouseReleased(MouseEvent event) {
+                source.putClientProperty("genios.drag.origin", null);
             }
         });
-        source.addMouseListener(new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent event) { ((JComponent)event.getSource()).putClientProperty("genios.drag.origin", event.getPoint()); }
+        source.addMouseMotionListener(new MouseMotionAdapter() {
+            @Override public void mouseDragged(MouseEvent event) {
+                Point origin = (Point)source.getClientProperty("genios.drag.origin");
+                if (origin == null || (event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) == 0) return;
+                if (Math.abs(event.getX() - origin.x) + Math.abs(event.getY() - origin.y) >= 8) {
+                    source.putClientProperty("genios.drag.origin", null);
+                    source.getTransferHandler().exportAsDrag(source, event, TransferHandler.COPY);
+                }
+            }
         });
     }
 
@@ -1042,6 +1047,42 @@ public final class GeniOSDesktop {
                 public void mouseReleased(MouseEvent e){if(SwingUtilities.isRightMouseButton(e) && !e.isPopupTrigger()){} }
             });
             list.setTransferHandler(new TransferHandler(){
+                @Override public boolean canImport(TransferSupport support){
+                    return support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+                }
+                @Override public boolean importData(TransferSupport support){
+                    if(!canImport(support))return false;
+                    try{
+                        Path destination=current;
+                        if(support.isDrop()){
+                            Point point=support.getDropLocation().getDropPoint();
+                            int row=list.locationToIndex(point);
+                            if(row>=0){
+                                Path candidate=model.getElementAt(row);
+                                Rectangle bounds=list.getCellBounds(row,row);
+                                if(bounds!=null&&bounds.contains(point)&&Files.isDirectory(candidate))destination=candidate;
+                            }
+                        }
+                        destination=destination.toRealPath();
+                        if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                        @SuppressWarnings("unchecked")
+                        List<File> files=(List<File>)support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
+                        boolean move=support.isDrop()&&support.getDropAction()==MOVE;
+                        for(File file:files){
+                            Path source=file.toPath().toRealPath();
+                            if(!safePath(source))throw new IOException("Source non autorisée : "+source);
+                            if(Files.isDirectory(source)&&destination.startsWith(source))
+                                throw new IOException("Impossible de déposer un dossier dans lui-même.");
+                            Path target=destination.resolve(source.getFileName()).normalize();
+                            if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
+                            if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))
+                                throw new IOException("Un élément existe déjà : "+target.getFileName());
+                            if(move)Files.move(source,target);else copyTree(source,target);
+                        }
+                        refresh();
+                        return true;
+                    }catch(Exception ex){error(ex);return false;}
+                }
                 @Override public int getSourceActions(JComponent component){return COPY_OR_MOVE;}
                 @Override protected Transferable createTransferable(JComponent component){
                     List<Path> selected=list.getSelectedValuesList();
