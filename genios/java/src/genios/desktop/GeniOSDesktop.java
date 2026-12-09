@@ -1841,11 +1841,19 @@ public final class GeniOSDesktop {
         try { if(Files.isRegularFile(config))try(InputStream in=Files.newInputStream(config)){saved.load(in);} }
         catch(Exception ex) { System.err.println("GPU settings read: "+ex.getMessage()); }
 
-        JCheckBox gpuEnabled=new JCheckBox("Activer les optimisations GPU / VRAM",
-                Boolean.parseBoolean(saved.getProperty("enabled","true")));
-        gpuEnabled.setOpaque(false); gpuEnabled.setForeground(TEXT);
-        gpuEnabled.setAlignmentX(Component.LEFT_ALIGNMENT);
-        page.add(gpuEnabled);
+        String legacyMode=saved.getProperty("mode",
+                Boolean.parseBoolean(saved.getProperty("enabled","true"))?"auto":"off");
+        JComboBox<String> gpuMode=new JComboBox<>(new String[]{
+                "Automatique","Performance","Équilibré","Économie","Désactivé"});
+        Map<String,String> gpuModeLabels=Map.of(
+                "auto","Automatique","performance","Performance","balanced","Équilibré",
+                "economy","Économie","off","Désactivé");
+        gpuMode.setSelectedItem(gpuModeLabels.getOrDefault(legacyMode,"Automatique"));
+        page.add(new JLabel("Mode GPU pour les jeux .MDC"));
+        page.add(gpuMode);
+        page.add(info("Mode automatique",
+                "GeniOS surveille la mémoire graphique disponible et adapte le profil des jeux compatibles. "
+                +"Le mode choisi ici est aussi modifiable depuis les réglages rapides."));
         JCheckBox economy=new JCheckBox("Activer le profil économie graphique",
                 Boolean.parseBoolean(saved.getProperty("economy","false")));
         JCheckBox streaming=new JCheckBox("Privilégier le chargement progressif des ressources",
@@ -1869,7 +1877,16 @@ public final class GeniOSDesktop {
         JButton save=button("Enregistrer le profil GPU");
         save.addActionListener(e->{
             Properties values=new Properties();
-            values.setProperty("enabled",Boolean.toString(gpuEnabled.isSelected()));
+            String selectedMode=String.valueOf(gpuMode.getSelectedItem());
+            String modeValue=switch(selectedMode) {
+                case "Performance" -> "performance";
+                case "Équilibré" -> "balanced";
+                case "Économie" -> "economy";
+                case "Désactivé" -> "off";
+                default -> "auto";
+            };
+            values.setProperty("mode",modeValue);
+            values.setProperty("enabled",Boolean.toString(!"off".equals(modeValue)));
             values.setProperty("economy",Boolean.toString(economy.isSelected()));
             values.setProperty("streaming",Boolean.toString(streaming.isSelected()));
             values.setProperty("reducedEffects",Boolean.toString(shadows.isSelected()));
