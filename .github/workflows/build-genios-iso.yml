@@ -330,7 +330,7 @@ jobs:
 
           # Compile and package the native Java desktop with the same JDK as the embedded runtime.
           mkdir -p work/java-classes work/rootfs/usr/share/genios/boot work/rootfs/usr/share/genios/wallpapers work/rootfs/usr/lib/jvm
-          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java genios/java/src/genios/desktop/QuickSettingsPanel.java
           "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
           # Application icon pack committed at repository root. Keep the archive intact
           # in Git; unpack its images into the read-only live system for the Java launcher.
