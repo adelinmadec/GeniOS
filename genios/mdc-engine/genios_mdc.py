@@ -357,12 +357,15 @@ def drop_app_privileges():
 
 def gpu_launch_environment(app_name):
     """Expose a common GPU profile contract to every native/JVM/.MDC game."""
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
     import genios_gpu
     profile = genios_gpu.get_profile()
-    profile_dir = "/run/genios/mdc-performance"
+    profile_dir = os.path.join(CACHE_DIR, ".gpu-profiles")
     os.makedirs(profile_dir, mode=0o755, exist_ok=True)
+    os.chmod(profile_dir, 0o755)
     profile_path = os.path.join(profile_dir, re.sub(r"[^A-Za-z0-9_.-]", "_", app_name) + ".json")
     genios_gpu.write_profile(profile_path)
+    os.chmod(profile_path, 0o644)
     environment = os.environ.copy()
     environment.update({
         "GENIOS_GPU_MODE": profile["mode"],
