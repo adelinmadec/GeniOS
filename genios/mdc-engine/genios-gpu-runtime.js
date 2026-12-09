@@ -214,7 +214,31 @@
   }
   refreshProfile();
   global.setInterval(refreshProfile, 3000);
-  if (global.THREE && global.THREE.WebGLRenderer) {
-    /* Do not monkey-patch Three.js constructors: games explicitly attach their renderer. */
+  function hookGlobalThree() {
+    var THREE = global.THREE;
+    if (!THREE || typeof THREE.WebGLRenderer !== "function" ||
+        THREE.WebGLRenderer.__geniosGpuWrapped) return false;
+    try {
+      var OriginalRenderer = THREE.WebGLRenderer;
+      var WrappedRenderer = new Proxy(OriginalRenderer, {
+        construct: function (target, args, newTarget) {
+          var renderer = Reflect.construct(target, args, newTarget);
+          attachRenderer(renderer, THREE);
+          return renderer;
+        }
+      });
+      Object.defineProperty(WrappedRenderer, "__geniosGpuWrapped", { value: true });
+      THREE.WebGLRenderer = WrappedRenderer;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  if (!hookGlobalThree()) {
+    var hookAttempts = 0;
+    var hookTimer = global.setInterval(function () {
+      hookAttempts += 1;
+      if (hookGlobalThree() || hookAttempts >= 120) global.clearInterval(hookTimer);
+    }, 250);
   }
 })(window);
