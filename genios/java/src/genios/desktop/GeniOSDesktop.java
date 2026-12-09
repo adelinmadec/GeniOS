@@ -1648,6 +1648,9 @@ public final class GeniOSDesktop {
         memory.add(refreshMemory);
         tabs.addTab("Mémoire",new JScrollPane(memory));
 
+        JPanel gpu=buildGpuMemoryPage(w);
+        tabs.addTab("GPU / VRAM",new JScrollPane(gpu));
+
         JPanel display=settingsPage();
         display.add(info("Écran","Résolution et moniteurs détectés par XRandR"));
         display.add(info("Moniteurs",commandOutput("xrandr","--query")));
@@ -1814,6 +1817,118 @@ public final class GeniOSDesktop {
         }
         SwingUtilities.updateComponentTreeUI(frame);
         for(JInternalFrame window:windows.values())SwingUtilities.updateComponentTreeUI(window);
+    }
+
+    private JPanel buildGpuMemoryPage(JInternalFrame owner) {
+        JPanel page=settingsPage();
+        JLabel gpuInfo=new JLabel();
+        JLabel memoryInfo=new JLabel();
+        JLabel driverInfo=new JLabel();
+        for(JLabel label:List.of(gpuInfo,memoryInfo,driverInfo)) {
+            label.setForeground(TEXT);
+            label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+        page.add(info("Assistant GPU / VRAM",
+                "Surveille la mémoire graphique et prépare des profils économes. Cet outil ne peut pas augmenter la VRAM physique."));
+        page.add(gpuInfo);
+        page.add(memoryInfo);
+        page.add(driverInfo);
+        JButton refresh=button("Actualiser les informations GPU");
+        page.add(refresh);
+
+        Path config=HOME.resolve(".config/genios/gpu-performance.properties");
+        Properties saved=new Properties();
+        try { if(Files.isRegularFile(config))try(InputStream in=Files.newInputStream(config)){saved.load(in);} }
+        catch(Exception ex) { System.err.println("GPU settings read: "+ex.getMessage()); }
+
+        JCheckBox economy=new JCheckBox("Activer le profil économie graphique",
+                Boolean.parseBoolean(saved.getProperty("economy","false")));
+        JCheckBox streaming=new JCheckBox("Privilégier le chargement progressif des ressources",
+                Boolean.parseBoolean(saved.getProperty("streaming","true")));
+        JCheckBox shadows=new JCheckBox("Réduire les ombres et effets coûteux",
+                Boolean.parseBoolean(saved.getProperty("reducedEffects","true")));
+        for(JCheckBox box:List.of(economy,streaming,shadows)) {
+            box.setOpaque(false); box.setForeground(TEXT); box.setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+        JComboBox<String> textures=new JComboBox<>(new String[]{"Très faible","Faible","Moyenne","Élevée"});
+        textures.setSelectedItem(saved.getProperty("textureQuality","Moyenne"));
+        JComboBox<String> scale=new JComboBox<>(new String[]{"50 %","60 %","70 %","80 %","90 %","100 %"});
+        scale.setSelectedItem(saved.getProperty("renderScale","100 %"));
+        JComboBox<String> fps=new JComboBox<>(new String[]{"30 FPS","45 FPS","60 FPS","Illimité"});
+        fps.setSelectedItem(saved.getProperty("fpsLimit","60 FPS"));
+        page.add(info("Profil de performance","Ces préférences sont enregistrées pour les jeux et applications GeniOS qui prennent en charge le profil GPU."));
+        page.add(economy); page.add(streaming); page.add(shadows);
+        page.add(new JLabel("Qualité des textures")); page.add(textures);
+        page.add(new JLabel("Échelle de rendu")); page.add(scale);
+        page.add(new JLabel("Limite d’images par seconde")); page.add(fps);
+        JButton save=button("Enregistrer le profil GPU");
+        save.addActionListener(e->{
+            Properties values=new Properties();
+            values.setProperty("economy",Boolean.toString(economy.isSelected()));
+            values.setProperty("streaming",Boolean.toString(streaming.isSelected()));
+            values.setProperty("reducedEffects",Boolean.toString(shadows.isSelected()));
+            values.setProperty("textureQuality",String.valueOf(textures.getSelectedItem()));
+            values.setProperty("renderScale",String.valueOf(scale.getSelectedItem()));
+            values.setProperty("fpsLimit",String.valueOf(fps.getSelectedItem()));
+            try {
+                Files.createDirectories(config.getParent());
+                try(OutputStream out=Files.newOutputStream(config)){values.store(out,"GeniOS GPU performance preferences");}
+                JOptionPane.showMessageDialog(owner,
+                        "Profil GPU enregistré.\nIl sera appliqué par les jeux et applications GeniOS compatibles.",
+                        "Assistant GPU",JOptionPane.INFORMATION_MESSAGE);
+            } catch(Exception ex) { error(ex); }
+        });
+        page.add(save);
+        page.add(info("Limite importante",
+                "Les jeux externes ne peuvent pas être optimisés automatiquement depuis les paramètres. "
+                +"Les gains réels nécessitent que leur moteur lise ces préférences et gère le streaming, les LOD et la compression."));
+        Runnable update=()->{
+            gpuInfo.setText("GPU : "+detectGpuName());
+            memoryInfo.setText("<html><div style='width:700px'>Mémoire graphique : "+readGpuMemory()+"</div></html>");
+            driverInfo.setText("<html><div style='width:700px'>Pilote / rendu : "+detectGpuDriver()+"</div></html>");
+        };
+        refresh.addActionListener(e->update.run());
+        update.run();
+        javax.swing.Timer monitor=new javax.swing.Timer(5000,e->update.run());
+        monitor.start();
+        owner.addInternalFrameListener(new InternalFrameAdapter() {
+            @Override public void internalFrameClosed(InternalFrameEvent e) { monitor.stop(); }
+        });
+        return page;
+    }
+
+    private String detectGpuName() {
+        String nvidia=commandOutput("nvidia-smi","--query-gpu=name","--format=csv,noheader");
+        if(!nvidia.startsWith("Aucune information")&&!nvidia.startsWith("Non disponible")&&!nvidia.isBlank())return nvidia;
+        String pci=commandOutput("sh","-c","lspci 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | head -n 3");
+        return pci.isBlank()||pci.startsWith("Aucune information")?"GPU non identifié (pilote ou lspci indisponible)":pci.replace("\n"," • ");
+    }
+
+    private String readGpuMemory() {
+        String nvidia=commandOutput("nvidia-smi","--query-gpu=memory.used,memory.total","--format=csv,noheader,nounits");
+        if(!nvidia.startsWith("Aucune information")&&!nvidia.startsWith("Non disponible")&&!nvidia.isBlank())
+            return "NVIDIA : "+nvidia.replace(",", " /")+" MiB utilisés / total (si le pilote NVIDIA est actif).";
+        Path drm=Paths.get("/sys/class/drm");
+        try(DirectoryStream<Path> cards=Files.newDirectoryStream(drm,"card[0-9]*")) {
+            for(Path card:cards) {
+                Path device=card.resolve("device");
+                Path used=device.resolve("mem_info_vram_used"), total=device.resolve("mem_info_vram_total");
+                if(Files.isReadable(used)&&Files.isReadable(total)) {
+                    long u=Long.parseLong(Files.readString(used).trim());
+                    long t=Long.parseLong(Files.readString(total).trim());
+                    return card.getFileName()+ " : "+formatSize(u)+" utilisés / "+formatSize(t)+" dédiés.";
+                }
+            }
+        } catch(Exception ignored) { }
+        String intel=commandOutput("sh","-c","grep -E 'MemTotal|MemAvailable|SwapTotal|SwapFree' /proc/meminfo");
+        return "VRAM dédiée non exposée par le pilote. GPU intégré ou mémoire partagée possible. RAM système : "
+                +intel.replace("\n"," • ");
+    }
+
+    private String detectGpuDriver() {
+        String renderer=commandOutput("sh","-c","glxinfo -B 2>/dev/null | grep -E 'OpenGL vendor|OpenGL renderer|OpenGL version' | head -n 3");
+        if(renderer.isBlank()||renderer.startsWith("Aucune information"))return "Informations OpenGL indisponibles (glxinfo absent ou session graphique limitée).";
+        return renderer.replace("\n"," • ");
     }
 
     private JPanel settingsPage() {
