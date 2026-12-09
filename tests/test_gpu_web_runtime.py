@@ -12,7 +12,7 @@ class GpuWebRuntimeTests(unittest.TestCase):
         for symbol in (
             "attachRenderer", "collectStats", "disposeObject3D",
             "disposeResources", "createKTX2Loader", "createDracoLoader",
-            "getCapabilities", "applyProfile",
+            "getCapabilities", "applyProfile", "hookGlobalThree", "new Proxy",
         ):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, source)
