@@ -213,6 +213,7 @@ public final class GeniOSDesktop {
         System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        QuickSettingsPanel.install(desktop, frame);
         splash.dispose();
         System.out.println("[GENIOS_DESKTOP] Swing interface visible");
         desktopReady = true;
