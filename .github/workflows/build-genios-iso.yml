@@ -381,6 +381,14 @@ jobs:
             chmod 755 work/rootfs/usr/local/bin/genios_mdc_webview.py
           fi
 
+          # Ship the offline Three.js GPU helper with the live system.
+          if [ -f genios/mdc-engine/genios-gpu-runtime.js ]; then
+            install -D -m 644 genios/mdc-engine/genios-gpu-runtime.js work/rootfs/usr/share/genios/genios-gpu-runtime.js
+          else
+            echo "Erreur : runtime GPU WebGL absent"
+            exit 1
+          fi
+
           if [ -f genios/mdc-engine/genios_fs_api.py ]; then
             cp genios/mdc-engine/genios_fs_api.py work/rootfs/usr/local/bin/genios_fs_api.py
             chmod 755 work/rootfs/usr/local/bin/genios_fs_api.py
@@ -612,8 +620,14 @@ jobs:
             genios/mdc-engine/genios_ui_server.py \
             genios/mdc-engine/genios_mdc_webview.py \
             tests/test_mdc_webview.py \
+            tests/test_gpu_web_runtime.py \
             genios/shell/genios_shell.py
           python3 -m unittest discover -s tests -v
+          if command -v node >/dev/null 2>&1; then
+            node --check genios/mdc-engine/genios-gpu-runtime.js
+          else
+            echo "Node.js absent : contrôle syntaxique JS reporté"
+          fi
           sh -n genios/init/genios-init.sh
           python3 -m py_compile genios/shell/genios_shell.py
           sh -n genios/hardware/genios-hardware-init.sh
