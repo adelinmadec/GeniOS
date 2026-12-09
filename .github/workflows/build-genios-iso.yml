@@ -607,6 +607,7 @@ jobs:
 
           python3 -m py_compile \
             genios/mdc-engine/genios_mdc.py \
+            genios/mdc-engine/genios_gpu.py \
             genios/mdc-engine/genios_fs_api.py \
             genios/mdc-engine/genios_ui_server.py \
             genios/mdc-engine/genios_mdc_webview.py \
