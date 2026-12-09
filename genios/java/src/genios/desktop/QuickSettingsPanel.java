@@ -140,6 +140,7 @@ final class QuickSettingsPanel {
         addToggle(grid,"hotspot","Point d’accès","◉");
         addToggle(grid,"bluetooth","Bluetooth","ᛒ");
         addToggle(grid,"airplane","Mode avion","✈");
+        addToggle(grid,"gpu","Optimisation GPU","▦");
         body.add(grid);
         body.add(Box.createVerticalStrut(20));
         body.add(sliderRow("Luminosité", 70, value -> setBrightness(value)));
@@ -194,6 +195,7 @@ final class QuickSettingsPanel {
                 if (isHotspotOn()) runAsync("nmcli","connection","down","Hotspot");
                 else runAsync("nmcli","connection","up","Hotspot");
             }
+            case "gpu" -> setGpuOptimization(!isGpuOptimizationEnabled());
         }
         javax.swing.Timer refresh = new javax.swing.Timer(900,e -> refreshStates());
         refresh.setRepeats(false); refresh.start();
@@ -206,8 +208,10 @@ final class QuickSettingsPanel {
         setToggle("airplane",isRfkillBlocked());
         boolean hotspot = isHotspotOn();
         setToggle("hotspot",hotspot);
+        setToggle("gpu",isGpuOptimizationEnabled());
         if (status != null) status.setText("Wi-Fi "+(isWifiOn()?"actif":"inactif")
-                +"  •  Bluetooth "+(isBluetoothOn()?"actif":"inactif"));
+                +"  •  Bluetooth "+(isBluetoothOn()?"actif":"inactif")
+                +"  •  GPU "+(isGpuOptimizationEnabled()?"optimisé":"standard"));
     }
 
     private void setToggle(String key,boolean active) {
@@ -215,6 +219,33 @@ final class QuickSettingsPanel {
         b.setBackground(active?new Color(10,72,100):CARD);
         b.setBorder(new CompoundBorder(new LineBorder(active?CYAN:new Color(56,189,248,55),active?2:1,true),
                 new EmptyBorder(8,10,8,8)));
+    }
+
+    private Path gpuConfigPath() {
+        return Paths.get(System.getenv().getOrDefault("HOME","/opt/genios/Users"))
+                .resolve(".config/genios/gpu-performance.properties");
+    }
+    private boolean isGpuOptimizationEnabled() {
+        Properties properties=new Properties();
+        Path config=gpuConfigPath();
+        try {
+            if(Files.isRegularFile(config))try(java.io.InputStream in=Files.newInputStream(config)){properties.load(in);}
+            return Boolean.parseBoolean(properties.getProperty("enabled","true"));
+        } catch(Exception ignored) { return true; }
+    }
+    private void setGpuOptimization(boolean enabled) {
+        Thread t=new Thread(() -> {
+            try {
+                Properties properties=new Properties();
+                Path config=gpuConfigPath();
+                if(Files.isRegularFile(config))try(java.io.InputStream in=Files.newInputStream(config)){properties.load(in);}
+                properties.setProperty("enabled",Boolean.toString(enabled));
+                Files.createDirectories(config.getParent());
+                try(java.io.OutputStream out=Files.newOutputStream(config)){properties.store(out,"GeniOS GPU performance preferences");}
+            } catch(Exception ignored) { }
+            SwingUtilities.invokeLater(this::refreshStates);
+        },"GeniOS-GPU-Toggle");
+        t.setDaemon(true); t.start();
     }
 
     private boolean isWifiOn() {
