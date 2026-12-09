@@ -91,7 +91,12 @@ class MdcRuntimeTests(unittest.TestCase):
             "app.jar": "test jar payload",
         })
         self.assertTrue(MDC.install_mdc(self.source))
-        with patch.object(MDC.subprocess, "Popen") as spawn:
+        # The CI host is not required to have Java installed.
+        java_stub = pathlib.Path(self.temp.name) / "java"
+        java_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        java_stub.chmod(0o755)
+        with patch.object(MDC.shutil, "which", return_value=str(java_stub)), \
+             patch.object(MDC.subprocess, "Popen") as spawn:
             self.assertEqual(MDC.run_mdc("Hello"), 0)
         command = spawn.call_args_list[0].args[0]
         self.assertEqual(command[-2:], ["-jar", os.path.join(MDC.CACHE_DIR, "Hello", "app.jar")])
