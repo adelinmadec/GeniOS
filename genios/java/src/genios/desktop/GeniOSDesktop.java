@@ -506,6 +506,23 @@ public final class GeniOSDesktop {
         desktop.add(b, JLayeredPane.DEFAULT_LAYER);
     }
 
+    private ImageIcon loadApplicationIcon(String appName,int size) {
+        Path root=Paths.get("/usr/share/genios/icons");
+        if(!Files.isDirectory(root))return null;
+        String key=appName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","");
+        try(java.util.stream.Stream<Path> files=Files.walk(root,4)){
+            Optional<Path> match=files.filter(Files::isRegularFile)
+                    .filter(p->p.getFileName().toString().matches("(?i).+\\.(png|jpg|jpeg|webp|gif|svg)$"))
+                    .filter(p->{String n=p.getFileName().toString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","");return n.startsWith(key)||key.startsWith(n.replaceAll("\\.(png|jpg|jpeg|webp|gif|svg)$",""));})
+                    .findFirst();
+            if(match.isPresent()&&!match.get().toString().toLowerCase(Locale.ROOT).endsWith(".svg")){
+                Image image=javax.imageio.ImageIO.read(match.get().toFile());
+                if(image!=null)return new ImageIcon(image.getScaledInstance(size,size,Image.SCALE_SMOOTH));
+            }
+        }catch(Exception ex){System.err.println("[GENIOS_ICONS] "+ex.getMessage());}
+        return null;
+    }
+
     private void showLauncher() {
         JPopupMenu menu = new JPopupMenu();
         menu.setBorder(new CompoundBorder(new LineBorder(new Color(215, 75, 255, 190), 1, true),
@@ -567,7 +584,10 @@ public final class GeniOSDesktop {
             for (Object[] app : apps) {
                 String name = (String) app[1];
                 if (!query.isEmpty() && !name.toLowerCase(Locale.ROOT).contains(query)) continue;
-                JButton tile = new JButton("<html><div style='font-size:25px;color:#ed8cff'>"
+                ImageIcon appIcon=loadApplicationIcon(name,48);
+                JButton tile = new JButton("<html><div style='font-size:11px;color:#f1edff'>"
+                        + name + "</div></html>",appIcon);
+                if(appIcon==null)tile.setText("<html><div style='font-size:25px;color:#ed8cff'>"
                         + app[0] + "</div><div style='font-size:11px;color:#f1edff'>"
                         + name + "</div></html>");
                 tile.setHorizontalTextPosition(SwingConstants.CENTER);
