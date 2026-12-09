@@ -195,7 +195,7 @@ final class QuickSettingsPanel {
                 if (isHotspotOn()) runAsync("nmcli","connection","down","Hotspot");
                 else runAsync("nmcli","connection","up","Hotspot");
             }
-            case "gpu" -> setGpuOptimization(!isGpuOptimizationEnabled());
+            case "gpu" -> cycleGpuMode();
         }
         javax.swing.Timer refresh = new javax.swing.Timer(900,e -> refreshStates());
         refresh.setRepeats(false); refresh.start();
@@ -208,10 +208,13 @@ final class QuickSettingsPanel {
         setToggle("airplane",isRfkillBlocked());
         boolean hotspot = isHotspotOn();
         setToggle("hotspot",hotspot);
-        setToggle("gpu",isGpuOptimizationEnabled());
+        String mode=gpuMode();
+        setToggle("gpu",!"off".equals(mode));
+        JButton gpuButton=toggles.get("gpu");
+        if(gpuButton!=null)gpuButton.setText("<html><div style='font-size:19px'>▦</div><div style='font-size:12px'>GPU : "+modeLabel(mode)+"</div></html>");
         if (status != null) status.setText("Wi-Fi "+(isWifiOn()?"actif":"inactif")
                 +"  •  Bluetooth "+(isBluetoothOn()?"actif":"inactif")
-                +"  •  GPU "+(isGpuOptimizationEnabled()?"optimisé":"standard"));
+                +"  •  GPU "+modeLabel(mode));
     }
 
     private void setToggle(String key,boolean active) {
@@ -225,27 +228,45 @@ final class QuickSettingsPanel {
         return Paths.get(System.getenv().getOrDefault("HOME","/opt/genios/Users"))
                 .resolve(".config/genios/gpu-performance.properties");
     }
-    private boolean isGpuOptimizationEnabled() {
+    private String gpuMode() {
         Properties properties=new Properties();
         Path config=gpuConfigPath();
         try {
             if(Files.isRegularFile(config))try(java.io.InputStream in=Files.newInputStream(config)){properties.load(in);}
-            return Boolean.parseBoolean(properties.getProperty("enabled","true"));
-        } catch(Exception ignored) { return true; }
+            String mode=properties.getProperty("mode");
+            if(mode==null) return Boolean.parseBoolean(properties.getProperty("enabled","true"))?"auto":"off";
+            return mode.toLowerCase(Locale.ROOT);
+        } catch(Exception ignored) { return "auto"; }
     }
-    private void setGpuOptimization(boolean enabled) {
+    private String modeLabel(String mode) {
+        switch(mode) {
+            case "performance": return "Performance";
+            case "balanced": return "Équilibré";
+            case "economy": return "Économie";
+            case "off": return "Désactivé";
+            default: return "Auto";
+        }
+    }
+    private void cycleGpuMode() {
+        String[] modes={"auto","performance","balanced","economy","off"};
+        String current=gpuMode();int index=0;
+        for(int i=0;i<modes.length;i++)if(modes[i].equals(current)){index=i;break;}
+        setGpuMode(modes[(index+1)%modes.length]);
+    }
+    private void setGpuMode(String mode) {
         Thread t=new Thread(() -> {
             try {
                 Properties properties=new Properties();
                 Path config=gpuConfigPath();
                 if(Files.isRegularFile(config))try(java.io.InputStream in=Files.newInputStream(config)){properties.load(in);}
-                properties.setProperty("enabled",Boolean.toString(enabled));
+                properties.setProperty("mode",mode);
+                properties.setProperty("enabled",Boolean.toString(!"off".equals(mode)));
                 Files.createDirectories(config.getParent());
-                try(java.io.OutputStream out=Files.newOutputStream(config)){properties.store(out,"GeniOS GPU performance preferences");}
+                try(java.io.OutputStream out=Files.newOutputStream(config)){properties.store(out,"GeniOS adaptive GPU performance preferences");}
             } catch(Exception ignored) { }
             SwingUtilities.invokeLater(this::refreshStates);
-        },"GeniOS-GPU-Toggle");
-        t.setDaemon(true); t.start();
+        },"GeniOS-GPU-Mode");
+        t.setDaemon(true);t.start();
     }
 
     private boolean isWifiOn() {
