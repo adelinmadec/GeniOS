@@ -93,7 +93,7 @@ class MdcRuntimeTests(unittest.TestCase):
         self.assertTrue(MDC.install_mdc(self.source))
         with patch.object(MDC.subprocess, "Popen") as spawn:
             self.assertEqual(MDC.run_mdc("Hello"), 0)
-        command = spawn.call_args.args[0]
+        command = spawn.call_args_list[0].args[0]
         self.assertEqual(command[-2:], ["-jar", os.path.join(MDC.CACHE_DIR, "Hello", "app.jar")])
 
     def test_autoboot_spawns_the_configured_application(self):
