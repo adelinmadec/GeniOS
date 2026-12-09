@@ -355,6 +355,42 @@ def drop_app_privileges():
     os.setuid(1000)
 
 
+def gpu_launch_environment(app_name):
+    """Expose a common GPU profile contract to every native/JVM/.MDC game."""
+    import genios_gpu
+    profile = genios_gpu.get_profile()
+    profile_dir = "/run/genios/mdc-performance"
+    os.makedirs(profile_dir, mode=0o755, exist_ok=True)
+    profile_path = os.path.join(profile_dir, re.sub(r"[^A-Za-z0-9_.-]", "_", app_name) + ".json")
+    genios_gpu.write_profile(profile_path)
+    environment = os.environ.copy()
+    environment.update({
+        "GENIOS_GPU_MODE": profile["mode"],
+        "GENIOS_GPU_EFFECTIVE_MODE": profile["effective_mode"],
+        "GENIOS_GPU_PROFILE_FILE": profile_path,
+        "GENIOS_GPU_PROFILE_JSON": json.dumps(profile, separators=(",", ":")),
+        "GENIOS_GPU_TEXTURE_QUALITY": profile["texture_quality"],
+        "GENIOS_GPU_RENDER_SCALE": str(profile["render_scale"]),
+        "GENIOS_GPU_REDUCED_EFFECTS": str(profile["reduced_effects"]).lower(),
+        "GENIOS_GPU_FPS_LIMIT": str(profile["fps_limit"]),
+        "GENIOS_GPU_STREAMING": str(profile["streaming"]).lower(),
+    })
+    return environment, profile_path
+
+
+def start_gpu_profile_monitor(profile_path, process):
+    """Refresh the shared profile while a native game or JVM app is running."""
+    try:
+        subprocess.Popen(
+            [sys.executable, os.path.join(os.path.dirname(__file__), "genios_gpu.py"),
+             "monitor", profile_path, str(process.pid)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True,
+        )
+    except OSError as exc:
+        print("Surveillance GPU adaptative indisponible :", exc)
+
+
 def run_mdc(target):
     ensure_dirs()
     try:
@@ -395,6 +431,7 @@ def run_mdc(target):
     cwd = os.path.dirname(entry)
     privilege_drop = drop_app_privileges if os.geteuid() == 0 else None
     try:
+        gpu_environment, gpu_profile_path = gpu_launch_environment(name)
         with zipfile.ZipFile(archive_path, "r") as package:
             manifest = read_archive_manifest(package)
         runtime = str(manifest.get("TYPE", manifest.get("RUNTIME",
@@ -407,8 +444,9 @@ def run_mdc(target):
                 process = subprocess.Popen(
                     [entry], cwd=cwd, stdin=subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT, close_fds=True,
-                    start_new_session=True, preexec_fn=privilege_drop,
+                    start_new_session=True, preexec_fn=privilege_drop, env=gpu_environment,
                 )
+            start_gpu_profile_monitor(gpu_profile_path, process)
             print(f"Application native lancée (PID {process.pid}).")
             return 0
         if runtime in ("JAVA", "JVM", "JAVAFX") or entry.lower().endswith(".jar"):
@@ -430,7 +468,8 @@ def run_mdc(target):
                 process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
                                            stdout=log, stderr=subprocess.STDOUT,
                                            close_fds=True, start_new_session=True,
-                                           preexec_fn=privilege_drop)
+                                           preexec_fn=privilege_drop, env=gpu_environment)
+            start_gpu_profile_monitor(gpu_profile_path, process)
             print(f"Application Java lancée (PID {process.pid}).")
             return 0
         if entry.endswith(".html") or runtime == "WEB":
@@ -442,13 +481,14 @@ def run_mdc(target):
                 process = subprocess.Popen([sys.executable, webview, archive_path], cwd=cwd,
                                            stdin=subprocess.DEVNULL, stdout=log,
                                            stderr=subprocess.STDOUT, close_fds=True,
-                                           start_new_session=True, preexec_fn=privilege_drop)
+                                           start_new_session=True, preexec_fn=privilege_drop,
+                                           env=gpu_environment)
             print(f"Application Web lancée (PID {process.pid}).")
             return 0
         if entry.endswith(".sh"):
-            result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
+            result = subprocess.run(["/bin/sh", entry], cwd=cwd, check=False, preexec_fn=privilege_drop, env=gpu_environment)
         elif entry.endswith(".py"):
-            result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False, preexec_fn=privilege_drop)
+            result = subprocess.run([sys.executable or "python3", entry], cwd=cwd, check=False, preexec_fn=privilege_drop, env=gpu_environment)
         else:
             print("Type de point d'entrée non pris en charge.")
             return 2
