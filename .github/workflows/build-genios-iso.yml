@@ -684,7 +684,7 @@ jobs:
           Path("work/genios-ui.js").write_text(scripts[-1], encoding="utf-8")
           PY
           node --check work/genios-ui.js
-          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java
+          "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -d work/java-test-classes genios/java/src/genios/desktop/GeniOSDesktop.java genios/java/src/genios/desktop/QuickSettingsPanel.java
           "$JAVA_HOME_DIR/bin/jar" --create --file work/genios-desktop-test.jar -C work/java-test-classes .
           "$JAVA_BIN" -Djava.awt.headless=true -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop --self-test
           timeout 8s xvfb-run -a "$JAVA_BIN" -cp work/genios-desktop-test.jar genios.desktop.GeniOSDesktop > work/java-gui-test.log 2>&1 || JAVA_GUI_STATUS=$?
