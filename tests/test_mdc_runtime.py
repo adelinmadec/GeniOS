@@ -95,7 +95,11 @@ class MdcRuntimeTests(unittest.TestCase):
         java_stub = pathlib.Path(self.temp.name) / "java"
         java_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         java_stub.chmod(0o755)
-        with patch.object(MDC.shutil, "which", return_value=str(java_stub)), \
+        # Isolate GPU profile discovery: this test verifies Java dispatch only.
+        gpu_profile = os.path.join(self.temp.name, "gpu-profile.json")
+        with patch.object(MDC, "gpu_launch_environment",
+                          return_value=(os.environ.copy(), gpu_profile)), \
+             patch.object(MDC.shutil, "which", return_value=str(java_stub)), \
              patch.object(MDC.subprocess, "Popen") as spawn:
             self.assertEqual(MDC.run_mdc("Hello"), 0)
         command = spawn.call_args_list[0].args[0]
