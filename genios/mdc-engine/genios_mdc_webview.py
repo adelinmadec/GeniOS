@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import PurePosixPath
 from urllib.parse import quote, unquote, urlsplit
 
+GPU_RUNTIME_PATH = os.environ.get("GENIOS_GPU_RUNTIME", "/usr/share/genios/genios-gpu-runtime.js")
+
 sys.path.insert(0, "/usr/local/bin")
 import genios_mdc as engine
 
@@ -36,6 +38,20 @@ def make_handler(archive, entrypoint):
 
         def do_GET(self):
             request_path = unquote(urlsplit(self.path).path)
+            if request_path == "/__genios/gpu-runtime.js":
+                try:
+                    with open(GPU_RUNTIME_PATH, "rb") as runtime_file:
+                        payload = runtime_file.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(payload)
+                except OSError:
+                    self.send_error(503, "GeniOS GPU runtime unavailable")
+                return
             if request_path == "/__genios/performance":
                 try:
                     import genios_gpu
@@ -99,14 +115,15 @@ def make_handler(archive, entrypoint):
                     text = payload.decode("utf-8")
                     lower = text.lower()
                     marker = lower.find("<head")
+                    runtime_script = '<script src="/__genios/gpu-runtime.js"></script>'
                     if marker >= 0:
                         end = text.find(">", marker)
                         if end >= 0:
-                            text = text[:end + 1] + bootstrap + text[end + 1:]
+                            text = text[:end + 1] + runtime_script + bootstrap + text[end + 1:]
                         else:
-                            text = bootstrap + text
+                            text = runtime_script + bootstrap + text
                     else:
-                        text = bootstrap + text
+                        text = runtime_script + bootstrap + text
                     payload = text.encode("utf-8")
                 except UnicodeDecodeError:
                     pass
