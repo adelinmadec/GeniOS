@@ -1841,6 +1841,11 @@ public final class GeniOSDesktop {
         try { if(Files.isRegularFile(config))try(InputStream in=Files.newInputStream(config)){saved.load(in);} }
         catch(Exception ex) { System.err.println("GPU settings read: "+ex.getMessage()); }
 
+        JCheckBox gpuEnabled=new JCheckBox("Activer les optimisations GPU / VRAM",
+                Boolean.parseBoolean(saved.getProperty("enabled","true")));
+        gpuEnabled.setOpaque(false); gpuEnabled.setForeground(TEXT);
+        gpuEnabled.setAlignmentX(Component.LEFT_ALIGNMENT);
+        page.add(gpuEnabled);
         JCheckBox economy=new JCheckBox("Activer le profil économie graphique",
                 Boolean.parseBoolean(saved.getProperty("economy","false")));
         JCheckBox streaming=new JCheckBox("Privilégier le chargement progressif des ressources",
@@ -1864,6 +1869,7 @@ public final class GeniOSDesktop {
         JButton save=button("Enregistrer le profil GPU");
         save.addActionListener(e->{
             Properties values=new Properties();
+            values.setProperty("enabled",Boolean.toString(gpuEnabled.isSelected()));
             values.setProperty("economy",Boolean.toString(economy.isSelected()));
             values.setProperty("streaming",Boolean.toString(streaming.isSelected()));
             values.setProperty("reducedEffects",Boolean.toString(shadows.isSelected()));
