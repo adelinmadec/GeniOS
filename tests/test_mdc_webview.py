@@ -71,8 +71,12 @@ class MDCWebViewTests(unittest.TestCase):
                     server.server_close()
                     thread.join(timeout=2)
 
-            # The runtime must not unpack the application into a directory.
-            self.assertEqual(sorted(p.name for p in Path(temp).iterdir()), ["sample.MDC"])
+            # The only sidecar is the test runtime itself; application resources
+            # must remain inside the original .MDC archive (no extracted app tree).
+            self.assertEqual(
+                sorted(p.name for p in Path(temp).iterdir()),
+                ["genios-gpu-runtime.js", "sample.MDC"],
+            )
 
     def test_rejects_traversal_resource_path(self):
         with tempfile.TemporaryDirectory() as temp:
