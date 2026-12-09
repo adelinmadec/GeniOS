@@ -844,8 +844,13 @@ public final class GeniOSDesktop {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem open = new JMenuItem("Ouvrir");
         open.addActionListener(e -> shortcut.doClick());
-        JMenuItem remove = new JMenuItem("Retirer du bureau");
-        remove.addActionListener(e -> { desktop.remove(shortcut); desktop.repaint(); });
+        JMenuItem remove = new JMenuItem("Supprimer du bureau");
+        remove.addActionListener(e -> {
+            if(JOptionPane.showConfirmDialog(frame,"Supprimer ce raccourci du bureau ?",
+                    "Supprimer le raccourci",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION) {
+                desktop.remove(shortcut);desktop.revalidate();desktop.repaint();
+            }
+        });
         menu.add(open);
         menu.add(remove);
         return menu;
@@ -922,10 +927,18 @@ public final class GeniOSDesktop {
                 JMenuItem paste = new JMenuItem("Coller");
                 paste.setEnabled(!clipboardPaths.isEmpty());
                 paste.addActionListener(event -> pasteIntoHome());
+                JMenuItem delete = new JMenuItem("Supprimer le raccourci sélectionné");
+                delete.setEnabled(desktop.getSelectedFrame()!=null);
+                delete.addActionListener(event -> {
+                    JInternalFrame selected=desktop.getSelectedFrame();
+                    if(selected!=null && JOptionPane.showConfirmDialog(frame,
+                            "Fermer cette fenêtre ?","Confirmation",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)
+                        selected.dispose();
+                });
                 JMenuItem showDesk = new JMenuItem("Afficher le bureau");
                 showDesk.addActionListener(event -> showDesktop());
                 context.add(explorer);
-                context.add(newFolder); context.add(newFile); context.add(paste);
+                context.add(newFolder); context.add(newFile); context.add(paste); context.add(delete);
                 context.addSeparator(); context.add(settings); context.add(wallpaper);
                 context.addSeparator(); context.add(showDesk);
                 context.show(desktop, e.getX(), e.getY());
