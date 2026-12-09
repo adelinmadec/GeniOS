@@ -104,7 +104,17 @@
     renderers.add(record);
     try {
       renderer.setPixelRatio(effectiveScale());
-      if (renderer.info) renderer.info.autoReset = true;
+      if (renderer.info) renderer.info.autoReset = false;
+      if (!renderer.__geniosStatsWrapped && typeof renderer.render === "function") {
+        var originalRender = renderer.render;
+        renderer.render = function () {
+          var result = originalRender.apply(this, arguments);
+          collectStats(this);
+          if (this.info && typeof this.info.reset === "function") this.info.reset();
+          return result;
+        };
+        renderer.__geniosStatsWrapped = true;
+      }
     } catch (_) {}
     return true;
   }
@@ -154,6 +164,17 @@
     return loader;
   }
 
+  function createDracoLoader(THREE, decoderPath, decoderConfig) {
+    if (!THREE || typeof THREE.DRACOLoader !== "function") {
+      throw new Error("DRACOLoader absent : ajoutez le module Three.js DRACOLoader au jeu.");
+    }
+    if (!decoderPath) throw new Error("Chemin des décodeurs Draco requis.");
+    var loader = new THREE.DRACOLoader();
+    loader.setDecoderPath(decoderPath);
+    if (decoderConfig && loader.setDecoderConfig) loader.setDecoderConfig(decoderConfig);
+    return loader;
+  }
+
   var api = global.GeniOSPerformance || {};
   api.__gpuRuntime = true;
   api.profile = profile;
@@ -165,6 +186,7 @@
   api.disposeObject3D = disposeObject3D;
   api.disposeResources = function (value) { safeDispose(value, new Set()); };
   api.createKTX2Loader = createKTX2Loader;
+  api.createDracoLoader = createDracoLoader;
   api.applyProfile = applyProfile;
   api.onChange = function (fn) {
     if (typeof fn !== "function") return function () {};
