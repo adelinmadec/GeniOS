@@ -29,7 +29,12 @@
           var child = value[key];
           if (child && (child.isTexture || Array.isArray(child))) safeDispose(child, seen);
         });
-        if (value.uniforms) safeDispose(value.uniforms, seen);
+        if (value.uniforms) {
+          Object.keys(value.uniforms).forEach(function (key) {
+            var uniform = value.uniforms[key];
+            if (uniform && uniform.value !== undefined) safeDispose(uniform.value, seen);
+          });
+        }
       }
       if (value.isWebGLRenderTarget && value.texture) safeDispose(value.texture, seen);
       if (typeof value.dispose === "function") {
@@ -86,7 +91,9 @@
     if (!Number.isFinite(requested) || requested <= 0) requested = 100;
     var caps = getCaps();
     var ceiling = caps.mobile ? 1.25 : 1.5;
+    if (caps.deviceMemoryGB && caps.deviceMemoryGB <= 2) ceiling = Math.min(ceiling, 1);
     if (profile && profile.effective_mode === "performance") ceiling = caps.mobile ? 1.5 : 2;
+    if (caps.deviceMemoryGB && caps.deviceMemoryGB <= 2) ceiling = Math.min(ceiling, 1);
     if (profile && profile.effective_mode === "economy") ceiling = 1;
     return Math.min((requested / 100) * caps.pixelRatio, ceiling);
   }
