@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Open an HTML .MDC package without extracting its resources to disk."""
 import mimetypes
+import json
 import os
 import sys
 import threading
@@ -34,7 +35,22 @@ def make_handler(archive, entrypoint):
             print("MDC Web:", fmt % args)
 
         def do_GET(self):
-            requested = unquote(urlsplit(self.path).path).lstrip("/")
+            request_path = unquote(urlsplit(self.path).path)
+            if request_path == "/__genios/performance":
+                try:
+                    import genios_gpu
+                    payload = json.dumps(genios_gpu.get_profile(), ensure_ascii=False).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Access-Control-Allow-Origin", "null")
+                    self.end_headers()
+                    self.wfile.write(payload)
+                except Exception as exc:
+                    self.send_error(503, "GPU profile unavailable: " + str(exc))
+                return
+            requested = request_path.lstrip("/")
             if not requested:
                 requested = entrypoint
             if requested.endswith("/"):
@@ -54,6 +70,46 @@ def make_handler(archive, entrypoint):
                 self.send_error(404, "Resource unavailable")
                 return
             content_type = mimetypes.guess_type(member)[0] or "application/octet-stream"
+            if member == entrypoint and content_type in ("text/html", "application/xhtml+xml"):
+                bootstrap = """<script>
+(function(){
+  if(window.GeniOSPerformance)return;
+  var current=null,listeners=[];
+  function publish(profile){
+    var next=JSON.stringify(profile);
+    if(next===current)return;
+    current=next;
+    window.GeniOSPerformance.profile=profile;
+    window.dispatchEvent(new CustomEvent('genios-performance-change',{detail:profile}));
+    listeners.slice().forEach(function(fn){try{fn(profile);}catch(e){}});
+  }
+  window.GeniOSPerformance={
+    profile:null,
+    getProfile:function(){return this.profile;},
+    onChange:function(fn){if(typeof fn==='function'){listeners.push(fn);if(this.profile)fn(this.profile);}
+      return function(){listeners=listeners.filter(function(item){return item!==fn;});};}
+  };
+  function refresh(){fetch('/__genios/performance',{cache:'no-store'}).then(function(r){
+    if(!r.ok)throw new Error('GPU profile unavailable');return r.json();
+  }).then(publish).catch(function(){});}
+  refresh();setInterval(refresh,3000);
+})();
+</script>"""
+                try:
+                    text = payload.decode("utf-8")
+                    lower = text.lower()
+                    marker = lower.find("<head")
+                    if marker >= 0:
+                        end = text.find(">", marker)
+                        if end >= 0:
+                            text = text[:end + 1] + bootstrap + text[end + 1:]
+                        else:
+                            text = bootstrap + text
+                    else:
+                        text = bootstrap + text
+                    payload = text.encode("utf-8")
+                except UnicodeDecodeError:
+                    pass
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
