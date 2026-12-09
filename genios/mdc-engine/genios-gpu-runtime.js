@@ -138,14 +138,16 @@
   function applyProfile(next) {
     if (!next || typeof next !== "object") return;
     profile = next;
+    if (api) api.profile = next;
     var scale = effectiveScale();
     renderers.forEach(function (record) {
       try {
         record.renderer.setPixelRatio(scale);
         if (record.renderer.domElement && record.renderer.setSize) {
           var canvas = record.renderer.domElement;
-          var width = canvas.clientWidth || canvas.width;
-          var height = canvas.clientHeight || canvas.height;
+          var ratio = renderer.getPixelRatio ? renderer.getPixelRatio() : 1;
+          var width = canvas.clientWidth || Math.round(canvas.width / Math.max(ratio, 1));
+          var height = canvas.clientHeight || Math.round(canvas.height / Math.max(ratio, 1));
           if (width && height) record.renderer.setSize(width, height, false);
         }
         collectStats(record.renderer);
