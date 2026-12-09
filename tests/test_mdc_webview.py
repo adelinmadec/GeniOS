@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
@@ -42,6 +43,8 @@ class MDCWebViewTests(unittest.TestCase):
                 archive.writestr("web/index.html", "<h1>GeniOS MDC</h1>")
                 archive.writestr("web/app.js", "window.ready = true;")
 
+            runtime_path = Path(temp) / "genios-gpu-runtime.js"
+            runtime_path.write_text("window.__gpuRuntimeLoaded = true;", encoding="utf-8")
             with zipfile.ZipFile(archive_path, "r") as archive:
                 entry = webview.get_entrypoint(archive)
                 self.assertEqual(entry, "web/index.html")
@@ -52,9 +55,15 @@ class MDCWebViewTests(unittest.TestCase):
                 thread.start()
                 try:
                     base = "http://127.0.0.1:%d/" % server.server_port
-                    with urlopen(base + "web/index.html", timeout=2) as response:
-                        self.assertIn(b"GeniOS MDC", response.read())
-                        self.assertEqual(response.headers.get("Content-Type"), "text/html")
+                    with patch.object(webview, "GPU_RUNTIME_PATH", str(runtime_path)):
+                        with urlopen(base + "web/index.html", timeout=2) as response:
+                            html = response.read()
+                            self.assertIn(b"GeniOS MDC", html)
+                            self.assertIn(b"/__genios/gpu-runtime.js", html)
+                            self.assertEqual(response.headers.get("Content-Type"), "text/html")
+                        with urlopen(base + "__genios/gpu-runtime.js", timeout=2) as response:
+                            self.assertIn(b"__gpuRuntimeLoaded", response.read())
+                            self.assertIn("javascript", response.headers.get("Content-Type"))
                     with urlopen(base + "web/app.js", timeout=2) as response:
                         self.assertIn(b"window.ready", response.read())
                 finally:
