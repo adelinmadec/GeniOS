@@ -332,6 +332,17 @@ jobs:
           mkdir -p work/java-classes work/rootfs/usr/share/genios/boot work/rootfs/usr/share/genios/wallpapers work/rootfs/usr/lib/jvm
           "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java
           "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
+          # Application icon pack committed at repository root. Keep the archive intact
+          # in Git; unpack its images into the read-only live system for the Java launcher.
+          if [ -f Folder.zip ]; then
+            mkdir -p work/rootfs/usr/share/genios/icons
+            python3 -m zipfile -e Folder.zip work/rootfs/usr/share/genios/icons
+            echo "Pack d'icônes extrait depuis Folder.zip"
+          else
+            echo "ERREUR : Folder.zip est absent du dépôt main"
+            exit 1
+          fi
+
           # Optional artwork can be added to the repository without changing the boot code.
           if [ -f genios/assets/boot/genios-splash.png ]; then
             install -m 644 genios/assets/boot/genios-splash.png work/rootfs/usr/share/genios/boot/genios-splash.png
