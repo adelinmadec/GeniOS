@@ -161,12 +161,28 @@
   api.applyProfile = applyProfile;
   api.onChange = function (fn) {
     if (typeof fn !== "function") return function () {};
-    global.addEventListener("genios-performance-change", function (event) { fn(event.detail); });
+    var listener = function (event) { fn(event.detail); };
+    global.addEventListener("genios-performance-change", listener);
     if (profile) fn(profile);
-    return function () { global.removeEventListener("genios-performance-change", fn); };
+    return function () { global.removeEventListener("genios-performance-change", listener); };
   };
   global.GeniOSPerformance = api;
   global.addEventListener("genios-performance-change", function (event) { applyProfile(event.detail); });
+  function refreshProfile() {
+    if (typeof global.fetch !== "function") return;
+    global.fetch("/__genios/performance", { cache: "no-store" }).then(function (response) {
+      if (!response.ok) throw new Error("profile unavailable");
+      return response.json();
+    }).then(function (next) {
+      var changed = JSON.stringify(profile) !== JSON.stringify(next);
+      if (changed) {
+        api.profile = next;
+        global.dispatchEvent(new CustomEvent("genios-performance-change", { detail: next }));
+      }
+    }).catch(function () {});
+  }
+  refreshProfile();
+  global.setInterval(refreshProfile, 3000);
   if (global.THREE && global.THREE.WebGLRenderer) {
     /* Do not monkey-patch Three.js constructors: games explicitly attach their renderer. */
   }
