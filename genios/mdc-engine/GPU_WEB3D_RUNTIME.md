@@ -15,8 +15,9 @@ GeniOSPerformance.attachRenderer(renderer, THREE);
 
 The runtime caps device pixel ratio according to the active GeniOS profile and
 device memory, tracks per-render renderer.info counters, and updates the
-renderer when the profile changes. It deliberately does not replace or monkey
-patch Three.js constructors.
+renderer when the profile changes. Classic global Three.js builds are detected and
+attached automatically; module-based Three.js imports must call attachRenderer()
+explicitly because they do not expose a global constructor.
 
 Dispose resources when unloading a scene/chunk:
 
