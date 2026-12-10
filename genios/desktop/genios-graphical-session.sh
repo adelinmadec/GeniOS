@@ -135,6 +135,21 @@ WM_PID=$!
 sleep 1
 kill -0 "$WM_PID" 2>/dev/null || fail "Openbox s'est arrêté au démarrage"
 
+# Start a per-user PulseAudio server before Java so UI effects and MPV playback
+# use the same ALSA/Pulse audio path.
+if command -v pulseaudio >/dev/null 2>&1; then
+    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; pulseaudio --start --exit-idle-time=-1 --log-target=file:/opt/genios/Cache/pulseaudio.log' \
+        >>"$LOG" 2>&1 || log "[WARN] PulseAudio n'a pas pu démarrer ; vérifier le périphérique audio ALSA"
+    AUDIO_WAIT=0
+    while [ ! -S /run/user/1000/pulse/native ] && [ "$AUDIO_WAIT" -lt 5 ]; do
+        sleep 1
+        AUDIO_WAIT=$((AUDIO_WAIT + 1))
+    done
+    [ -S /run/user/1000/pulse/native ] && log "[AUDIO] Serveur PulseAudio prêt" || log "[WARN] Socket PulseAudio absent ; audio matériel non confirmé"
+else
+    log "[WARN] PulseAudio absent ; les sons d'interface resteront silencieux"
+fi
+
 if [ -f /opt/genios/Settings/startup.cfg ]; then
     su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; /usr/bin/python3 /usr/local/bin/genios_mdc.py autoboot' \
         >>"$LOG" 2>&1 &
