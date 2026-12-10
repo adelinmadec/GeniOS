@@ -89,6 +89,14 @@ public final class GeniOSDesktop {
     private boolean clipboardCut;
     private long windowSequence = 0;
     private static volatile boolean desktopReady;
+    private static volatile boolean uiSoundsEnabled = true;
+    private static volatile long lastScrollSoundNanos = 0L;
+    private static final java.util.concurrent.ExecutorService UI_SOUND_QUEUE =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "GeniOS-UI-Sounds");
+                t.setDaemon(true);
+                return t;
+            });
 
     // Do not construct Swing components in field initializers. Those initializers
     // run before the constructor body and hid the exact failure point in QEMU.
@@ -186,6 +194,8 @@ public final class GeniOSDesktop {
             System.err.println("[GENIOS_DESKTOP] LookAndFeel système indisponible: " + error);
         }
         loadUIFont();
+        loadUiSoundSetting();
+        installUiScrollSounds();
         // Alt+F4 must close the active application window, never PID 1's desktop.
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
@@ -377,6 +387,76 @@ public final class GeniOSDesktop {
         return whole;
     }
 
+    private static Path uiSoundSettingPath() {
+        return ROOT.resolve("Settings").resolve("ui-sounds.txt");
+    }
+
+    private static void loadUiSoundSetting() {
+        try {
+            Path setting = uiSoundSettingPath();
+            if (Files.isRegularFile(setting)) {
+                uiSoundsEnabled = Boolean.parseBoolean(Files.readString(setting, StandardCharsets.UTF_8).trim());
+            }
+        } catch (Exception ignored) { uiSoundsEnabled = true; }
+    }
+
+    private static void setUiSoundsEnabled(boolean enabled) {
+        uiSoundsEnabled = enabled;
+        try {
+            Files.createDirectories(uiSoundSettingPath().getParent());
+            Files.writeString(uiSoundSettingPath(), Boolean.toString(enabled) + System.lineSeparator(),
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        } catch (IOException ignored) { }
+        if (enabled) playUiSound(0);
+    }
+
+    // Tiny synthesized interface sounds: no external audio files or network needed.
+    // Effects are rendered off the Swing EDT and fail silently if no audio device exists.
+    private static void playUiSound(int effect) {
+        if (!uiSoundsEnabled) return;
+        if (effect == 2) {
+            long now = System.nanoTime();
+            if (now - lastScrollSoundNanos < 115_000_000L) return;
+            lastScrollSoundNanos = now;
+        }
+        try {
+            UI_SOUND_QUEUE.execute(() -> {
+                if (!uiSoundsEnabled) return;
+                AudioFormat format = new AudioFormat(44100f, 16, 1, true, false);
+                int durationMs = effect == 1 ? 125 : effect == 2 ? 24 : 48;
+                int samples = 44100 * durationMs / 1000;
+                byte[] pcm = new byte[samples * 2];
+                for (int i = 0; i < samples; i++) {
+                    double progress = (double)i / Math.max(1, samples - 1);
+                    double frequency = effect == 1 ? 520.0 + 420.0 * progress
+                            : effect == 2 ? 410.0 : 760.0 - 150.0 * progress;
+                    double envelope = Math.min(1.0, i / 180.0)
+                            * Math.min(1.0, (samples - i) / 420.0);
+                    double wave = Math.sin(2.0 * Math.PI * frequency * i / 44100.0);
+                    short value = (short)(wave * envelope * (effect == 2 ? 900.0 : 2100.0));
+                    pcm[i * 2] = (byte)(value & 0xff);
+                    pcm[i * 2 + 1] = (byte)((value >>> 8) & 0xff);
+                }
+                try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
+                    line.open(format, pcm.length);
+                    line.start();
+                    line.write(pcm, 0, pcm.length);
+                    line.drain();
+                } catch (Exception ignored) {
+                    // Headless builds and machines without an available sound device remain usable.
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
+    private void installUiScrollSounds() {
+        Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+            if (event instanceof MouseWheelEvent && ((MouseWheelEvent)event).getScrollAmount() > 0) {
+                playUiSound(2);
+            }
+        }, AWTEvent.MOUSE_WHEEL_EVENT_MASK);
+    }
+
     private void animateNebulaDock(JPanel dock, Component launcher){
         final int fullHeight=150;
         final boolean opening=!dock.isVisible() || dock.getPreferredSize().height<fullHeight;
@@ -411,6 +491,7 @@ public final class GeniOSDesktop {
     private JButton dockSideButton(String glyph,String tooltip){
         JButton b=dockIconButton(glyph,tooltip);
         b.setPreferredSize(new Dimension(64,72));
+        b.addActionListener(e -> playUiSound(0));
         return b;
     }
 
@@ -517,6 +598,7 @@ public final class GeniOSDesktop {
 
     private JButton button(String label) {
         JButton b = new JButton(label);
+        b.addActionListener(e -> playUiSound(0));
         b.setForeground(TEXT); b.setBackground(PANEL2); b.setFocusPainted(false);
         b.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,90)), new EmptyBorder(6,10,6,10)));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -741,6 +823,7 @@ public final class GeniOSDesktop {
         // The logical id is kept only as a prefix for diagnostics/task tracking.
         final String windowKey = id + "#" + (++windowSequence);
         JInternalFrame w = new JInternalFrame(title, true, true, true, true);
+        playUiSound(1);
         w.setSize(width,height);
         int offset = (int)((windowSequence * 28) % 180);
         w.setLocation(95+offset,55+offset);
@@ -1769,6 +1852,11 @@ public final class GeniOSDesktop {
 
         JPanel sound=settingsPage();
         sound.add(info("Audio",commandOutput("pactl","info")));
+        JCheckBox uiSoundToggle = new JCheckBox("Activer les sons de l’interface (clics, fenêtres et défilement)", uiSoundsEnabled);
+        uiSoundToggle.setOpaque(false); uiSoundToggle.setForeground(TEXT); uiSoundToggle.setFocusPainted(false);
+        uiSoundToggle.addActionListener(e -> setUiSoundsEnabled(uiSoundToggle.isSelected()));
+        sound.add(uiSoundToggle);
+        sound.add(info("Sons GeniOS", "Effets légers générés localement : clic, ouverture de fenêtre et défilement. Aucun téléchargement audio requis."));
         sound.add(info("Contrôle du son","Le panneau audio apparaît si PulseAudio/PipeWire est installé."));
         JButton audioPanel=button("Ouvrir le contrôle audio");
         audioPanel.addActionListener(e->runExternal(List.of("pavucontrol"),"Audio"));
