@@ -415,8 +415,20 @@ public final class GeniOSDesktop {
                 g.setStroke(new BasicStroke(2f));g.setColor(new Color(glow.getRed(),glow.getGreen(),glow.getBlue(),190));
                 g.drawRoundRect(3,3,w-6,h-6,18,18);
                 g.setColor(new Color(255,255,255,35));g.drawRoundRect(7,7,w-14,h-14,14,14);
-                g.setFont(new Font("SansSerif",Font.BOLD,29));FontMetrics fm=g.getFontMetrics();
-                g.setColor(Color.WHITE);g.drawString(glyph,(w-fm.stringWidth(glyph))/2,(h+fm.getAscent()-fm.getDescent())/2);
+                String key=tooltip.toLowerCase(Locale.ROOT);
+                String assetKey=key.contains("fichier")?"file":key.contains("application")?"app":
+                        key.contains("document")?"document":key.contains("télécharg")?"download":
+                        key.contains("image")?"gallery":key.contains("musique")?"music":
+                        key.contains("vidéo")?"video":key.contains("manette")?"gamepad":
+                        key.contains("terminal")?"terminal":"";
+                Path asset=assetKey.isEmpty()?null:findBundledImage(assetKey);
+                if(asset!=null) {
+                    Image image=new ImageIcon(asset.toString()).getImage();
+                    g.drawImage(image,(w-44)/2,(h-44)/2,44,44,this);
+                } else {
+                    g.setFont(new Font("SansSerif",Font.BOLD,29));FontMetrics fm=g.getFontMetrics();
+                    g.setColor(Color.WHITE);g.drawString(glyph,(w-fm.stringWidth(glyph))/2,(h+fm.getAscent()-fm.getDescent())/2);
+                }
                 g.dispose();
             }
         };
