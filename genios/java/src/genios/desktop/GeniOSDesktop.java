@@ -51,7 +51,6 @@ public final class GeniOSDesktop {
             if (wallpaper != null) {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                 g.drawImage(wallpaper, 0, 0, w, h, this);
-                g.setColor(new Color(3, 8, 18, 112)); g.fillRect(0, 0, w, h);
             } else {
                 g.setPaint(new GradientPaint(0, 0, new Color(5, 10, 28), w, h, new Color(22, 9, 48)));
                 g.fillRect(0, 0, w, h);
@@ -80,6 +79,8 @@ public final class GeniOSDesktop {
     private final WallpaperDesktop desktop;
     private final JPanel taskApps;
     private JPanel activeDock;
+    private final Map<String,Path> bundledImageCache = new HashMap<>();
+    private final Set<String> bundledImageMisses = new HashSet<>();
     private JLabel clockLabel;
     private javax.swing.Timer dockAnimation;
     private float dockGlowProgress;
@@ -494,14 +495,19 @@ public final class GeniOSDesktop {
     }
 
     private Path findBundledImage(String keyword) {
+        String key=keyword.toLowerCase(Locale.ROOT);
+        if(bundledImageCache.containsKey(key)) return bundledImageCache.get(key);
+        if(bundledImageMisses.contains(key)) return null;
         Path root=Paths.get("/usr/share/genios/icons");
-        if(!Files.isDirectory(root)) return null;
+        if(!Files.isDirectory(root)) { bundledImageMisses.add(key); return null; }
         try(java.util.stream.Stream<Path> files=Files.walk(root,6)) {
-            return files.filter(Files::isRegularFile)
+            Path found=files.filter(Files::isRegularFile)
                     .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(png|jpg|jpeg|webp)$"))
-                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT)))
+                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).contains(key))
                     .findFirst().orElse(null);
-        } catch(IOException ignored) { return null; }
+            if(found==null) bundledImageMisses.add(key); else bundledImageCache.put(key,found);
+            return found;
+        } catch(IOException ignored) { bundledImageMisses.add(key); return null; }
     }
 
     private void hideDockForLaunch() {
