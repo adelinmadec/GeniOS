@@ -349,7 +349,7 @@ jobs:
           done
           # Wallpaper images are supplied separately in Wallpaper/.
           if [ -d Wallpaper ]; then
-            find Wallpaper -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \\) -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \\;
+            find Wallpaper -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \) -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \;
           fi
           if ! find work/rootfs/usr/share/genios/wallpapers -maxdepth 1 -type f | grep -q .; then
             echo "ERREUR : aucun fond d'écran trouvé dans Wallpaper/"
