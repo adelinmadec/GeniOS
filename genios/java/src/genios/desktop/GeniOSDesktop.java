@@ -231,7 +231,7 @@ public final class GeniOSDesktop {
             if (Files.isRegularFile(wallpaperConfig)) {
                 desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim()));
             } else {
-                Path bundledWallpaper = findBundledImage("wallpaper");
+                Path bundledWallpaper = findBundledWallpaper();
                 if (bundledWallpaper != null) desktop.setWallpaper(bundledWallpaper);
             }
         } catch (Exception ex) { System.err.println("[WALLPAPER] Chargement impossible : " + ex.getMessage()); }
@@ -416,10 +416,10 @@ public final class GeniOSDesktop {
                 g.drawRoundRect(3,3,w-6,h-6,18,18);
                 g.setColor(new Color(255,255,255,35));g.drawRoundRect(7,7,w-14,h-14,14,14);
                 String key=tooltip.toLowerCase(Locale.ROOT);
-                String assetKey=key.contains("fichier")?"file":key.contains("application")?"app":
+                String assetKey=key.contains("fichier")?"folder":key.contains("application")?"appmanager":
                         key.contains("document")?"document":key.contains("télécharg")?"download":
-                        key.contains("image")?"gallery":key.contains("musique")?"music":
-                        key.contains("vidéo")?"video":key.contains("manette")?"gamepad":
+                        key.contains("image")?"photo":key.contains("musique")?"music":
+                        key.contains("vidéo")?"video":key.contains("manette")?"android":
                         key.contains("terminal")?"terminal":"";
                 Path asset=assetKey.isEmpty()?null:findBundledImage(assetKey);
                 if(asset!=null) {
@@ -469,6 +469,13 @@ public final class GeniOSDesktop {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth(), h = getHeight();
+            Path launcherPng = Paths.get("/usr/share/genios/icons/demi_cercle.png");
+            if (Files.isRegularFile(launcherPng)) {
+                Image image = new ImageIcon(launcherPng.toString()).getImage();
+                g.drawImage(image, 0, 0, w, h, this);
+                g.dispose();
+                return;
+            }
             java.awt.geom.Path2D dome = new java.awt.geom.Path2D.Float();
             dome.moveTo(2, h - 1);
             dome.curveTo(2, h * .30, w * .20, 1, w * .50, 1);
@@ -504,6 +511,17 @@ public final class GeniOSDesktop {
         b.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,90)), new EmptyBorder(6,10,6,10)));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return b;
+    }
+
+    private Path findBundledWallpaper() {
+        Path root=Paths.get("/usr/share/genios/wallpapers");
+        if(!Files.isDirectory(root)) return null;
+        try(java.util.stream.Stream<Path> files=Files.list(root)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(png|jpg|jpeg|webp|bmp)$"))
+                    .sorted(Comparator.comparing(p->p.getFileName().toString()))
+                    .findFirst().orElse(null);
+        } catch(IOException ignored) { return null; }
     }
 
     private Path findBundledImage(String keyword) {
@@ -543,13 +561,11 @@ public final class GeniOSDesktop {
                 Color accent = "⚙".equals(icon) ? new Color(180, 135, 255) :
                         "▦".equals(icon) ? new Color(65, 205, 255) :
                         "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
-                Path asset=findBundledImage(name.toLowerCase(Locale.ROOT).replace(" ",""));
-                if(asset==null && name.equals("Mes fichiers")) asset=findBundledImage("file");
-                if(asset==null && name.equals("Paramètres")) asset=findBundledImage("settings");
-                if(asset==null && name.equals("Corbeille")) asset=findBundledImage("trash");
-                if(asset==null && name.equals("Galerie")) asset=findBundledImage("gallery");
-                if(asset==null && name.equals("Applications")) asset=findBundledImage("app");
-                if(asset==null && name.equals("Jeux")) asset=findBundledImage("game");
+                String assetKey=name.equals("Mes fichiers")?"folder":name.equals("Paramètres")?"settings":
+                        name.equals("Corbeille")?"folder":name.equals("Galerie")?"photo":
+                        name.equals("Applications")?"appmanager":name.equals("Jeux")?"mdc":
+                        name.toLowerCase(Locale.ROOT).replace(" ","");
+                Path asset=findBundledImage(assetKey);
                 if(asset!=null) {
                     Image image=new ImageIcon(asset.toString()).getImage();
                     g.drawImage(image,(getWidth()-58)/2,2,58,58,this);
