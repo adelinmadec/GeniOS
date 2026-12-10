@@ -91,6 +91,22 @@ jobs:
             mpv \
             poppler-utils
 
+      - name: Download and verify bundled audio-video test clip
+        timeout-minutes: 5
+        run: |
+          TEST_VIDEO="$RUNNER_TEMP/genios-test-video.ogv"
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 \
+            --user-agent "GeniOS-ISO-Build/1.0 (https://github.com/adelinmadec/GeniOS)" \
+            "https://commons.wikimedia.org/wiki/Special:Redirect/file/Big_Buck_Bunny_extract.ogv" \
+            --output "$TEST_VIDEO"
+          echo "af2dce060482b2d4590e25d7cb79baecc6f365c5  $TEST_VIDEO" | sha1sum --check -
+          mpv --no-config --vo=null --ao=null --length=3 --msg-level=all=info "$TEST_VIDEO" \
+            > "$RUNNER_TEMP/genios-test-video-mpv.log" 2>&1
+          grep -Eiq 'theora' "$RUNNER_TEMP/genios-test-video-mpv.log"
+          grep -Eiq 'vorbis' "$RUNNER_TEMP/genios-test-video-mpv.log"
+          echo "Décodage vidéo Theora et audio Vorbis : OK"
+          echo "GENIOS_TEST_VIDEO=$TEST_VIDEO" >> "$GITHUB_ENV"
+
       - name: Install matching kernel modules and verify drivers
         timeout-minutes: 15
         run: |
@@ -135,6 +151,21 @@ jobs:
           rm -rf work GeniOS.iso GeniOS-qemu.iso
           mkdir -p work/rootfs/opt/genios \
                    work/rootfs/usr/share/genios \
+          # Ship a tiny offline audio/video sample in the user's Videos folder.
+          VIDEO_DIR="work/rootfs/opt/genios/Users/Videos"
+          mkdir -p "$VIDEO_DIR"
+          install -m 644 "$GENIOS_TEST_VIDEO" "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv"
+          cat > "$VIDEO_DIR/Licence - Big Buck Bunny.txt" <<'VIDEO_LICENSE'
+          Sample media bundled for GeniOS audio/video playback testing.
+          Film: Big Buck Bunny (30-second extract)
+          Copyright: (c) copyright Blender Foundation | www.bigbuckbunny.org
+          Source: https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_extract.ogv
+          License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+          License URL: https://creativecommons.org/licenses/by/3.0/
+          Changes: none; original 320x240 Ogg/Theora video with Vorbis audio.
+          VIDEO_LICENSE
+          echo "Clip de test audio/vidéo intégré : $(stat -c '%s' "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv") octets"
+
                    work/rootfs/bin \
                    work/rootfs/sbin \
                    work/rootfs/lib \
@@ -749,6 +780,8 @@ jobs:
           test -x "work/rootfs/usr/bin/python$PYTHON_VERSION"
           test -d "work/rootfs/usr/lib/python$PYTHON_VERSION/encodings"
           test -x work/rootfs/usr/bin/java
+          test -x work/rootfs/usr/bin/mpv
+          test -x work/rootfs/usr/bin/pdftoppm
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
           JAVA_ROOTFS_HOME="${JAVA_HOME_DIR}"
