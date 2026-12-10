@@ -151,6 +151,20 @@ jobs:
           rm -rf work GeniOS.iso GeniOS-qemu.iso
           mkdir -p work/rootfs/opt/genios \
                    work/rootfs/usr/share/genios \
+                   work/rootfs/bin \
+                   work/rootfs/sbin \
+                   work/rootfs/lib \
+                   work/rootfs/lib64 \
+                   work/rootfs/lib/x86_64-linux-gnu \
+                   work/rootfs/usr/lib/x86_64-linux-gnu \
+                   work/rootfs/proc \
+                   work/rootfs/sys \
+                   work/rootfs/dev \
+                   work/rootfs/mnt \
+                   work/rootfs/usr/local/bin \
+                   work/iso/boot/grub \
+                   work/iso/genios/ui
+
           # Ship a tiny offline audio/video sample in the user's Videos folder.
           VIDEO_DIR="work/rootfs/opt/genios/Users/Videos"
           mkdir -p "$VIDEO_DIR"
@@ -165,20 +179,6 @@ jobs:
           Changes: none; original 320x240 Ogg/Theora video with Vorbis audio.
           VIDEO_LICENSE
           echo "Clip de test audio/vidéo intégré : $(stat -c '%s' "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv") octets"
-
-                   work/rootfs/bin \
-                   work/rootfs/sbin \
-                   work/rootfs/lib \
-                   work/rootfs/lib64 \
-                   work/rootfs/lib/x86_64-linux-gnu \
-                   work/rootfs/usr/lib/x86_64-linux-gnu \
-                   work/rootfs/proc \
-                   work/rootfs/sys \
-                   work/rootfs/dev \
-                   work/rootfs/mnt \
-                   work/rootfs/usr/local/bin \
-                   work/iso/boot/grub \
-                   work/iso/genios/ui
 
           BUSYBOX_BIN="$(command -v busybox || true)"
           if [ -z "$BUSYBOX_BIN" ] || [ ! -x "$BUSYBOX_BIN" ]; then
