@@ -782,6 +782,9 @@ jobs:
           test -x work/rootfs/usr/bin/java
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
+          test -s "work/rootfs/opt/genios/Users/Videos/Big Buck Bunny - test audio-video.ogv"
+          test -s "work/rootfs/opt/genios/Users/Videos/Licence - Big Buck Bunny.txt"
+          echo "Clip audio/vidéo hors ligne présent dans le dossier Vidéos de l'utilisateur : OK"
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
           JAVA_ROOTFS_HOME="${JAVA_HOME_DIR}"
