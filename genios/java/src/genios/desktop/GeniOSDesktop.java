@@ -253,7 +253,7 @@ public final class GeniOSDesktop {
         }catch(Exception ignored){}
     }
 
-    private JPanel buildTaskbar() {
+    private JLayeredPane buildTaskbar() {
         JPanel dock = new JPanel(new BorderLayout(12, 0)) {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g=(Graphics2D)graphics.create();
@@ -1145,6 +1145,17 @@ public final class GeniOSDesktop {
         t.setBackground(PANEL); t.setForeground(TEXT); t.setGridColor(new Color(56,189,248,35));
         t.setSelectionBackground(new Color(2,132,199,120)); t.setSelectionForeground(Color.WHITE);
         t.setRowHeight(28); t.getTableHeader().setBackground(PANEL2); t.getTableHeader().setForeground(CYAN);
+    }
+
+    /** Opens the user's freedesktop trash folder in the native file explorer. */
+    private void openTrash() {
+        Path trash = HOME.resolve(".local/share/Trash/files");
+        try {
+            Files.createDirectories(trash);
+            openExplorer(trash);
+        } catch (IOException ex) {
+            error(ex);
+        }
     }
 
     private void openExplorer(Path initial) {
