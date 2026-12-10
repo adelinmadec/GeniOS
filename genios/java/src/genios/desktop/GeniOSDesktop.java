@@ -351,23 +351,29 @@ public final class GeniOSDesktop {
         dock.add(power,BorderLayout.EAST);
 
         JPanel lower=new JPanel(new BorderLayout()); lower.setOpaque(false);
-        JPanel launcherSlot=new JPanel(new GridBagLayout());launcherSlot.setOpaque(false);
+        lower.setPreferredSize(new Dimension(1,42));
+        // The launcher floats above the taskbar and overlaps its upper edge.
         LauncherButton launcher=new LauncherButton();
-        launcher.setToolTipText("Menu principal GeniOS");
         launcher.setToolTipText("Afficher / masquer le dock des applications");
         launcher.addActionListener(e->animateNebulaDock(dock,launcher));
-        GridBagConstraints launcherCenter = new GridBagConstraints();
-        launcherCenter.gridx = 0; launcherCenter.gridy = 0;
-        launcherCenter.weightx = 1.0; launcherCenter.weighty = 1.0;
-        launcherCenter.anchor = GridBagConstraints.CENTER;
-        launcherSlot.add(launcher,launcherCenter);
-        lower.add(launcherSlot,BorderLayout.CENTER);
         clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
         clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
-        clockLabel.setBorder(new EmptyBorder(0,0,14,22));
+        clockLabel.setBorder(new EmptyBorder(0,0,12,22));
         lower.add(clockLabel,BorderLayout.EAST);
-        JPanel whole=new JPanel(new BorderLayout()); whole.setOpaque(false);
-        whole.add(dock,BorderLayout.CENTER); whole.add(lower,BorderLayout.SOUTH);
+        JLayeredPane whole=new JLayeredPane();
+        whole.setOpaque(false); whole.setPreferredSize(new Dimension(1,192));
+        whole.add(dock,JLayeredPane.DEFAULT_LAYER);
+        whole.add(lower,JLayeredPane.PALETTE_LAYER);
+        whole.add(launcher,JLayeredPane.DRAG_LAYER);
+        whole.addComponentListener(new ComponentAdapter(){
+            @Override public void componentResized(ComponentEvent e){
+                int w=whole.getWidth(), h=whole.getHeight();
+                int barH=42, launcherW=launcher.getPreferredSize().width, launcherH=launcher.getPreferredSize().height;
+                lower.setBounds(0,h-barH,w,barH);
+                dock.setBounds(0,0,w,Math.max(0,h-barH));
+                launcher.setBounds((w-launcherW)/2,h-barH-(launcherH/2),launcherW,launcherH);
+            }
+        });
         return whole;
     }
 
