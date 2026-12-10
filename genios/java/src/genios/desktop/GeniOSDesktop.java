@@ -356,7 +356,11 @@ public final class GeniOSDesktop {
         launcher.setToolTipText("Menu principal GeniOS");
         launcher.setToolTipText("Afficher / masquer le dock des applications");
         launcher.addActionListener(e->animateNebulaDock(dock,launcher));
-        launcherSlot.add(launcher);
+        GridBagConstraints launcherCenter = new GridBagConstraints();
+        launcherCenter.gridx = 0; launcherCenter.gridy = 0;
+        launcherCenter.weightx = 1.0; launcherCenter.weighty = 1.0;
+        launcherCenter.anchor = GridBagConstraints.CENTER;
+        launcherSlot.add(launcher,launcherCenter);
         lower.add(launcherSlot,BorderLayout.CENTER);
         clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
         clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
