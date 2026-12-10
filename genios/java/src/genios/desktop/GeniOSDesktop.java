@@ -351,16 +351,20 @@ public final class GeniOSDesktop {
         dock.add(power,BorderLayout.EAST);
 
         JPanel lower=new JPanel(new BorderLayout()); lower.setOpaque(false);
-        JPanel launcherSlot=new JPanel(new GridBagLayout());launcherSlot.setOpaque(false);
+        lower.setPreferredSize(new Dimension(1,34));
+        // The launcher is deliberately lifted over the taskbar, not laid out inside it.
+        JPanel launcherSlot=new JPanel(null); launcherSlot.setOpaque(false);
         LauncherButton launcher=new LauncherButton();
-        launcher.setToolTipText("Menu principal GeniOS");
         launcher.setToolTipText("Afficher / masquer le dock des applications");
         launcher.addActionListener(e->animateNebulaDock(dock,launcher));
-        GridBagConstraints launcherCenter = new GridBagConstraints();
-        launcherCenter.gridx = 0; launcherCenter.gridy = 0;
-        launcherCenter.weightx = 1.0; launcherCenter.weighty = 1.0;
-        launcherCenter.anchor = GridBagConstraints.CENTER;
-        launcherSlot.add(launcher,launcherCenter);
+        launcherSlot.add(launcher);
+        launcherSlot.addComponentListener(new ComponentAdapter(){
+            @Override public void componentResized(ComponentEvent e){
+                int x=(launcherSlot.getWidth()-launcher.getPreferredSize().width)/2;
+                int y=-24;
+                launcher.setBounds(x,y,launcher.getPreferredSize().width,launcher.getPreferredSize().height);
+            }
+        });
         lower.add(launcherSlot,BorderLayout.CENTER);
         clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
         clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
