@@ -79,6 +79,7 @@ public final class GeniOSDesktop {
     private final JFrame frame;
     private final WallpaperDesktop desktop;
     private final JPanel taskApps;
+    private JPanel activeDock;
     private JLabel clockLabel;
     private javax.swing.Timer dockAnimation;
     private float dockGlowProgress;
@@ -204,6 +205,12 @@ public final class GeniOSDesktop {
         installDesktopContextMenu();
         desktop.setLayout(null);
         installDesktopDropTarget();
+        addDesktopIcon("▱", "Corbeille", this::openTrash);
+        addDesktopIcon("🎮", "Jeux", this::openMdcManager);
+        addDesktopIcon("▦", "Applications", this::openMdcManager);
+        addDesktopIcon("▰", "Mes fichiers", () -> openExplorer(HOME));
+        addDesktopIcon("▣", "Galerie", () -> openExplorer(HOME.resolve("Pictures")));
+        addDesktopIcon("⚙", "Paramètres", this::openSettings);
         frame.setContentPane(new JPanel(new BorderLayout()) {{
             setBackground(BG);
             add(desktop, BorderLayout.CENTER);
@@ -219,7 +226,14 @@ public final class GeniOSDesktop {
         desktopReady = true;
         System.out.flush();
         Path wallpaperConfig = ROOT.resolve("Settings/wallpaper.path");
-        try { if (Files.isRegularFile(wallpaperConfig)) desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim())); } catch (Exception ignored) {}
+        try {
+            if (Files.isRegularFile(wallpaperConfig)) {
+                desktop.setWallpaper(Paths.get(Files.readString(wallpaperConfig, StandardCharsets.UTF_8).trim()));
+            } else {
+                Path bundledWallpaper = findBundledImage("wallpaper");
+                if (bundledWallpaper != null) desktop.setWallpaper(bundledWallpaper);
+            }
+        } catch (Exception ex) { System.err.println("[WALLPAPER] Chargement impossible : " + ex.getMessage()); }
         SwingUtilities.invokeLater(() -> {
             if (GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isFullScreenSupported()) {
                 frame.getGraphicsConfiguration().getDevice().setFullScreenWindow(frame);
@@ -245,11 +259,12 @@ public final class GeniOSDesktop {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
                 int w=getWidth(),h=getHeight();
                 java.awt.geom.Path2D shape=new java.awt.geom.Path2D.Float();
-                shape.moveTo(22,h-1); shape.lineTo(22,58);
-                shape.quadTo(22,20,68,20); shape.lineTo(w/2-68,20);
-                shape.quadTo(w/2,20,w/2,2); shape.quadTo(w/2,20,w/2+68,20);
-                shape.lineTo(w-68,20); shape.quadTo(w-22,20,w-22,58);
-                shape.lineTo(w-22,h-1); shape.closePath();
+                int dockWidth=Math.min(900,Math.max(320,w-36));
+                int left=(w-dockWidth)/2, right=left+dockWidth;
+                shape.moveTo(left,h-1); shape.lineTo(left,h-48);
+                shape.curveTo(left,h-112,left+90,8,w/2,2);
+                shape.curveTo(right-90,8,right,h-112,right,h-48);
+                shape.lineTo(right,h-1); shape.closePath();
                 g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
                 g.fill(shape);
                 if(dockGlowProgress>0f && h>0){
@@ -270,6 +285,7 @@ public final class GeniOSDesktop {
             }
         };
         dock.setOpaque(false);
+        activeDock = dock;
         dock.setBorder(new EmptyBorder(28,28,8,28));
         dock.setPreferredSize(new Dimension(10,0));
         dock.setVisible(false);
@@ -477,6 +493,29 @@ public final class GeniOSDesktop {
         return b;
     }
 
+    private Path findBundledImage(String keyword) {
+        Path root=Paths.get("/usr/share/genios/icons");
+        if(!Files.isDirectory(root)) return null;
+        try(java.util.stream.Stream<Path> files=Files.walk(root,6)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(png|jpg|jpeg|webp)$"))
+                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT)))
+                    .findFirst().orElse(null);
+        } catch(IOException ignored) { return null; }
+    }
+
+    private void hideDockForLaunch() {
+        if(activeDock!=null && activeDock.isVisible()) {
+            if(dockAnimation!=null && dockAnimation.isRunning()) dockAnimation.stop();
+            activeDock.setPreferredSize(new Dimension(10,0));
+            activeDock.setVisible(false);
+            dockGlowProgress=0f;
+            activeDock.revalidate();
+            activeDock.repaint();
+            frame.revalidate();
+        }
+    }
+
     private void addDesktopIcon(String icon, String name, Runnable action) {
         JButton b = new JButton() {
             @Override protected void paintComponent(Graphics graphics) {
@@ -486,15 +525,27 @@ public final class GeniOSDesktop {
                 Color accent = "⚙".equals(icon) ? new Color(180, 135, 255) :
                         "▦".equals(icon) ? new Color(65, 205, 255) :
                         "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
-                g.setPaint(new GradientPaint(x, y, new Color(38, 55, 92), x + 58, y + 58, new Color(12, 20, 43)));
-                g.fillRoundRect(x, y, 58, 58, 18, 18);
-                g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 170));
-                g.setStroke(new BasicStroke(1.7f)); g.drawRoundRect(x, y, 58, 58, 18, 18);
-                g.setColor(accent); g.setFont(new Font("SansSerif", Font.BOLD, 27));
-                FontMetrics fm = g.getFontMetrics();
-                g.drawString(icon, (getWidth() - fm.stringWidth(icon)) / 2, 41);
+                Path asset=findBundledImage(name.toLowerCase(Locale.ROOT).replace(" ",""));
+                if(asset==null && name.equals("Mes fichiers")) asset=findBundledImage("file");
+                if(asset==null && name.equals("Paramètres")) asset=findBundledImage("settings");
+                if(asset==null && name.equals("Corbeille")) asset=findBundledImage("trash");
+                if(asset==null && name.equals("Galerie")) asset=findBundledImage("gallery");
+                if(asset==null && name.equals("Applications")) asset=findBundledImage("app");
+                if(asset==null && name.equals("Jeux")) asset=findBundledImage("game");
+                if(asset!=null) {
+                    Image image=new ImageIcon(asset.toString()).getImage();
+                    g.drawImage(image,(getWidth()-58)/2,2,58,58,this);
+                } else {
+                    g.setPaint(new GradientPaint(x, y, new Color(38, 55, 92), x + 58, y + 58, new Color(12, 20, 43)));
+                    g.fillRoundRect(x, y, 58, 58, 18, 18);
+                    g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 170));
+                    g.setStroke(new BasicStroke(1.7f)); g.drawRoundRect(x, y, 58, 58, 18, 18);
+                    g.setColor(accent); g.setFont(new Font("SansSerif", Font.BOLD, 27));
+                    FontMetrics fm = g.getFontMetrics();
+                    g.drawString(icon, (getWidth() - fm.stringWidth(icon)) / 2, 41);
+                }
                 g.setFont(new Font("SansSerif", Font.PLAIN, 11));
-                fm = g.getFontMetrics(); g.setColor(new Color(240, 246, 255));
+                FontMetrics fm = g.getFontMetrics(); g.setColor(new Color(240, 246, 255));
                 g.drawString(name, (getWidth() - fm.stringWidth(name)) / 2, 78);
                 g.dispose();
             }
@@ -641,6 +692,7 @@ public final class GeniOSDesktop {
     }
 
     private JInternalFrame createWindow(String id, String title, int width, int height) {
+        hideDockForLaunch();
         // Every launch creates a separate window, even for the same application.
         // The logical id is kept only as a prefix for diagnostics/task tracking.
         final String windowKey = id + "#" + (++windowSequence);
