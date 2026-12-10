@@ -33,7 +33,7 @@ final class QuickSettingsPanel {
         this.owner = owner;
         launcher = new JButton();
         launcher.setFocusable(false);
-        launcher.setToolTipText("Notifications et réglages rapides");
+        launcher.setToolTipText("Notifications");
         launcher.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,150),1,true),
                 new EmptyBorder(5,5,5,5)));
         launcher.setBackground(new Color(8,20,37,225));
@@ -59,38 +59,45 @@ final class QuickSettingsPanel {
     }
 
     private Icon loadIcon() {
-        List<Path> candidates = Arrays.asList(
-                Paths.get("/usr/share/genios/icons/notification0.png"),
-                Paths.get("/usr/share/genios/icons/notification0.PNG"),
-                Paths.get("/usr/share/genios/icons/notification/notification0.png"));
-        for (Path p : candidates) {
-            try {
-                if (Files.isRegularFile(p)) {
-                    Image image = new ImageIcon(p.toString()).getImage()
-                            .getScaledInstance(30,30,Image.SCALE_SMOOTH);
-                    return new ImageIcon(image);
-                }
-            } catch (Exception ignored) { }
-        }
-        // Folder.zip may contain subfolders; locate the exact icon without assuming its layout.
-        Path root = Paths.get("/usr/share/genios/icons");
-        try (java.util.stream.Stream<Path> files = Files.walk(root, 5)) {
-            Optional<Path> found = files.filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().equalsIgnoreCase("notification0.png"))
-                    .findFirst();
-            if (found.isPresent()) {
-                Image image = new ImageIcon(found.get().toString()).getImage()
+        Path root=Paths.get("/usr/share/genios/icons");
+        List<Path> candidates=Arrays.asList(
+                root.resolve("notification.png"),
+                root.resolve("notification.PNG"),
+                root.resolve("notification/notification.png"),
+                root.resolve("notification0.png"),
+                root.resolve("notification0.PNG"));
+        for(Path p:candidates) {
+            if(Files.isRegularFile(p)) {
+                Image image=new ImageIcon(p.toString()).getImage()
                         .getScaledInstance(30,30,Image.SCALE_SMOOTH);
                 return new ImageIcon(image);
             }
-        } catch (Exception ignored) { }
+        }
+        // Folder.zip can contain nested folders; match the exact requested filename.
+        try(java.util.stream.Stream<Path> files=Files.walk(root,6)) {
+            Optional<Path> found=files.filter(Files::isRegularFile)
+                    .filter(p->p.getFileName().toString().equalsIgnoreCase("notification.png"))
+                    .findFirst();
+            if(found.isEmpty()) {
+                try(java.util.stream.Stream<Path> retry=Files.walk(root,6)) {
+                    found=retry.filter(Files::isRegularFile)
+                            .filter(p->p.getFileName().toString().equalsIgnoreCase("notification0.png"))
+                            .findFirst();
+                }
+            }
+            if(found.isPresent()) {
+                Image image=new ImageIcon(found.get().toString()).getImage()
+                        .getScaledInstance(30,30,Image.SCALE_SMOOTH);
+                return new ImageIcon(image);
+            }
+        } catch(Exception ignored) { }
         return null;
     }
 
     private void positionLauncher() {
         int size = 44;
-        launcher.setBounds(Math.max(0,desktop.getWidth()-size-7),
-                Math.max(8,(desktop.getHeight()-size)/2),size,size);
+        launcher.setBounds(Math.max(8,desktop.getWidth()-size-18),
+                18,size,size);
         launcher.setVisible(true);
         launcher.repaint();
     }
@@ -119,7 +126,7 @@ final class QuickSettingsPanel {
 
         JPanel heading = new JPanel(new BorderLayout());
         heading.setOpaque(false);
-        JLabel title = new JLabel("Réglages rapides");
+        JLabel title = new JLabel("Notifications");
         title.setForeground(TEXT);
         title.setFont(new Font("Dialog",Font.BOLD,19));
         JButton close = new JButton("×");
@@ -300,10 +307,24 @@ final class QuickSettingsPanel {
     }
     private void runAsync(String... command) {
         Thread t=new Thread(() -> {
-            try { Process p=new ProcessBuilder(command).redirectErrorStream(true).start();
-                p.waitFor(3,TimeUnit.SECONDS); if(p.isAlive())p.destroyForcibly();
-            } catch(Exception ignored) { }
-            SwingUtilities.invokeLater(this::refreshStates);
+            String result="Commande exécutée";
+            try {
+                Process p=new ProcessBuilder(command).redirectErrorStream(true).start();
+                if(!p.waitFor(4,TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                    result="Le service ne répond pas";
+                } else if(p.exitValue()!=0) {
+                    String detail=new String(p.getInputStream().readAllBytes(),StandardCharsets.UTF_8).trim();
+                    result=detail.isEmpty()?"Action refusée (code "+p.exitValue()+")":detail;
+                }
+            } catch(Exception ex) {
+                result="Service indisponible : "+ex.getMessage();
+            }
+            final String message=result;
+            SwingUtilities.invokeLater(() -> {
+                if(status!=null) status.setText(message);
+                refreshStates();
+            });
         },"GeniOS-QuickSettings");
         t.setDaemon(true); t.start();
     }
