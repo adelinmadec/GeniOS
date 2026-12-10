@@ -453,8 +453,10 @@ public final class GeniOSDesktop {
         Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
             if (event instanceof MouseWheelEvent && ((MouseWheelEvent)event).getScrollAmount() > 0) {
                 playUiSound(2);
+            } else if (event instanceof MouseEvent && event.getID() == MouseEvent.MOUSE_PRESSED) {
+                playUiSound(0);
             }
-        }, AWTEvent.MOUSE_WHEEL_EVENT_MASK);
+        }, AWTEvent.MOUSE_WHEEL_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK);
     }
 
     private void animateNebulaDock(JPanel dock, Component launcher){
@@ -491,7 +493,6 @@ public final class GeniOSDesktop {
     private JButton dockSideButton(String glyph,String tooltip){
         JButton b=dockIconButton(glyph,tooltip);
         b.setPreferredSize(new Dimension(64,72));
-        b.addActionListener(e -> playUiSound(0));
         return b;
     }
 
@@ -598,7 +599,6 @@ public final class GeniOSDesktop {
 
     private JButton button(String label) {
         JButton b = new JButton(label);
-        b.addActionListener(e -> playUiSound(0));
         b.setForeground(TEXT); b.setBackground(PANEL2); b.setFocusPainted(false);
         b.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,90)), new EmptyBorder(6,10,6,10)));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
