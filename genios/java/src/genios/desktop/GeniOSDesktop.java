@@ -797,7 +797,7 @@ public final class GeniOSDesktop {
                         "▦".equals(icon) ? new Color(65, 205, 255) :
                         "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
                 String assetKey=name.equals("Mes fichiers")?"folder":name.equals("Paramètres")?"settings":
-                        name.equals("Corbeille")?"folder":name.equals("Galerie")?"photo":
+                        name.equals("Corbeille")?"garbage":name.equals("Galerie")?"photo":
                         name.equals("Applications")?"appmanager":name.equals("Jeux")?"computer":
                         name.toLowerCase(Locale.ROOT).replace(" ","");
                 Path asset=findBundledImage(assetKey);
@@ -1715,6 +1715,13 @@ public final class GeniOSDesktop {
             addQuickLink(tools,"▧  Images",HOME.resolve("Pictures"));
             addQuickLink(tools,"♫  Musique",HOME.resolve("Music"));
             addQuickLink(tools,"▷  Vidéos",HOME.resolve("Videos"));
+            JButton trashLink=button("Corbeille");
+            trashLink.setHorizontalAlignment(SwingConstants.LEFT);
+            trashLink.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            ImageIcon trashIcon=loadDockEntryIcon("Corbeille","garbage");
+            if(trashIcon!=null)trashLink.setIcon(trashIcon);
+            trashLink.addActionListener(e->openTrash());
+            tools.add(trashLink);
             JPanel bookmarks=new JPanel();bookmarks.setLayout(new BoxLayout(bookmarks,BoxLayout.Y_AXIS));bookmarks.setBackground(PANEL2);bookmarks.setBorder(new EmptyBorder(12,12,12,12));
             JLabel bookmarksTitle=new JLabel("Favoris et emplacements");bookmarksTitle.setForeground(CYAN);bookmarks.add(bookmarksTitle);
             addQuickLink(bookmarks,"Téléchargements",HOME.resolve("Downloads"));
