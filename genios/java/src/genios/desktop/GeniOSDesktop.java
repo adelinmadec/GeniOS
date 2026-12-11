@@ -406,8 +406,12 @@ public final class GeniOSDesktop {
         power.addActionListener(e->showPowerMenu(power));
         dock.add(power,BorderLayout.EAST);
 
-        JPanel lower=new JPanel(new BorderLayout()); lower.setOpaque(false);
-        lower.setPreferredSize(new Dimension(1,42));
+        JPanel lower=new JPanel(new BorderLayout()); 
+        // Paint an intentional dark taskbar surface instead of exposing any
+        // green/default panel color from the underlying desktop.
+        lower.setOpaque(true);
+        lower.setBackground(new Color(5,10,20,248));
+        lower.setPreferredSize(new Dimension(1,40));
         // The launcher floats above the taskbar and overlaps its upper edge.
         LauncherButton launcher=new LauncherButton();
         launcher.setToolTipText("Afficher / masquer le dock des applications");
