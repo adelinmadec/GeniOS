@@ -1568,12 +1568,15 @@ public final class GeniOSDesktop {
         if (!safePath(original) || original.equals(HOME) || original.equals(APPS)
                 || original.equals(Paths.get("/mnt")) || original.equals(Paths.get("/media")))
             throw new IOException("Cet emplacement ne peut pas être envoyé à la corbeille.");
+        if (Files.isSymbolicLink(source))
+            throw new IOException("Les liens symboliques ne peuvent pas être déplacés dans la corbeille.");
         Files.createDirectories(trashFilesDir());
         Files.createDirectories(trashInfoDir());
         String base = source.getFileName().toString();
         Path destination = trashFilesDir().resolve(base);
         int suffix = 1;
-        while (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
+        while (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(trashInfoDir().resolve(destination.getFileName() + ".trashinfo")))
             destination = trashFilesDir().resolve(base + " (" + suffix++ + ")");
         if (Files.getFileStore(original).equals(Files.getFileStore(trashFilesDir()))) {
             Files.move(original, destination);
