@@ -1004,6 +1004,7 @@ public final class GeniOSDesktop {
         bindShortcut(input, actions, "ctrl alt T", "genios-terminal", this::openTerminal);
         bindShortcut(input, actions, "ctrl shift ESCAPE", "genios-task-manager", this::openTaskManager);
         bindShortcut(input, actions, "ctrl W", "genios-close-window", this::closeActiveWindowOrShowLauncher);
+        bindShortcut(input, actions, "ctrl F4", "genios-close-window-f4", this::closeActiveWindowOrShowLauncher);
         bindShortcut(input, actions, "meta TAB", "genios-next-window", this::activateNextWindow);
         bindShortcut(input, actions, "alt TAB", "genios-alt-tab", this::activateNextWindow);
         bindShortcut(input, actions, "meta SPACE", "genios-launcher", this::showLauncher);
@@ -1610,7 +1611,12 @@ public final class GeniOSDesktop {
         int suffix = 1;
         while (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
             destination = parent.resolve(original.getFileName() + " (restauré " + suffix++ + ")");
-        Files.move(trashed, destination);
+        if (Files.getFileStore(trashed).equals(Files.getFileStore(parent))) {
+            Files.move(trashed, destination);
+        } else {
+            copyTree(trashed, destination);
+            deleteTree(trashed);
+        }
         Files.deleteIfExists(info);
     }
 
@@ -1870,6 +1876,7 @@ public final class GeniOSDesktop {
             bindListShortcut("alt LEFT","back-parent",()->navigate(current==null?HOME:current.getParent()));
             bindListShortcut("BACK_SPACE","parent-backspace",()->navigate(current==null?HOME:current.getParent()));
             bindListShortcut("ENTER","open",this::openSelected);
+            bindListShortcut("alt ENTER","properties",this::showProperties);
             bindListShortcut("ESCAPE","clear-search",()->{
                 if(!search.getText().isEmpty())search.setText("");
                 list.clearSelection();list.requestFocusInWindow();
