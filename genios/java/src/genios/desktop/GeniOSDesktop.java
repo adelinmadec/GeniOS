@@ -570,7 +570,9 @@ public final class GeniOSDesktop {
                         key.contains("vidéo")?"video":key.contains("manette")?"android":
                         key.contains("terminal")?"terminal":"";
                 Path asset=assetKey.isEmpty()?null:findBundledImage(assetKey);
-                if(asset!=null) {
+                if(getIcon()!=null) {
+                    getIcon().paintIcon(this,g,(w-48)/2,(h-48)/2);
+                } else if(asset!=null) {
                     Image image=new ImageIcon(asset.toString()).getImage();
                     g.drawImage(image,(w-44)/2,(h-44)/2,44,44,this);
                 } else {
