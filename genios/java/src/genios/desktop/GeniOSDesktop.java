@@ -1452,7 +1452,64 @@ public final class GeniOSDesktop {
             centerCards.setOpaque(false);
             centerCards.add(buildHomeDashboard(),"home");
             centerCards.add(listScroll,"files");
-            add(centerCards,BorderLayout.CENTER);
+
+            JPanel sidebar=new JPanel();
+            sidebar.setLayout(new BoxLayout(sidebar,BoxLayout.Y_AXIS));
+            sidebar.setBackground(new Color(7,14,29));
+            sidebar.setBorder(new EmptyBorder(12,9,12,9));
+            sidebar.setPreferredSize(new Dimension(178,100));
+            JLabel sideTitle=new JLabel("  EMPLACEMENTS");
+            sideTitle.setForeground(new Color(125,190,225));
+            sideTitle.setFont(new Font("SansSerif",Font.BOLD,11));
+            sideTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+            sidebar.add(sideTitle); sidebar.add(Box.createVerticalStrut(10));
+            String[][] places={
+                {"⌂","Accueil",HOME.toString()},
+                {"▣","Bureau",HOME.resolve("Desktop").toString()},
+                {"▤","Documents",HOME.resolve("Documents").toString()},
+                {"⬇","Téléchargements",HOME.resolve("Downloads").toString()},
+                {"▧","Images",HOME.resolve("Pictures").toString()},
+                {"♫","Musique",HOME.resolve("Music").toString()},
+                {"▶","Vidéos",HOME.resolve("Videos").toString()},
+                {"◇","Applications MDC",APPS.toString()}
+            };
+            for(String[] place:places) {
+                JButton navButton=new JButton(place[0]+"  "+place[1]);
+                navButton.setHorizontalAlignment(SwingConstants.LEFT);
+                navButton.setForeground(TEXT); navButton.setBackground(new Color(12,25,44));
+                navButton.setBorder(new EmptyBorder(9,10,9,6)); navButton.setFocusPainted(false);
+                navButton.setMaximumSize(new Dimension(Integer.MAX_VALUE,38));
+                navButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+                Path destination=Paths.get(place[2]);
+                navButton.addActionListener(e->navigate(destination));
+                sidebar.add(navButton); sidebar.add(Box.createVerticalStrut(4));
+            }
+            sidebar.add(Box.createVerticalStrut(14));
+            JLabel storageTitle=new JLabel("  STOCKAGE");
+            storageTitle.setForeground(new Color(125,190,225));
+            storageTitle.setFont(new Font("SansSerif",Font.BOLD,11));
+            storageTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+            sidebar.add(storageTitle); sidebar.add(Box.createVerticalStrut(8));
+            try {
+                Files.createDirectories(HOME);
+                java.nio.file.FileStore store=Files.getFileStore(HOME);
+                long total=store.getTotalSpace(),free=store.getUsableSpace();
+                JLabel storage=new JLabel("<html><div style='width:145px'>Interne<br>"+formatSize(total-free)+" utilisés / "+formatSize(total)+"<br>"+formatSize(free)+" libres</div></html>");
+                storage.setForeground(new Color(175,205,225));
+                storage.setAlignmentX(Component.LEFT_ALIGNMENT);
+                sidebar.add(storage);
+            } catch(IOException ignored) {}
+            JButton externalVolumes=button("▣  Disques externes");
+            externalVolumes.setAlignmentX(Component.LEFT_ALIGNMENT);
+            externalVolumes.addActionListener(e->showExternalVolumes(externalVolumes,this::navigate));
+            sidebar.add(Box.createVerticalStrut(8)); sidebar.add(externalVolumes);
+
+            JSplitPane explorerSplit=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,sidebar,centerCards);
+            explorerSplit.setDividerLocation(188);
+            explorerSplit.setDividerSize(1);
+            explorerSplit.setBorder(null);
+            explorerSplit.setOpaque(false);
+            add(explorerSplit,BorderLayout.CENTER);
             JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
             JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), cut=button("Couper"), paste=button("Coller"), open=button("Ouvrir"), properties=button("Propriétés"), selectAll=button("Tout sélectionner");
             for(JButton b:List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll))bottom.add(b);
