@@ -27,11 +27,13 @@ import java.util.stream.Collectors;
  * remains supported inside installed .MDC applications.
  */
 public final class GeniOSDesktop {
-    private static final Color BG = new Color(5, 10, 20);
-    private static final Color PANEL = new Color(11, 20, 36);
-    private static final Color PANEL2 = new Color(15, 31, 52);
-    private static final Color CYAN = new Color(56, 189, 248);
-    private static final Color TEXT = new Color(230, 242, 255);
+    private static Color BG = new Color(5, 10, 20);
+    private static Color PANEL = new Color(11, 20, 36);
+    private static Color PANEL2 = new Color(15, 31, 52);
+    private static Color CYAN = new Color(56, 189, 248);
+    private static Color TEXT = new Color(230, 242, 255);
+    private static final Color MUTED_TEXT = new Color(150, 175, 200);
+    private static String activeTheme = "dark";
     private static final Path ROOT = Paths.get("/opt/genios");
     private static final Path HOME = Paths.get(System.getenv().getOrDefault("HOME", "/opt/genios/Users"));
     private static final Path APPS = ROOT.resolve("Applications");
@@ -206,6 +208,8 @@ public final class GeniOSDesktop {
         } catch (Exception error) {
             System.err.println("[GENIOS_DESKTOP] Thème Nebula indisponible: " + error);
         }
+        loadThemePreference();
+        applyTheme(activeTheme, false);
         loadUIFont();
         loadUiSoundSetting();
         installUiScrollSounds();
@@ -1471,7 +1475,9 @@ public final class GeniOSDesktop {
             search.setBackground(PANEL);search.setForeground(TEXT);search.setCaretColor(CYAN);
             JPanel address=new JPanel(new BorderLayout(5,0));address.setOpaque(false);
             address.add(location,BorderLayout.CENTER);address.add(search,BorderLayout.EAST);
-            top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(view,BorderLayout.EAST);
+            JPanel tools=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));tools.setOpaque(false);
+            category.setToolTipText("Filtrer les fichiers par type");tools.add(category);tools.add(view);
+            top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(tools,BorderLayout.EAST);
             add(top,BorderLayout.NORTH);
             list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(0);
@@ -1859,7 +1865,7 @@ public final class GeniOSDesktop {
                 JLabel img=new JLabel(new ImageIcon(new ImageIcon(p.toString()).getImage().getScaledInstance(640,420,Image.SCALE_SMOOTH)));
                 img.setHorizontalAlignment(SwingConstants.CENTER);w.add(new JScrollPane(img));return;
             }
-            Desktop.getDesktop().open(p.toFile());
+            openWithDesktop(p);
         } catch(Exception ex){error(ex);}
     }
 
@@ -1871,14 +1877,44 @@ public final class GeniOSDesktop {
     }
 
     private void openMedia(Path file) throws Exception {
-        Path log=ROOT.resolve("Cache/media-player.log");
-        Files.createDirectories(log.getParent());
-        ProcessBuilder media=new ProcessBuilder("mpv","--no-config","--hwdec=no",
-                "--force-window=yes","--keep-open=yes","--",""+file.toAbsolutePath());
-        media.redirectErrorStream(true);
-        media.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
-        try { media.start(); }
-        catch(IOException ex) { throw new IOException("Le lecteur multimédia MPV n'est pas installé ou n'a pas pu démarrer.",ex); }
+        List<String[]> readers=new ArrayList<>();
+        addReaderIfAvailable(readers,"MPV","mpv"); addReaderIfAvailable(readers,"VLC","vlc");
+        addReaderIfAvailable(readers,"FFplay","ffplay"); addReaderIfAvailable(readers,"Parole","parole");
+        if(readers.isEmpty()){openWithDesktop(file);return;}
+        Path associations=ROOT.resolve("Settings/file-associations.properties"); Properties saved=new Properties();
+        try{if(Files.isRegularFile(associations))try(InputStream in=Files.newInputStream(associations)){saved.load(in);}}catch(Exception ignored){}
+        String ext=fileExtension(file);String preferred=saved.getProperty(ext,"");String[] selected=null;
+        for(String[] reader:readers)if(reader[1].equals(preferred)){selected=reader;break;}
+        boolean remember=false;
+        if(selected==null&&readers.size()==1)selected=readers.get(0);
+        if(selected==null){
+            JComboBox<String> choices=new JComboBox<>();for(String[] reader:readers)choices.addItem(reader[0]);
+            JCheckBox always=new JCheckBox("Toujours utiliser cette application pour ."+ext);
+            JPanel panel=new JPanel(new BorderLayout(8,8));panel.add(new JLabel("Choisissez le lecteur pour : "+file.getFileName()),BorderLayout.NORTH);
+            panel.add(choices,BorderLayout.CENTER);panel.add(always,BorderLayout.SOUTH);
+            if(JOptionPane.showConfirmDialog(frame,panel,"Ouvrir avec…",JOptionPane.OK_CANCEL_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.OK_OPTION)return;
+            selected=readers.get(choices.getSelectedIndex());remember=always.isSelected();
+        }
+        if(remember){saved.setProperty(ext,selected[1]);Files.createDirectories(associations.getParent());try(OutputStream out=Files.newOutputStream(associations)){saved.store(out,"GeniOS file associations");}}
+        List<String> command=new ArrayList<>();
+        switch(selected[1]){
+            case "mpv" -> command.addAll(List.of("mpv","--no-config","--hwdec=no","--force-window=yes","--keep-open=yes","--",file.toAbsolutePath().toString()));
+            case "vlc" -> command.addAll(List.of("vlc","--started-from-file",file.toAbsolutePath().toString()));
+            case "ffplay" -> command.addAll(List.of("ffplay","-autoexit",file.toAbsolutePath().toString()));
+            default -> command.addAll(List.of("parole",file.toAbsolutePath().toString()));
+        }
+        Path log=ROOT.resolve("Cache/media-player.log");Files.createDirectories(log.getParent());
+        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
+    }
+    private void addReaderIfAvailable(List<String[]> readers,String label,String executable){
+        try{Process p=new ProcessBuilder("sh","-c","command -v "+executable).start();
+            if(p.waitFor(900,java.util.concurrent.TimeUnit.MILLISECONDS)&&p.exitValue()==0)readers.add(new String[]{label,executable});else p.destroyForcibly();
+        }catch(Exception ignored){}
+    }
+    private String fileExtension(Path file){String n=file.getFileName().toString();int dot=n.lastIndexOf('.');return dot<0?"file":n.substring(dot+1).toLowerCase(Locale.ROOT);}
+    private void openWithDesktop(Path file)throws IOException{
+        try{new ProcessBuilder("xdg-open",file.toAbsolutePath().toString()).start();}
+        catch(IOException ex){if(Desktop.isDesktopSupported())Desktop.getDesktop().open(file.toFile());else throw new IOException("Aucune application n'est associée à ce type de fichier.",ex);}
     }
 
     private void openAudio(Path file) throws Exception {
@@ -2173,6 +2209,18 @@ public final class GeniOSDesktop {
         gamepads.add(openGamepads);
         tabs.addTab("Manettes",new JScrollPane(gamepads));
 
+        JPanel appearance=settingsPage();
+        appearance.add(info("Apparence GeniOS Nebula","Choisissez une interface sombre immersive, claire lumineuse ou automatique selon l’heure."));
+        JComboBox<String> themeChoice=new JComboBox<>(new String[]{"Sombre","Clair","Automatique"});
+        themeChoice.setSelectedItem("light".equals(activeTheme)?"Clair":"auto".equals(activeTheme)?"Automatique":"Sombre");
+        appearance.add(new JLabel("Thème de l’interface"));appearance.add(themeChoice);
+        JButton applyThemeButton=button("Appliquer le thème");
+        applyThemeButton.addActionListener(e->{String selected=switch(themeChoice.getSelectedIndex()){case 1->"light";case 2->"auto";default->"dark";};
+            try{Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/theme.txt"),selected,StandardCharsets.UTF_8);applyTheme(selected,true);}catch(Exception ex){error(ex);}});
+        appearance.add(applyThemeButton);
+        appearance.add(info("Identité visuelle","Contraste adapté, panneaux harmonisés, accents cyan et fenêtres cohérentes."));
+        tabs.addTab("Apparence",new JScrollPane(appearance));
+
         JPanel personalization=settingsPage();
         personalization.add(info("Fond d’écran du bureau","Les fonds fournis avec GeniOS sont disponibles hors ligne. Sélectionnez une vignette pour l’appliquer immédiatement."));
         JButton wallpaper=button("Parcourir les images…");
@@ -2285,6 +2333,27 @@ public final class GeniOSDesktop {
         p.add(new JScrollPane(cards),BorderLayout.CENTER);
         w.setContentPane(p);
         w.revalidate();w.repaint();
+    }
+
+    private void loadThemePreference(){
+        try{Path file=ROOT.resolve("Settings/theme.txt");if(Files.isRegularFile(file))activeTheme=Files.readString(file,StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);}catch(Exception ignored){}
+        if(!Set.of("dark","light","auto").contains(activeTheme))activeTheme="dark";
+    }
+    private void applyTheme(String requested,boolean refreshWindows){
+        activeTheme=requested;
+        boolean light="light".equals(requested)||("auto".equals(requested)&&LocalDateTime.now().getHour()>=7&&LocalDateTime.now().getHour()<19);
+        BG=light?new Color(235,243,250):new Color(5,10,20);PANEL=light?new Color(250,253,255):new Color(11,20,36);
+        PANEL2=light?new Color(218,232,244):new Color(15,31,52);CYAN=light?new Color(0,125,170):new Color(56,189,248);
+        TEXT=light?new Color(20,38,55):new Color(230,242,255);
+        UIManager.put("Panel.background",BG);UIManager.put("OptionPane.background",PANEL);UIManager.put("OptionPane.messageForeground",TEXT);
+        UIManager.put("TabbedPane.background",PANEL);UIManager.put("TabbedPane.foreground",TEXT);UIManager.put("TabbedPane.selected",PANEL2);
+        UIManager.put("TextField.background",PANEL);UIManager.put("TextField.foreground",TEXT);UIManager.put("TextField.caretForeground",CYAN);
+        UIManager.put("List.background",PANEL);UIManager.put("List.foreground",TEXT);UIManager.put("Table.background",PANEL);UIManager.put("Table.foreground",TEXT);
+        UIManager.put("Button.background",PANEL2);UIManager.put("Button.foreground",TEXT);UIManager.put("Label.foreground",TEXT);
+        UIManager.put("ScrollBar.track",BG);UIManager.put("ScrollBar.thumb",light?new Color(120,155,180):new Color(74,95,145));
+        if(refreshWindows&&frame!=null){frame.getContentPane().setBackground(BG);SwingUtilities.updateComponentTreeUI(frame);
+            for(JInternalFrame window:windows.values())SwingUtilities.updateComponentTreeUI(window);desktop.repaint();}
+        System.out.println("[GENIOS_THEME] Thème appliqué : "+requested+(light?" (clair)":" (sombre)"));
     }
 
     private String settingsGlyph(String title){
@@ -2477,7 +2546,8 @@ public final class GeniOSDesktop {
         Path n=p.toAbsolutePath().normalize();
         return n.startsWith(HOME.toAbsolutePath().normalize()) ||
                n.startsWith(APPS.toAbsolutePath().normalize()) ||
-               n.startsWith(Paths.get("/mnt/storage")) || n.startsWith(Paths.get("/media"));
+               n.startsWith(Paths.get("/mnt")) || n.startsWith(Paths.get("/media")) ||
+               n.startsWith(Paths.get("/run/media"));
     }
     private void openTerminal() {
         JInternalFrame w=createWindow("terminal","Terminal GeniOS",760,480);
