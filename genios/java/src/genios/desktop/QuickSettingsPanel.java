@@ -109,7 +109,7 @@ final class QuickSettingsPanel {
     private void positionLauncher() {
         int size = 44;
         launcher.setBounds(Math.max(8,desktop.getWidth()-size-18),
-                18,size,size);
+                Math.max(8,(desktop.getHeight()-size)/2),size,size);
         launcher.setVisible(true);
         launcher.repaint();
     }
