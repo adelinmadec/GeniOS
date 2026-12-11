@@ -69,6 +69,7 @@ public final class GeniOSDesktop {
     private JPanel activeDock;
     private final Map<String,Path> bundledImageCache = new HashMap<>();
     private final Set<String> bundledImageMisses = new HashSet<>();
+    private final Map<String,ImageIcon> fileIconCache = new HashMap<>();
     private JLabel clockLabel;
     private javax.swing.Timer dockAnimation;
     private float dockGlowProgress;
@@ -678,6 +679,50 @@ public final class GeniOSDesktop {
         } catch(IOException ignored) { bundledImageMisses.add(key); return null; }
     }
 
+    /** Resolve the supplied PNG artwork for folders and common file types. */
+    private ImageIcon loadFileIcon(Path file,int size) {
+        boolean directory=Files.isDirectory(file);
+        String name=file.getFileName()==null?file.toString():file.getFileName().toString();
+        String lower=name.toLowerCase(Locale.ROOT);
+        String extension="";
+        int dot=lower.lastIndexOf('.');
+        if(dot>=0&&dot<lower.length()-1)extension=lower.substring(dot+1);
+        String asset;
+        if(directory) asset="folder";
+        else if(extension.equals("mdc")) asset="mdc";
+        else if(extension.equals("apk")) asset="apk";
+        else if(Set.of("png","jpg","jpeg","gif","bmp","webp","svg").contains(extension)) asset="photo";
+        else if(Set.of("mp3","wav","wave","flac","ogg","oga","opus","m4a","aac","aiff","aif","mid","midi").contains(extension)) asset="music";
+        else if(Set.of("mp4","m4v","mkv","webm","avi","mov","qt","wmv","flv","mpeg","mpg","mpe","3gp","3g2","ts","m2ts","mts","vob","ogv","y4m").contains(extension)) asset="video";
+        else if(Set.of("zip","7z","rar","tar","gz","bz2","xz").contains(extension)) asset="download";
+        else if(Set.of("deb","rpm","appimage","exe").contains(extension)) asset="installer";
+        else asset="document";
+        String cacheKey=asset+":"+size+(asset.equals("mdc")?":"+file.toAbsolutePath():"");
+        ImageIcon cached=fileIconCache.get(cacheKey);
+        if(cached!=null)return cached;
+        ImageIcon result=null;
+        if(asset.equals("mdc")) result=loadMdcPackageIcon(file,size);
+        if(result==null) {
+            Path image=Paths.get("/usr/share/genios/icons").resolve(asset+".png");
+            if(!Files.isRegularFile(image))image=findBundledImage(asset);
+            if(image!=null) {
+                Image loaded=new ImageIcon(image.toString()).getImage();
+                result=new ImageIcon(loaded.getScaledInstance(size,size,Image.SCALE_SMOOTH));
+            }
+        }
+        if(result==null) {
+            try {
+                Icon system=FileSystemView.getFileSystemView().getSystemIcon(file.toFile());
+                if(system instanceof ImageIcon imageIcon) {
+                    Image loaded=imageIcon.getImage();
+                    result=new ImageIcon(loaded.getScaledInstance(size,size,Image.SCALE_SMOOTH));
+                }
+            } catch(Exception ignored) { }
+        }
+        if(result!=null)fileIconCache.put(cacheKey,result);
+        return result;
+    }
+
     private ImageIcon loadDockEntryIcon(String appName,String fallbackKey) {
         if ("mdc".equals(fallbackKey)) {
             ImageIcon packaged=loadMdcPackageIcon(APPS.resolve(appName+".MDC"),48);
@@ -1210,8 +1255,10 @@ public final class GeniOSDesktop {
     private void addDesktopFileIcon(Path file,Point position) {
         boolean directory=Files.isDirectory(file);
         String label=file.getFileName().toString();
-        JButton tile=new JButton("<html><div style='text-align:center;width:88px'>"
-                +(directory?"📁":"📄")+"<br>"+label+"</div></html>");
+        JButton tile=new JButton("<html><div style='text-align:center;width:88px'>"+label+"</div></html>");
+        tile.setIcon(loadFileIcon(file,48));
+        tile.setHorizontalTextPosition(SwingConstants.CENTER);
+        tile.setVerticalTextPosition(SwingConstants.BOTTOM);
         tile.setForeground(TEXT); tile.setBackground(new Color(9,17,34,210));
         tile.setOpaque(false); tile.setContentAreaFilled(false); tile.setBorderPainted(false);
         tile.setFocusPainted(false); tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1429,17 +1476,7 @@ public final class GeniOSDesktop {
             list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(0);
             list.setFixedCellWidth(142);list.setFixedCellHeight(112);
-            list.setCellRenderer(new DefaultListCellRenderer(){
-                public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
-                    super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;
-                    boolean dir=Files.isDirectory(p);String name=p.getFileName()==null?p.toString():p.getFileName().toString();
-                    setText("<html><div style='text-align:center;width:112px'><div style='font-size:34px;color:#f5c542'>"+(dir?"📁":"▤")+"</div><div>"+name+"</div></div></html>");
-                    setHorizontalAlignment(SwingConstants.CENTER);setVerticalAlignment(SwingConstants.CENTER);
-                    setBackground(s?new Color(2,132,199,120):PANEL);setForeground(TEXT);
-                    setBorder(new CompoundBorder(new LineBorder(s?CYAN:new Color(56,189,248,35),1,true),new EmptyBorder(8,5,8,5)));
-                    return this;
-                }
-            });
+            list.setCellRenderer(iconRenderer());
             homeDashboard.setOpaque(false);
             centerCards.setOpaque(false);
             centerCards.add(buildHomeDashboard(),"home");
@@ -1670,8 +1707,9 @@ public final class GeniOSDesktop {
         }
         private ListCellRenderer<? super Path> iconRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
-                super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;boolean dir=Files.isDirectory(p);
-                setText("<html><div style='text-align:center;width:112px'><div style='font-size:34px;color:#f5c542'>"+(dir?"📁":"▤")+"</div><div>"+p.getFileName()+"</div></div></html>");
+                super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;
+                setText("<html><div style='text-align:center;width:112px'>"+p.getFileName()+"</div></html>");
+                setIcon(loadFileIcon(p,44));
                 setHorizontalAlignment(SwingConstants.CENTER);setVerticalAlignment(SwingConstants.CENTER);
                 setBackground(s?new Color(2,132,199,120):PANEL);setForeground(TEXT);
                 setBorder(new CompoundBorder(new LineBorder(s?CYAN:new Color(56,189,248,35),1,true),new EmptyBorder(8,5,8,5)));return this;
@@ -1680,7 +1718,8 @@ public final class GeniOSDesktop {
         private ListCellRenderer<? super Path> listRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
                 super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;
-                setText((Files.isDirectory(p)?"📁  ":"▤  ")+p.getFileName()+(Files.isDirectory(p)?"/":""));
+                setText(p.getFileName()+(Files.isDirectory(p)?"/":""));
+                setIcon(loadFileIcon(p,22));
                 setBackground(s?new Color(2,132,199,120):PANEL);setForeground(TEXT);setBorder(new EmptyBorder(5,8,5,8));return this;
             }};
         }
@@ -1834,7 +1873,8 @@ public final class GeniOSDesktop {
     private void openMedia(Path file) throws Exception {
         Path log=ROOT.resolve("Cache/media-player.log");
         Files.createDirectories(log.getParent());
-        ProcessBuilder media=new ProcessBuilder("mpv","--force-window=yes","--keep-open=yes","--",""+file.toAbsolutePath());
+        ProcessBuilder media=new ProcessBuilder("mpv","--no-config","--hwdec=no",
+                "--force-window=yes","--keep-open=yes","--",""+file.toAbsolutePath());
         media.redirectErrorStream(true);
         media.redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
         try { media.start(); }
