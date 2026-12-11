@@ -95,20 +95,23 @@ jobs:
             mpv \
             poppler-utils
 
-      - name: Download and verify bundled audio-video test clip
+      - name: Verify user-imported video from repository
         timeout-minutes: 5
         run: |
-          TEST_VIDEO="$RUNNER_TEMP/genios-test-video.ogv"
-          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 \
-            --user-agent "GeniOS-ISO-Build/1.0 (https://github.com/adelinmadec/GeniOS)" \
-            "https://commons.wikimedia.org/wiki/Special:Redirect/file/Big_Buck_Bunny_extract.ogv" \
-            --output "$TEST_VIDEO"
-          echo "af2dce060482b2d4590e25d7cb79baecc6f365c5  $TEST_VIDEO" | sha1sum --check -
-          mpv --no-config --vo=null --ao=null --length=3 --msg-level=all=info "$TEST_VIDEO" \
-            > "$RUNNER_TEMP/genios-test-video-mpv.log" 2>&1
-          grep -Eiq 'theora' "$RUNNER_TEMP/genios-test-video-mpv.log"
-          grep -Eiq 'vorbis' "$RUNNER_TEMP/genios-test-video-mpv.log"
-          echo "Décodage vidéo Theora et audio Vorbis : OK"
+          TEST_VIDEO="COSTA RICA IN 4K 60fps HDR (ULTRA HD)(360P).mp4"
+          if [ ! -s "$TEST_VIDEO" ]; then
+            echo "ERREUR : la vidéo de test importée dans le dépôt est introuvable : $TEST_VIDEO"
+            exit 1
+          fi
+          file "$TEST_VIDEO"
+          mpv --no-config --vo=null --ao=null --length=5 --msg-level=all=info "$TEST_VIDEO" \
+            > "$RUNNER_TEMP/genios-test-video-mpv.log" 2>&1 || {
+              cat "$RUNNER_TEMP/genios-test-video-mpv.log"
+              echo "ERREUR : mpv n'a pas pu décoder la vidéo importée"
+              exit 1
+            }
+          grep -Eiq 'Video:|\(h264\)|\(hevc\)|\(av1\)|\(vp9\)|\(mpeg' "$RUNNER_TEMP/genios-test-video-mpv.log"
+          echo "Décodage de la vidéo importée : OK"
           echo "GENIOS_TEST_VIDEO=$TEST_VIDEO" >> "$GITHUB_ENV"
 
       - name: Install matching kernel modules and verify drivers
@@ -169,26 +172,20 @@ jobs:
                    work/iso/boot/grub \
                    work/iso/genios/ui
 
-          # Ship a tiny offline audio/video sample in the user's Videos folder.
+          # Ship the exact user-imported video offline in the user's Videos folder.
           VIDEO_DIR="work/rootfs/opt/genios/Users/Videos"
           mkdir -p "$VIDEO_DIR"
-          install -m 644 "$GENIOS_TEST_VIDEO" "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv"
-          # Decode the exact copy that will ship in the ISO, not only the download.
-          mpv --no-config --vo=null --ao=null --length=3 "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv" \
-            > "$RUNNER_TEMP/genios-staged-video-mpv.log" 2>&1
-          grep -Eiq 'theora' "$RUNNER_TEMP/genios-staged-video-mpv.log"
-          grep -Eiq 'vorbis' "$RUNNER_TEMP/genios-staged-video-mpv.log"
-          echo "Lecture de la copie OGV intégrée (Theora + Vorbis) : OK"
-          cat > "$VIDEO_DIR/Licence - Big Buck Bunny.txt" <<'VIDEO_LICENSE'
-          Sample media bundled for GeniOS audio/video playback testing.
-          Film: Big Buck Bunny (30-second extract)
-          Copyright: (c) copyright Blender Foundation | www.bigbuckbunny.org
-          Source: https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_extract.ogv
-          License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
-          License URL: https://creativecommons.org/licenses/by/3.0/
-          Changes: none; original 320x240 Ogg/Theora video with Vorbis audio.
-          VIDEO_LICENSE
-          echo "Clip de test audio/vidéo intégré : $(stat -c '%s' "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv") octets"
+          VIDEO_NAME="$(basename "$GENIOS_TEST_VIDEO")"
+          install -m 644 "$GENIOS_TEST_VIDEO" "$VIDEO_DIR/$VIDEO_NAME"
+          # Decode the exact staged copy that will ship in the ISO.
+          mpv --no-config --vo=null --ao=null --length=5 --msg-level=all=info "$VIDEO_DIR/$VIDEO_NAME" \
+            > "$RUNNER_TEMP/genios-staged-video-mpv.log" 2>&1 || {
+              cat "$RUNNER_TEMP/genios-staged-video-mpv.log"
+              echo "ERREUR : la copie de la vidéo dans l'ISO est illisible"
+              exit 1
+            }
+          grep -Eiq 'Video:|\(h264\)|\(hevc\)|\(av1\)|\(vp9\)|\(mpeg' "$RUNNER_TEMP/genios-staged-video-mpv.log"
+          echo "Vidéo importée intégrée et décodée : $VIDEO_NAME ($(stat -c '%s' "$VIDEO_DIR/$VIDEO_NAME") octets)"
 
           BUSYBOX_BIN="$(command -v busybox || true)"
           if [ -z "$BUSYBOX_BIN" ] || [ ! -x "$BUSYBOX_BIN" ]; then
@@ -819,8 +816,7 @@ jobs:
           test -x work/rootfs/usr/bin/java
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
-          test -s "work/rootfs/opt/genios/Users/Videos/Big Buck Bunny - test audio-video.ogv"
-          test -s "work/rootfs/opt/genios/Users/Videos/Licence - Big Buck Bunny.txt"
+          test -s "work/rootfs/opt/genios/Users/Videos/COSTA RICA IN 4K 60fps HDR (ULTRA HD)(360P).mp4"
           echo "Clip audio/vidéo hors ligne présent dans le dossier Vidéos de l'utilisateur : OK"
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
