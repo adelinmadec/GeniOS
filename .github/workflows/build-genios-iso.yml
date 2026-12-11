@@ -173,6 +173,12 @@ jobs:
           VIDEO_DIR="work/rootfs/opt/genios/Users/Videos"
           mkdir -p "$VIDEO_DIR"
           install -m 644 "$GENIOS_TEST_VIDEO" "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv"
+          # Decode the exact copy that will ship in the ISO, not only the download.
+          mpv --no-config --vo=null --ao=null --length=3 "$VIDEO_DIR/Big Buck Bunny - test audio-video.ogv" \
+            > "$RUNNER_TEMP/genios-staged-video-mpv.log" 2>&1
+          grep -Eiq 'theora' "$RUNNER_TEMP/genios-staged-video-mpv.log"
+          grep -Eiq 'vorbis' "$RUNNER_TEMP/genios-staged-video-mpv.log"
+          echo "Lecture de la copie OGV intégrée (Theora + Vorbis) : OK"
           cat > "$VIDEO_DIR/Licence - Big Buck Bunny.txt" <<'VIDEO_LICENSE'
           Sample media bundled for GeniOS audio/video playback testing.
           Film: Big Buck Bunny (30-second extract)
