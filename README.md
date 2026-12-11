@@ -66,6 +66,28 @@ Les applications sont installées dans `/opt/genios/Applications`. Les ressource
 
 La CI vérifie la compilation Java, le lancement Swing sous Xvfb, le chargement réel d'un écran FXML sous JavaFX, le moteur WebKit pour les applications Web, les tests du gestionnaire .MDC, l'intégrité de l'ISO et le démarrage QEMU. Ces tests automatisés ne remplacent pas encore un essai visuel sur un PC physique ancien.
 
+## Raccourcis clavier du bureau
+
+Les raccourcis sont accessibles depuis **F1** ou par clic droit sur le bureau → **Raccourcis clavier**.
+
+| Raccourci | Action |
+| --- | --- |
+| Super + E / D / I / R | Explorateur / afficher le bureau / paramètres / terminal |
+| Ctrl + Alt + T | Terminal |
+| Ctrl + Shift + Échap | Gestionnaire des tâches |
+| Super + Espace | Lanceur d'applications |
+| Alt + Tab / Super + Tab | Fenêtre suivante |
+| Alt + F4 / Ctrl + W | Fermer la fenêtre active |
+| Super + ← / → / ↑ / ↓ | Ancrer, agrandir ou restaurer la fenêtre |
+| Ctrl + N | Nouvelle fenêtre d'explorateur |
+| Ctrl + Shift + N | Nouveau dossier |
+| Ctrl + Alt + N | Nouveau fichier |
+| Ctrl + A / C / X / V | Sélectionner / copier / couper / coller |
+| F2 / Suppr / Maj + Suppr | Renommer / corbeille / suppression définitive |
+| F5 / Ctrl + F / Ctrl + L | Actualiser / rechercher / emplacement |
+
+La Corbeille utilise le dossier utilisateur XDG `~/.local/share/Trash`. La touche **Suppr** y déplace les éléments ; **Maj + Suppr** les supprime définitivement après confirmation. Depuis la Corbeille, le menu contextuel permet de restaurer les éléments ou de vider la corbeille.
+
 ## Limites connues
 
 - La compatibilité matérielle dépend toujours du noyau Linux, des pilotes, de Xorg et du GPU ; Java seul ne garantit pas qu'un périphérique soit pris en charge.
