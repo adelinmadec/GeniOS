@@ -380,7 +380,7 @@ jobs:
           ICON_DEST="work/rootfs/usr/share/genios/icons"
           mkdir -p "$ICON_DEST" work/rootfs/usr/share/genios/wallpapers
           for icon in android.png apk.png appmanager.png bluetooh.png calcul.png camera.png \
-                      computer.png demi_cercle.png document.png download.png folder.png \
+                      computer.png demi_cercle.png document.png download.png folder.png garbage.png \
                       installer.png logo.png mdc.png music.png notification0.png photo.png \
                       power-on.png settings.png terminal.png video.png wifi.png; do
             if [ -f "$ICON_SOURCE/$icon" ]; then
