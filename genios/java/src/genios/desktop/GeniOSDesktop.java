@@ -895,6 +895,7 @@ public final class GeniOSDesktop {
                 {"⬇", "Téléchargements", (Runnable) () -> openExplorer(HOME.resolve("Downloads"))},
                 {"⌘", "Terminal", (Runnable) this::openTerminal},
                 {"🎮", "Manettes", (Runnable) this::openGamepadSettings},
+                {"⌨", "Raccourcis clavier", (Runnable) this::showKeyboardShortcuts},
                 {"✦", "À propos", (Runnable) this::about}
         };
 
@@ -1006,6 +1007,12 @@ public final class GeniOSDesktop {
         bindShortcut(input, actions, "meta TAB", "genios-next-window", this::activateNextWindow);
         bindShortcut(input, actions, "alt TAB", "genios-alt-tab", this::activateNextWindow);
         bindShortcut(input, actions, "meta SPACE", "genios-launcher", this::showLauncher);
+        bindShortcut(input, actions, "F1", "genios-keyboard-help", this::showKeyboardShortcuts);
+        bindShortcut(input, actions, "meta M", "genios-minimize-window", this::minimizeActiveWindow);
+        bindShortcut(input, actions, "meta LEFT", "genios-snap-left", () -> snapActiveWindow(false));
+        bindShortcut(input, actions, "meta RIGHT", "genios-snap-right", () -> snapActiveWindow(true));
+        bindShortcut(input, actions, "meta UP", "genios-maximize-window", this::maximizeActiveWindow);
+        bindShortcut(input, actions, "meta DOWN", "genios-restore-window", this::restoreActiveWindow);
     }
 
     private void bindShortcut(InputMap input, ActionMap actions, String stroke,
@@ -1021,6 +1028,97 @@ public final class GeniOSDesktop {
                 operation.run();
             }
         });
+    }
+
+    private void showKeyboardShortcuts() {
+        String help = """
+                RACCOURCIS GÉNÉRAUX
+                Super + E          Explorateur de fichiers
+                Super + D          Afficher le bureau
+                Super + I          Paramètres
+                Super + R          Terminal / Exécuter
+                Ctrl + Alt + T     Terminal
+                Ctrl + Shift + Échap  Gestionnaire des tâches
+                Super + Espace     Lanceur d’applications
+                Alt + Tab          Fenêtre suivante
+                Super + Tab        Fenêtre suivante
+                Alt + F4           Fermer la fenêtre active
+                Ctrl + W           Fermer la fenêtre active
+                F1                 Aide et raccourcis clavier
+
+                GESTION DES FENÊTRES
+                Super + ← / →      Ancrer à gauche / droite
+                Super + ↑          Agrandir la fenêtre
+                Super + ↓          Restaurer la fenêtre
+                Super + M          Réduire la fenêtre
+
+                EXPLORATEUR
+                Ctrl + N           Nouvelle fenêtre d’explorateur
+                Ctrl + Shift + N   Nouveau dossier
+                Ctrl + Alt + N     Nouveau fichier
+                Ctrl + A           Tout sélectionner
+                Ctrl + C / X / V   Copier / Couper / Coller
+                F2                 Renommer
+                Suppr              Mettre à la corbeille / Supprimer
+                F5                 Actualiser
+                Ctrl + F           Rechercher
+                Ctrl + L           Modifier l’emplacement
+                Alt + ↑            Dossier parent
+                Alt + ←            Dossier parent
+                Entrée             Ouvrir l’élément sélectionné
+                Échap              Effacer la recherche / quitter la sélection
+
+                Les raccourcis Super utilisent la touche Windows du clavier.
+                """;
+        JTextArea text = new JTextArea(help);
+        text.setEditable(false);
+        text.setFocusable(true);
+        text.setBackground(PANEL);
+        text.setForeground(TEXT);
+        text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        text.setBorder(new EmptyBorder(12, 14, 12, 14));
+        JOptionPane.showMessageDialog(frame, new JScrollPane(text),
+                "Aide — Raccourcis clavier GeniOS", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void minimizeActiveWindow() {
+        JInternalFrame active = desktop.getSelectedFrame();
+        if (active == null) return;
+        try { active.setIcon(true); } catch (java.beans.PropertyVetoException ignored) { }
+    }
+
+    private void restoreActiveWindow() {
+        JInternalFrame active = desktop.getSelectedFrame();
+        if (active == null) return;
+        try {
+            if (active.isIcon()) active.setIcon(false);
+            if (active.isMaximum()) active.setMaximum(false);
+            active.setSelected(true);
+            active.toFront();
+        } catch (java.beans.PropertyVetoException ignored) { }
+    }
+
+    private void maximizeActiveWindow() {
+        JInternalFrame active = desktop.getSelectedFrame();
+        if (active == null) return;
+        try {
+            if (active.isIcon()) active.setIcon(false);
+            active.setMaximum(true);
+            active.setSelected(true);
+        } catch (java.beans.PropertyVetoException ignored) { }
+    }
+
+    private void snapActiveWindow(boolean right) {
+        JInternalFrame active = desktop.getSelectedFrame();
+        if (active == null) return;
+        if (active.isIcon()) {
+            try { active.setIcon(false); } catch (java.beans.PropertyVetoException ignored) { }
+        }
+        int width = Math.max(320, desktop.getWidth() / 2);
+        int height = Math.max(240, desktop.getHeight());
+        active.setMaximum(false);
+        active.setBounds(right ? desktop.getWidth() - width : 0, 0, width, height);
+        try { active.setSelected(true); } catch (java.beans.PropertyVetoException ignored) { }
     }
 
     private void activateNextWindow() {
@@ -1212,6 +1310,7 @@ public final class GeniOSDesktop {
             case "Manettes": return this::openGamepadSettings;
             case "Paramètres": return this::openSettings;
             case "À propos": return this::about;
+            case "Raccourcis clavier": return this::showKeyboardShortcuts;
             default: return null;
         }
     }
@@ -1335,7 +1434,15 @@ public final class GeniOSDesktop {
                 context.add(explorer);
                 context.add(newFolder); context.add(newFile); context.add(paste); context.add(delete);
                 context.addSeparator(); context.add(settings); context.add(wallpaper);
-                context.addSeparator(); context.add(showDesk);
+                JMenuItem keyboardHelp = new JMenuItem("Raccourcis clavier");
+                keyboardHelp.addActionListener(event -> showKeyboardShortcuts());
+                JMenuItem about = new JMenuItem("À propos de GeniOS");
+                about.addActionListener(event -> about());
+                context.addSeparator();
+                context.add(keyboardHelp);
+                context.add(about);
+                context.addSeparator();
+                context.add(showDesk);
                 context.show(desktop, e.getX(), e.getY());
             }
             @Override public void mouseReleased(MouseEvent e) { showContext(e); }
@@ -1670,6 +1777,22 @@ public final class GeniOSDesktop {
             list.getActionMap().put("cut-files",new AbstractAction(){public void actionPerformed(ActionEvent e){clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;}});
             list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl V"),"paste-files");
             list.getActionMap().put("paste-files",new AbstractAction(){public void actionPerformed(ActionEvent e){paste();}});
+            bindListShortcut("ctrl A","select-all",()->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
+            bindListShortcut("F2","rename",this::renameSelected);
+            bindListShortcut("DELETE","delete",this::deleteSelected);
+            bindListShortcut("F5","refresh",this::refresh);
+            bindListShortcut("ctrl N","new-window",()->openExplorer(current));
+            bindListShortcut("ctrl alt N","new-file",()->createEntry(false));
+            bindListShortcut("ctrl F","find",()->{search.requestFocusInWindow();search.selectAll();});
+            bindListShortcut("ctrl L","location",()->{location.requestFocusInWindow();location.selectAll();});
+            bindListShortcut("alt UP","parent",()->navigate(current==null?HOME:current.getParent()));
+            bindListShortcut("alt LEFT","back-parent",()->navigate(current==null?HOME:current.getParent()));
+            bindListShortcut("BACK_SPACE","parent-backspace",()->navigate(current==null?HOME:current.getParent()));
+            bindListShortcut("ENTER","open",this::openSelected);
+            bindListShortcut("ESCAPE","clear-search",()->{
+                if(!search.getText().isEmpty())search.setText("");
+                list.clearSelection();list.requestFocusInWindow();
+            });
             navigate(start);
         }
         private JPanel buildHomeDashboard(){
@@ -1771,7 +1894,13 @@ public final class GeniOSDesktop {
             JMenuItem shortcut=new JMenuItem("Nouveau raccourci");shortcut.addActionListener(e->{String name=JOptionPane.showInputDialog(this,"Nom du raccourci :");if(name!=null&&!name.isBlank())try{Path target=current.resolve(name+".desktop");Files.writeString(target,"[Desktop Entry]\\nType=Link\\nName="+name+"\\n");refresh();}catch(Exception ex){error(ex);}});
             menu.add(folder);menu.add(file);menu.add(shortcut);menu.show(anchor,0,anchor.getHeight());
         }
-        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}catch(Exception ex){status.setText(ex.getMessage());}}
+        private void bindListShortcut(String stroke,String name,Runnable action){
+            KeyStroke key=KeyStroke.getKeyStroke(stroke);
+            if(key==null){System.err.println("[GENIOS_SHORTCUTS] Raccourci explorateur ignoré : "+stroke);return;}
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(key,name);
+            list.getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
+        }
+        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}}
         private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
         private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c)&&(searchQuery.isEmpty()||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))model.addElement(p);}status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));}
         private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
