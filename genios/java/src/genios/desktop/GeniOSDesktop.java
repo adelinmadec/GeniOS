@@ -190,8 +190,32 @@ public final class GeniOSDesktop {
         splash.setVisible(true);
         System.out.println("[GENIOS_DESKTOP] Initialisation de la fenêtre principale");
         System.out.flush();
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception error) {
-            System.err.println("[GENIOS_DESKTOP] LookAndFeel système indisponible: " + error);
+        try {
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+            UIManager.put("Panel.background", BG);
+            UIManager.put("OptionPane.background", PANEL);
+            UIManager.put("OptionPane.messageForeground", TEXT);
+            UIManager.put("TabbedPane.background", PANEL);
+            UIManager.put("TabbedPane.foreground", TEXT);
+            UIManager.put("TabbedPane.selected", PANEL2);
+            UIManager.put("ScrollBar.thumb", new Color(74, 95, 145));
+            UIManager.put("ScrollBar.track", BG);
+            UIManager.put("TextField.background", PANEL);
+            UIManager.put("TextField.foreground", TEXT);
+            UIManager.put("TextField.caretForeground", CYAN);
+            UIManager.put("List.background", PANEL);
+            UIManager.put("List.foreground", TEXT);
+            UIManager.put("Table.background", PANEL);
+            UIManager.put("Table.foreground", TEXT);
+            UIManager.put("Button.background", PANEL2);
+            UIManager.put("Button.foreground", TEXT);
+            UIManager.put("Button.select", new Color(38, 75, 112));
+            UIManager.put("Menu.background", PANEL);
+            UIManager.put("Menu.foreground", TEXT);
+            UIManager.put("MenuItem.background", PANEL);
+            UIManager.put("MenuItem.foreground", TEXT);
+        } catch (Exception error) {
+            System.err.println("[GENIOS_DESKTOP] Thème Nebula indisponible: " + error);
         }
         loadUIFont();
         loadUiSoundSetting();
@@ -244,7 +268,11 @@ public final class GeniOSDesktop {
                 Path bundledWallpaper = findBundledWallpaper();
                 if (bundledWallpaper != null) desktop.setWallpaper(bundledWallpaper);
             }
-        } catch (Exception ex) { System.err.println("[WALLPAPER] Chargement impossible : " + ex.getMessage()); }
+        } catch (Exception ex) {
+            System.err.println("[WALLPAPER] Chargement impossible : " + ex.getMessage());
+            Path bundledWallpaper=findBundledWallpaper();
+            if(bundledWallpaper!=null)try{desktop.setWallpaper(bundledWallpaper);}catch(IOException ignored){}
+        }
         SwingUtilities.invokeLater(() -> {
             if (GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isFullScreenSupported()) {
                 frame.getGraphicsConfiguration().getDevice().setFullScreenWindow(frame);
@@ -305,32 +333,61 @@ public final class GeniOSDesktop {
         settings.addActionListener(e->openSettings());
         dock.add(settings,BorderLayout.WEST);
 
-        JPanel icons=new JPanel(new FlowLayout(FlowLayout.CENTER,8,8));
-        icons.setOpaque(false);
-        Object[][] entries={
-            {"▰","Fichiers",(Runnable)()->openExplorer(HOME)},
-            {"◇","Applications MDC",(Runnable)this::openMdcManager},
-            {"▤","Documents",(Runnable)()->openExplorer(HOME.resolve("Documents"))},
-            {"⬇","Téléchargements",(Runnable)()->openExplorer(HOME.resolve("Downloads"))},
-            {"▱","Images",(Runnable)()->openExplorer(HOME.resolve("Pictures"))},
-            {"♫","Musique",(Runnable)()->openExplorer(HOME.resolve("Music"))},
-            {"▶","Vidéos",(Runnable)()->openExplorer(HOME.resolve("Videos"))},
-            {"⌘","Terminal",(Runnable)this::openTerminal},
-            {"🎮","Manettes",(Runnable)this::openGamepadSettings}
+        JPanel icons=new JPanel(null) {
+            @Override public Dimension getPreferredSize() {
+                int count=getComponentCount();
+                return new Dimension(Math.max(760, count*86+70),104);
+            }
         };
-        for(Object[] entry:entries){
-            JButton icon=dockIconButton((String)entry[0],(String)entry[1]);
-            Runnable action=(Runnable)entry[2];
-            icon.addActionListener(e->action.run());
-            installAppDragSource(icon, (String)entry[1]);
+        icons.setOpaque(false);
+        List<Object[]> entries=new ArrayList<>();
+        entries.add(new Object[]{"▰","Fichiers",(Runnable)()->openExplorer(HOME),"folder"});
+        entries.add(new Object[]{"◇","Applications MDC",(Runnable)this::openMdcManager,"appmanager"});
+        entries.add(new Object[]{"▤","Documents",(Runnable)()->openExplorer(HOME.resolve("Documents")),"document"});
+        entries.add(new Object[]{"⬇","Téléchargements",(Runnable)()->openExplorer(HOME.resolve("Downloads")),"download"});
+        entries.add(new Object[]{"▱","Images",(Runnable)()->openExplorer(HOME.resolve("Pictures")),"photo"});
+        entries.add(new Object[]{"♫","Musique",(Runnable)()->openExplorer(HOME.resolve("Music")),"music"});
+        entries.add(new Object[]{"▶","Vidéos",(Runnable)()->openExplorer(HOME.resolve("Videos")),"video"});
+        entries.add(new Object[]{"⌘","Terminal",(Runnable)this::openTerminal,"terminal"});
+        entries.add(new Object[]{"🎮","Manettes",(Runnable)this::openGamepadSettings,"android"});
+        // Installed .MDC apps are real dock entries; mdc.png is only the generic fallback.
+        try(DirectoryStream<Path> packages=Files.newDirectoryStream(APPS,"*.MDC")) {
+            for(Path pkg:packages) {
+                String appName=pkg.getFileName().toString().replaceFirst("(?i)\\.MDC$","");
+                entries.add(new Object[]{"◇",appName,(Runnable)()->launchMdc(pkg), "mdc"});
+            }
+        } catch(IOException ex) {
+            System.err.println("[DOCK] Lecture des applications MDC impossible: "+ex.getMessage());
+        }
+        for(Object[] entry:entries) {
+            String label=(String)entry[1];
+            JButton icon=dockIconButton((String)entry[0],label);
+            ImageIcon appIcon=loadDockEntryIcon(label,(String)entry[3]);
+            if(appIcon!=null) icon.setIcon(appIcon);
+            icon.setText("");
+            icon.addActionListener(e->((Runnable)entry[2]).run());
+            installAppDragSource(icon,label);
             icons.add(icon);
         }
-
+        Runnable layoutArc=()->{
+            int count=icons.getComponentCount(), width=Math.max(760,count*86+70);
+            icons.setPreferredSize(new Dimension(width,104));
+            for(int i=0;i<count;i++){
+                Component component=icons.getComponent(i);
+                int x=28+i*86;
+                double t=count<=1?0.5:(double)i/(count-1);
+                int y=24-(int)Math.round(Math.sin(t*Math.PI)*19);
+                component.setBounds(x,y,66,72);
+            }
+            icons.revalidate(); icons.repaint();
+        };
+        icons.addComponentListener(new ComponentAdapter(){@Override public void componentResized(ComponentEvent e){layoutArc.run();}});
+        layoutArc.run();
         JScrollPane scroll=new JScrollPane(icons,ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         scroll.setOpaque(false); scroll.getViewport().setOpaque(false);
         scroll.setBorder(null); scroll.getViewport().setScrollMode(JViewport.BLIT_SCROLL_MODE);
-        scroll.setPreferredSize(new Dimension(760,92));
+        scroll.setPreferredSize(new Dimension(760,104));
         JScrollBar horizontal=scroll.getHorizontalScrollBar();
         MouseWheelListener wheel=e->{
             int amount=Math.max(45,e.getUnitsToScroll()*34);
@@ -610,7 +667,7 @@ public final class GeniOSDesktop {
         if(!Files.isDirectory(root)) return null;
         try(java.util.stream.Stream<Path> files=Files.list(root)) {
             return files.filter(Files::isRegularFile)
-                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(png|jpg|jpeg|webp|bmp)$"))
+                    .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(png|jpg|jpeg|webp|bmp|gif)$"))
                     .sorted(Comparator.comparing(p->p.getFileName().toString()))
                     .findFirst().orElse(null);
         } catch(IOException ignored) { return null; }
@@ -630,6 +687,53 @@ public final class GeniOSDesktop {
             if(found==null) bundledImageMisses.add(key); else bundledImageCache.put(key,found);
             return found;
         } catch(IOException ignored) { bundledImageMisses.add(key); return null; }
+    }
+
+    private ImageIcon loadDockEntryIcon(String appName,String fallbackKey) {
+        if ("mdc".equals(fallbackKey)) {
+            ImageIcon packaged=loadMdcPackageIcon(APPS.resolve(appName+".MDC"),48);
+            if(packaged!=null)return packaged;
+            Path generic=Paths.get("/usr/share/genios/icons/mdc.png");
+            if(Files.isRegularFile(generic))return new ImageIcon(new ImageIcon(generic.toString()).getImage()
+                    .getScaledInstance(48,48,Image.SCALE_SMOOTH));
+        }
+        Path asset=Paths.get("/usr/share/genios/icons").resolve(fallbackKey+".png");
+        if(!Files.isRegularFile(asset)) asset=findBundledImage(fallbackKey);
+        if(asset==null)return null;
+        Image image=new ImageIcon(asset.toString()).getImage();
+        return new ImageIcon(image.getScaledInstance(48,48,Image.SCALE_SMOOTH));
+    }
+
+    private ImageIcon loadMdcPackageIcon(Path packagePath,int size) {
+        if(!Files.isRegularFile(packagePath))return null;
+        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(packagePath.toFile())) {
+            String iconPath=null;
+            java.util.zip.ZipEntry txt=zip.getEntry("manifest.txt");
+            if(txt!=null) {
+                String manifest=new String(zip.getInputStream(txt).readAllBytes(),StandardCharsets.UTF_8);
+                for(String line:manifest.split("\\R")) {
+                    int equals=line.indexOf('=');
+                    if(equals>0) {
+                        String key=line.substring(0,equals).trim().toUpperCase(Locale.ROOT);
+                        if(key.equals("ICON")||key.equals("ICON_PATH"))iconPath=line.substring(equals+1).trim();
+                    }
+                }
+            }
+            List<String> candidates=new ArrayList<>();
+            if(iconPath!=null&&!iconPath.isBlank())candidates.add(iconPath);
+            candidates.addAll(List.of("icon.png","icon.jpg","icon.jpeg","icon.webp","assets/icon.png","resources/icon.png"));
+            for(String candidate:candidates) {
+                java.util.zip.ZipEntry entry=zip.getEntry(candidate);
+                if(entry==null||entry.isDirectory())continue;
+                try(InputStream in=zip.getInputStream(entry)) {
+                    Image image=javax.imageio.ImageIO.read(in);
+                    if(image!=null)return new ImageIcon(image.getScaledInstance(size,size,Image.SCALE_SMOOTH));
+                }
+            }
+        } catch(Exception ex) {
+            System.err.println("[MDC_ICON] "+packagePath.getFileName()+": "+ex.getMessage());
+        }
+        return null;
     }
 
     private void hideDockForLaunch() {
@@ -655,7 +759,7 @@ public final class GeniOSDesktop {
                         "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
                 String assetKey=name.equals("Mes fichiers")?"folder":name.equals("Paramètres")?"settings":
                         name.equals("Corbeille")?"folder":name.equals("Galerie")?"photo":
-                        name.equals("Applications")?"appmanager":name.equals("Jeux")?"mdc":
+                        name.equals("Applications")?"appmanager":name.equals("Jeux")?"computer":
                         name.toLowerCase(Locale.ROOT).replace(" ","");
                 Path asset=findBundledImage(assetKey);
                 if(asset!=null) {
@@ -1073,7 +1177,7 @@ public final class GeniOSDesktop {
         }
     }
 
-    private void createHomeEntry(boolean directory) {
+    private void createHomeEntry(boolean directory, Point screenPoint) {
         String prompt = directory ? "Nom du nouveau dossier :" : "Nom du nouveau fichier (ex. notes.txt) :";
         String name = JOptionPane.showInputDialog(frame, prompt);
         if (name == null || name.isBlank()) return;
@@ -1087,8 +1191,35 @@ public final class GeniOSDesktop {
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
                 throw new IOException("Un élément portant ce nom existe déjà.");
             if (directory) Files.createDirectory(target); else Files.createFile(target);
-            openExplorer(base);
+            Point position=screenPoint==null?new Point(24,24):screenPoint;
+            addDesktopFileIcon(target,position);
+            desktop.revalidate(); desktop.repaint();
         } catch (Exception error) { error(error); }
+    }
+
+    private void addDesktopFileIcon(Path file,Point position) {
+        boolean directory=Files.isDirectory(file);
+        String label=file.getFileName().toString();
+        JButton tile=new JButton("<html><div style='text-align:center;width:88px'>"
+                +(directory?"📁":"📄")+"<br>"+label+"</div></html>");
+        tile.setForeground(TEXT); tile.setBackground(new Color(9,17,34,210));
+        tile.setOpaque(false); tile.setContentAreaFilled(false); tile.setBorderPainted(false);
+        tile.setFocusPainted(false); tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        int x=Math.max(8,Math.min(position.x,Math.max(8,desktop.getWidth()-104)));
+        int y=Math.max(8,Math.min(position.y,Math.max(8,desktop.getHeight()-92)));
+        tile.setBounds(x,y,100,88);
+        tile.setToolTipText(file.toString());
+        tile.addActionListener(e->{if(Files.isDirectory(file))openExplorer(file);else openFile(file);});
+        tile.addMouseListener(new MouseAdapter(){
+            @Override public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e)){
+                JPopupMenu menu=new JPopupMenu();
+                JMenuItem open=new JMenuItem("Ouvrir");open.addActionListener(a->tile.doClick());
+                JMenuItem remove=new JMenuItem("Retirer du bureau");remove.addActionListener(a->{desktop.remove(tile);desktop.repaint();});
+                menu.add(open);menu.add(remove);menu.show(tile,e.getX(),e.getY());
+            }}
+        });
+        desktop.add(tile,JLayeredPane.DEFAULT_LAYER);
+        desktop.setComponentZOrder(tile,0);
     }
 
     private void pasteIntoHome() {
@@ -1121,9 +1252,9 @@ public final class GeniOSDesktop {
                 JMenuItem wallpaper = new JMenuItem("Changer le fond d’écran");
                 wallpaper.addActionListener(event -> chooseWallpaper());
                 JMenuItem newFolder = new JMenuItem("Nouveau dossier");
-                newFolder.addActionListener(event -> createHomeEntry(true));
+                newFolder.addActionListener(event -> createHomeEntry(true, e.getPoint()));
                 JMenuItem newFile = new JMenuItem("Nouveau fichier");
-                newFile.addActionListener(event -> createHomeEntry(false));
+                newFile.addActionListener(event -> createHomeEntry(false, e.getPoint()));
                 JMenuItem paste = new JMenuItem("Coller");
                 paste.setEnabled(!clipboardPaths.isEmpty());
                 paste.addActionListener(event -> pasteIntoHome());
@@ -1197,17 +1328,23 @@ public final class GeniOSDesktop {
         }
     }
 
+    private void applyWallpaper(Path selected) {
+        try {
+            Path real=selected.toRealPath();
+            desktop.setWallpaper(real);
+            Files.createDirectories(ROOT.resolve("Settings"));
+            Files.writeString(ROOT.resolve("Settings/wallpaper.path"),real.toString(),StandardCharsets.UTF_8);
+            System.out.println("[WALLPAPER] Fond appliqué: "+real);
+        } catch(Exception ex) { error(ex); }
+    }
+
     private void chooseWallpaper() {
-        JFileChooser fc=new JFileChooser(HOME.resolve("Pictures").toFile());
+        Path bundled=Paths.get("/usr/share/genios/wallpapers");
+        try { Files.createDirectories(bundled); } catch(IOException ignored) {}
+        JFileChooser fc=new JFileChooser(Files.isDirectory(bundled)?bundled.toFile():HOME.resolve("Pictures").toFile());
+        fc.setDialogTitle("Choisir un fond d’écran GeniOS");
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Images","png","jpg","jpeg","gif","bmp","webp"));
-        if(fc.showOpenDialog(frame)==JFileChooser.APPROVE_OPTION) {
-            try {
-                Path selected=fc.getSelectedFile().toPath().toRealPath();
-                desktop.setWallpaper(selected);
-                Files.createDirectories(ROOT.resolve("Settings"));
-                Files.writeString(ROOT.resolve("Settings/wallpaper.path"),selected.toString(),StandardCharsets.UTF_8);
-            } catch(Exception ex) { error(ex); }
-        }
+        if(fc.showOpenDialog(frame)==JFileChooser.APPROVE_OPTION) applyWallpaper(fc.getSelectedFile().toPath());
     }
     private void rebuildTaskApps() {
         taskApps.removeAll();
@@ -1891,20 +2028,29 @@ public final class GeniOSDesktop {
         tabs.addTab("Manettes",new JScrollPane(gamepads));
 
         JPanel personalization=settingsPage();
-        personalization.add(info("Fond d’écran","Choisissez une image personnelle. Les images ajoutées dans votre dossier Pictures/Wallpapers pourront être sélectionnées."));
-        JButton wallpaper=button("Choisir un fond d’écran");
+        personalization.add(info("Fond d’écran du bureau","Les fonds fournis avec GeniOS sont disponibles hors ligne. Sélectionnez une vignette pour l’appliquer immédiatement."));
+        JButton wallpaper=button("Parcourir les images…");
         wallpaper.addActionListener(e->chooseWallpaper());
         personalization.add(wallpaper);
-        Path wallpaperFolder=HOME.resolve("Pictures/Wallpapers");
-        if(Files.isDirectory(wallpaperFolder)) {
-            try(DirectoryStream<Path> images=Files.newDirectoryStream(wallpaperFolder)) {
-                for(Path image:images) if(Files.isRegularFile(image)&&image.getFileName().toString().matches("(?i).*\\.(png|jpg|jpeg|bmp|gif|webp)$")) {
-                    JButton pick=button("Utiliser : "+image.getFileName());
-                    pick.addActionListener(e->{try{desktop.setWallpaper(image);Files.createDirectories(ROOT.resolve("Settings"));Files.writeString(ROOT.resolve("Settings/wallpaper.path"),image.toString(),StandardCharsets.UTF_8);}catch(Exception ex){error(ex);}});
-                    personalization.add(pick);
-                }
-            } catch(IOException ignored) {}
+        JButton refreshWallpapers=button("Actualiser les fonds d’écran");
+        refreshWallpapers.addActionListener(e->{tabs.setComponentAt(7,new JScrollPane(buildPersonalizationPage()));});
+        personalization.add(refreshWallpapers);
+        Path bundledFolder=Paths.get("/usr/share/genios/wallpapers");
+        Path personalFolder=HOME.resolve("Pictures/Wallpapers");
+        for(Path folder:List.of(bundledFolder,personalFolder)) {
+            if(Files.isDirectory(folder)) {
+                try(DirectoryStream<Path> images=Files.newDirectoryStream(folder)) {
+                    for(Path image:images) if(Files.isRegularFile(image)&&image.getFileName().toString().matches("(?i).*\\.(png|jpg|jpeg|bmp|gif|webp)$")) {
+                        JButton pick=button("Utiliser : "+image.getFileName());
+                        pick.addActionListener(e->applyWallpaper(image));
+                        personalization.add(pick);
+                    }
+                } catch(IOException ex) { personalization.add(info("Fonds d’écran",ex.getMessage())); }
+            }
         }
+        personalization.add(info("Affichage du bureau","Réglez la résolution, les écrans connectés et le mode d’affichage dans l’onglet Écran."));
+        personalization.add(info("Icônes du bureau","Les nouveaux dossiers et fichiers créés depuis le clic droit apparaissent à l’emplacement du clic."));
+
         tabs.addTab("Personnalisation",new JScrollPane(personalization));
 
         JPanel language=settingsPage();
