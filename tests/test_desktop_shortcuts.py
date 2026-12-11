@@ -13,7 +13,7 @@ class DesktopShortcutTests(unittest.TestCase):
             '"ctrl alt T"', '"ctrl shift ESCAPE"', '"alt TAB"',
             '"meta TAB"', '"meta SPACE"', '"F1"',
             '"meta LEFT"', '"meta RIGHT"', '"meta UP"', '"meta DOWN"',
-            '"meta M"',
+            '"meta M"', '"ctrl F4"',
         )
         for shortcut in expected:
             with self.subTest(shortcut=shortcut):
@@ -52,6 +52,7 @@ class DesktopShortcutTests(unittest.TestCase):
         self.assertIn('private void restoreFromTrash(Path trashed)', SOURCE)
         self.assertIn('private void emptyTrash()', SOURCE)
         self.assertIn('private void deletePermanentlySelected()', SOURCE)
+        self.assertIn('Files.isSymbolicLink(source)', SOURCE)
 
 
 if __name__ == "__main__":
