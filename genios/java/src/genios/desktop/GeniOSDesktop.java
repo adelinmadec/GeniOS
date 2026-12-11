@@ -45,32 +45,20 @@ public final class GeniOSDesktop {
         }
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            Graphics2D g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int w = getWidth(), h = getHeight();
-            if (wallpaper != null) {
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(wallpaper, 0, 0, w, h, this);
+            Graphics2D g=(Graphics2D)graphics.create();
+            int w=getWidth(),h=getHeight();
+            if(wallpaper==null) {
+                g.setPaint(new GradientPaint(0,0,new Color(4,9,22),w,h,new Color(10,17,34)));
+                g.fillRect(0,0,w,h);
             } else {
-                g.setPaint(new GradientPaint(0, 0, new Color(5, 10, 28), w, h, new Color(22, 9, 48)));
-                g.fillRect(0, 0, w, h);
-                g.setPaint(new RadialGradientPaint(new Point(w / 2, h / 2), Math.max(180, h * .72f),
-                        new float[]{0f, .42f, 1f}, new Color[]{new Color(66, 35, 130, 105),
-                        new Color(20, 90, 140, 48), new Color(5, 10, 28, 0)}));
-                g.fillRect(0, 0, w, h);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                int iw=wallpaper.getWidth(this),ih=wallpaper.getHeight(this);
+                if(iw>0&&ih>0&&w>0&&h>0) {
+                    double scale=Math.max((double)w/iw,(double)h/ih);
+                    int dw=(int)Math.ceil(iw*scale),dh=(int)Math.ceil(ih*scale);
+                    g.drawImage(wallpaper,(w-dw)/2,(h-dh)/2,dw,dh,this);
+                }
             }
-            // The Nebula half-orbit belongs to the wallpaper center, never to the taskbar.
-            int diameter = Math.min(w * 2 / 3, h * 2 / 3);
-            int cx = w / 2, cy = h / 2 + h / 12;
-            g.setStroke(new BasicStroke(2.2f));
-            g.setColor(new Color(104, 74, 220, 90));
-            g.drawArc(cx - diameter / 2, cy - diameter / 2, diameter, diameter, 18, 144);
-            g.setStroke(new BasicStroke(1.0f));
-            g.setColor(new Color(75, 210, 255, 75));
-            g.drawArc(cx - diameter / 2 + 18, cy - diameter / 2 + 18, diameter - 36, diameter - 36, 18, 144);
-            g.setPaint(new RadialGradientPaint(new Point(cx, cy), Math.max(80, diameter / 2f),
-                    new float[]{0f, 1f}, new Color[]{new Color(155, 70, 255, 34), new Color(10, 20, 50, 0)}));
-            g.fillOval(cx - diameter / 2, cy - diameter / 2, diameter, diameter);
             g.dispose();
         }
     }
