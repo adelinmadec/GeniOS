@@ -1116,7 +1116,7 @@ public final class GeniOSDesktop {
         }
         int width = Math.max(320, desktop.getWidth() / 2);
         int height = Math.max(240, desktop.getHeight());
-        active.setMaximum(false);
+        try { active.setMaximum(false); } catch (java.beans.PropertyVetoException ignored) { }
         active.setBounds(right ? desktop.getWidth() - width : 0, 0, width, height);
         try { active.setSelected(true); } catch (java.beans.PropertyVetoException ignored) { }
     }
@@ -1900,7 +1900,7 @@ public final class GeniOSDesktop {
             list.getInputMap(JComponent.WHEN_FOCUSED).put(key,name);
             list.getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
         }
-        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}}
+        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}catch(Exception ex){status.setText(ex.getMessage());}}
         private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
         private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c)&&(searchQuery.isEmpty()||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))model.addElement(p);}status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));}
         private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
