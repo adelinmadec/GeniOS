@@ -241,11 +241,10 @@ public final class GeniOSDesktop {
         desktop.setLayout(null);
         installDesktopDropTarget();
         addDesktopIcon("▱", "Corbeille", this::openTrash);
-        addDesktopIcon("🎮", "Jeux", this::openMdcManager);
-        addDesktopIcon("▦", "Applications", this::openMdcManager);
         addDesktopIcon("▰", "Mes fichiers", () -> openExplorer(HOME));
         addDesktopIcon("▣", "Galerie", () -> openExplorer(HOME.resolve("Pictures")));
         addDesktopIcon("⚙", "Paramètres", this::openSettings);
+        loadDesktopEntries();
         frame.setContentPane(new JPanel(new BorderLayout()) {{
             setBackground(BG);
             add(desktop, BorderLayout.CENTER);
@@ -1182,8 +1181,9 @@ public final class GeniOSDesktop {
         String name = JOptionPane.showInputDialog(frame, prompt);
         if (name == null || name.isBlank()) return;
         try {
-            Files.createDirectories(HOME);
-            Path base = HOME.toRealPath();
+            Path desktopFolder=HOME.resolve("Desktop");
+            Files.createDirectories(desktopFolder);
+            Path base = desktopFolder.toRealPath();
             Path target = base.resolve(name.trim()).normalize();
             if (!base.equals(target.getParent()) || name.contains("/") || name.indexOf((char)92) >= 0
                     || name.equals(".") || name.equals(".."))
@@ -1195,6 +1195,26 @@ public final class GeniOSDesktop {
             addDesktopFileIcon(target,position);
             desktop.revalidate(); desktop.repaint();
         } catch (Exception error) { error(error); }
+    }
+
+    private void loadDesktopEntries() {
+        Path desktopFolder=HOME.resolve("Desktop");
+        try {
+            Files.createDirectories(desktopFolder);
+            List<Path> items;
+            try(java.util.stream.Stream<Path> stream=Files.list(desktopFolder)) {
+                items=stream.sorted(Comparator.comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)))
+                        .collect(Collectors.toList());
+            }
+            int index=0;
+            for(Path item:items) {
+                int col=index/7,row=index%7;
+                addDesktopFileIcon(item,new Point(24+col*112,22+row*100));
+                index++;
+            }
+        } catch(IOException ex) {
+            System.err.println("[DESKTOP_FILES] "+ex.getMessage());
+        }
     }
 
     private void addDesktopFileIcon(Path file,Point position) {
@@ -1823,6 +1843,26 @@ public final class GeniOSDesktop {
         JInternalFrame w=createWindow("mdc","Applications .MDC",700,500);
         JPanel p=appPanel();DefaultListModel<Path> model=new DefaultListModel<>();JList<Path> apps=new JList<>(model);
         apps.setBackground(PANEL);apps.setForeground(TEXT);apps.setSelectionBackground(new Color(2,132,199,130));
+        apps.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focus) {
+                super.getListCellRendererComponent(list,value,index,selected,focus);
+                if(value instanceof Path) {
+                    Path packagePath=(Path)value;
+                    setText(packagePath.getFileName().toString());
+                    ImageIcon icon=loadMdcPackageIcon(packagePath,34);
+                    if(icon==null) {
+                        Path fallback=Paths.get("/usr/share/genios/icons/mdc.png");
+                        if(Files.isRegularFile(fallback)) {
+                            Image image=new ImageIcon(fallback.toString()).getImage().getScaledInstance(34,34,Image.SCALE_SMOOTH);
+                            icon=new ImageIcon(image);
+                        }
+                    }
+                    setIcon(icon); setIconTextGap(12); setBorder(new EmptyBorder(6,10,6,10));
+                    setBackground(selected?new Color(2,132,199,130):PANEL); setForeground(TEXT);
+                }
+                return this;
+            }
+        });
         Runnable refresh=()->{model.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(APPS,"*.MDC")){for(Path f:ds)model.addElement(f);}catch(IOException ignored){}};
         JButton install=button("Installer un .MDC"),run=button("Lancer"),remove=button("Désinstaller"),refreshBtn=button("Actualiser");
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);for(JButton b:List.of(install,run,remove,refreshBtn))actions.add(b);
