@@ -46,6 +46,18 @@ final class QuickSettingsPanel {
             launcher.setForeground(CYAN);
         }
         launcher.addActionListener(e -> togglePanel());
+        // Close the flyout when a press occurs outside it; clicks inside and on
+        // the launcher itself are left untouched.
+        Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+            if (!(event instanceof MouseEvent mouse) || mouse.getID() != MouseEvent.MOUSE_PRESSED) return;
+            JInternalFrame opened = panel;
+            if (opened == null || !opened.isVisible()) return;
+            Object source = mouse.getSource();
+            if (!(source instanceof Component component)) return;
+            if (component == launcher || SwingUtilities.isDescendingFrom(component, launcher)) return;
+            if (component == opened || SwingUtilities.isDescendingFrom(component, opened)) return;
+            animate(false);
+        }, AWTEvent.MOUSE_EVENT_MASK);
         desktop.add(launcher, JLayeredPane.DRAG_LAYER);
         desktop.addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { positionLauncher(); }
