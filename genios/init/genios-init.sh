@@ -150,6 +150,7 @@ mkdir -p \
     /opt/genios/Users/Pictures/Wallpapers \
     /opt/genios/Users/Music \
     /opt/genios/Users/Videos \
+    /opt/genios/Users/Desktop \
     /mnt/storage
 
 # Apply the language selected in the desktop settings on the next boot.
@@ -167,7 +168,12 @@ printf 'root:x:0:0:root:/root:/bin/sh\ngenios:x:1000:1000:GeniOS App User:/opt/g
 # Mesa/DRM and desktop input/audio without relying on host-specific group files.
 printf 'root:x:0:\ngenios:x:1000:genios\ntty:x:5:genios\naudio:x:29:genios\nvideo:x:44:genios\nplugdev:x:46:genios\ninput:x:104:genios\nrender:x:109:genios\n' > /etc/group
 chown -R 1000:1000 /opt/genios/Users /opt/genios/Applications /opt/genios/Cache /opt/genios/Settings /mnt/storage 2>/dev/null || true
+# Keep the user's internal storage writable in the live session, including
+# directories created during boot and the Desktop folder used by the explorer.
 chmod 755 /opt/genios /opt/genios/Applications /opt/genios/Cache 2>/dev/null || true
+chmod 775 /opt/genios/Users /opt/genios/Users/Desktop /opt/genios/Users/Documents \
+    /opt/genios/Users/Downloads /opt/genios/Users/Pictures /opt/genios/Users/Music \
+    /opt/genios/Users/Videos /mnt/storage 2>/dev/null || true
 
 # Copy the desktop interface into the writable GeniOS system tree.
 if [ -f /usr/share/genios/geni.html ]; then
