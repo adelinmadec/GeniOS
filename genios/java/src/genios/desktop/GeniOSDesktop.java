@@ -2032,9 +2032,9 @@ public final class GeniOSDesktop {
         JButton wallpaper=button("Parcourir les images…");
         wallpaper.addActionListener(e->chooseWallpaper());
         personalization.add(wallpaper);
-        JButton refreshWallpapers=button("Actualiser les fonds d’écran");
-        refreshWallpapers.addActionListener(e->{tabs.setComponentAt(7,new JScrollPane(buildPersonalizationPage()));});
-        personalization.add(refreshWallpapers);
+        JButton openWallpaperFolder=button("Ouvrir le dossier des fonds personnels");
+        openWallpaperFolder.addActionListener(e->{try{Files.createDirectories(HOME.resolve("Pictures/Wallpapers"));openExplorer(HOME.resolve("Pictures/Wallpapers"));}catch(IOException ex){error(ex);}});
+        personalization.add(openWallpaperFolder);
         Path bundledFolder=Paths.get("/usr/share/genios/wallpapers");
         Path personalFolder=HOME.resolve("Pictures/Wallpapers");
         for(Path folder:List.of(bundledFolder,personalFolder)) {
