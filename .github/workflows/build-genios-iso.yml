@@ -175,6 +175,7 @@ jobs:
           # Ship the exact user-imported video offline in the user's Videos folder.
           VIDEO_DIR="work/rootfs/opt/genios/Users/Videos"
           mkdir -p "$VIDEO_DIR"
+          install -m 644 VERSION work/rootfs/opt/genios/VERSION
           VIDEO_NAME="$(basename "$GENIOS_TEST_VIDEO")"
           install -m 644 "$GENIOS_TEST_VIDEO" "$VIDEO_DIR/$VIDEO_NAME"
           # Decode the exact staged copy that will ship in the ISO.
