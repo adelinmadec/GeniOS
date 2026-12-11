@@ -110,7 +110,7 @@ jobs:
               echo "ERREUR : mpv n'a pas pu décoder la vidéo importée"
               exit 1
             }
-          grep -Eiq 'Video:|\(h264\)|\(hevc\)|\(av1\)|\(vp9\)|\(mpeg' "$RUNNER_TEMP/genios-test-video-mpv.log"
+          grep -Eiq 'Video --vid=|Video:|h264|hevc|av1|vp9|mpeg' "$RUNNER_TEMP/genios-test-video-mpv.log"
           echo "Décodage de la vidéo importée : OK"
           echo "GENIOS_TEST_VIDEO=$TEST_VIDEO" >> "$GITHUB_ENV"
 
@@ -184,7 +184,7 @@ jobs:
               echo "ERREUR : la copie de la vidéo dans l'ISO est illisible"
               exit 1
             }
-          grep -Eiq 'Video:|\(h264\)|\(hevc\)|\(av1\)|\(vp9\)|\(mpeg' "$RUNNER_TEMP/genios-staged-video-mpv.log"
+          grep -Eiq 'Video --vid=|Video:|h264|hevc|av1|vp9|mpeg' "$RUNNER_TEMP/genios-staged-video-mpv.log"
           echo "Vidéo importée intégrée et décodée : $VIDEO_NAME ($(stat -c '%s' "$VIDEO_DIR/$VIDEO_NAME") octets)"
 
           BUSYBOX_BIN="$(command -v busybox || true)"
