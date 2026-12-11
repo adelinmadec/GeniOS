@@ -46,7 +46,7 @@ final class QuickSettingsPanel {
             launcher.setForeground(CYAN);
         }
         launcher.addActionListener(e -> togglePanel());
-        desktop.add(launcher, JLayeredPane.PALETTE_LAYER);
+        desktop.add(launcher, JLayeredPane.DRAG_LAYER);
         desktop.addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { positionLauncher(); }
         });
