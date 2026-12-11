@@ -1858,14 +1858,10 @@ public final class GeniOSDesktop {
             addButton.setToolTipText("Créer un élément");
             addButton.addActionListener(e->showCreateMenu(addButton));
             bottom.add(addButton);
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl shift N"),"new-folder");
-            list.getActionMap().put("new-folder",new AbstractAction(){public void actionPerformed(ActionEvent e){createEntry(true);}});
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl C"),"copy-files");
-            list.getActionMap().put("copy-files",new AbstractAction(){public void actionPerformed(ActionEvent e){clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;}});
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl X"),"cut-files");
-            list.getActionMap().put("cut-files",new AbstractAction(){public void actionPerformed(ActionEvent e){clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;}});
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl V"),"paste-files");
-            list.getActionMap().put("paste-files",new AbstractAction(){public void actionPerformed(ActionEvent e){paste();}});
+            bindListShortcut("ctrl shift N","new-folder",()->createEntry(true));
+            bindListShortcut("ctrl C","copy-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;});
+            bindListShortcut("ctrl X","cut-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;});
+            bindListShortcut("ctrl V","paste-files",this::paste);
             bindListShortcut("ctrl A","select-all",()->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
             bindListShortcut("F2","rename",this::renameSelected);
             bindListShortcut("DELETE","delete",this::deleteSelected);
@@ -1988,8 +1984,11 @@ public final class GeniOSDesktop {
         private void bindListShortcut(String stroke,String name,Runnable action){
             KeyStroke key=KeyStroke.getKeyStroke(stroke);
             if(key==null){System.err.println("[GENIOS_SHORTCUTS] Raccourci explorateur ignoré : "+stroke);return;}
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(key,name);
-            list.getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
+            // Ancestor bindings make file commands available throughout the Explorer window,
+            // while a focused text field keeps its native editing shortcuts (Ctrl+C/V/A).
+            InputMap input=getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+            input.put(key,name);
+            getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
         }
         private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}catch(Exception ex){status.setText(ex.getMessage());}}
         private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
