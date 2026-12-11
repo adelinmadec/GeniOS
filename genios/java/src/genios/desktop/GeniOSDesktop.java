@@ -1292,7 +1292,12 @@ public final class GeniOSDesktop {
                 desktop.remove(shortcut);desktop.revalidate();desktop.repaint();
             }
         });
+        JMenuItem about = new JMenuItem("À propos de GeniOS");
+        about.addActionListener(e -> this.about());
         menu.add(open);
+        menu.addSeparator();
+        menu.add(about);
+        menu.addSeparator();
         menu.add(remove);
         return menu;
     }
@@ -2056,7 +2061,7 @@ public final class GeniOSDesktop {
             for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés",
                     isInsideTrash(current)?"Supprimer définitivement":"Mettre à la corbeille")){
                 JMenuItem i=new JMenuItem(a);
-                if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Supprimer")) i.setEnabled(!list.isSelectionEmpty());
+                if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Mettre à la corbeille")||a.equals("Supprimer définitivement")) i.setEnabled(!list.isSelectionEmpty());
                 if(a.equals("Coller"))i.setEnabled(!clipboardPaths.isEmpty());
                 i.addActionListener(e->{switch(a){
                     case "Ouvrir":openSelected();break;
