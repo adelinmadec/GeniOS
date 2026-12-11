@@ -391,15 +391,39 @@ jobs:
             fi
           done
           echo "Toutes les icônes PNG organisées ont été installées : $(find "$ICON_DEST" -maxdepth 1 -type f -name '*.png' | wc -l)"
-          # Wallpaper images are supplied separately in Wallpaper/.
+          # The notification artwork supplied by the user is named notification0.png.
+          # Publish the conventional notification.png alias consumed by the desktop.
+          cp -f "$ICON_DEST/notification0.png" "$ICON_DEST/notification.png"
+
+          # Some uploaded files have a .png suffix but contain WebP data.
+          # Convert by inspecting the actual image signature, not its filename.
+          if ! command -v identify >/dev/null 2>&1 || ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends imagemagick
+          fi
           if [ -d Wallpaper ]; then
             find Wallpaper -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \) -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \;
           fi
+          for wallpaper in work/rootfs/usr/share/genios/wallpapers/*; do
+            [ -f "$wallpaper" ] || continue
+            format="$(identify -quiet -format '%m' "$wallpaper" 2>/dev/null | head -n 1 || true)"
+            if [ -z "$format" ]; then
+              echo "ERREUR : image de fond illisible : $wallpaper"
+              exit 1
+            fi
+            if [ "$format" != "PNG" ]; then
+              converted="$wallpaper.converted.png"
+              convert "$wallpaper" "PNG:$converted"
+              mv -f "$converted" "$wallpaper"
+              echo "Fond converti en vrai PNG : $(basename "$wallpaper") (format source : $format)"
+            fi
+            identify -quiet -format '%m %wx%h\\n' "$wallpaper" | grep -q '^PNG '
+          done
           if ! find work/rootfs/usr/share/genios/wallpapers -maxdepth 1 -type f | grep -q .; then
             echo "ERREUR : aucun fond d'écran trouvé dans Wallpaper/"
             exit 1
           fi
-          echo "Ressources installées : $(find work/rootfs/usr/share/genios/icons -type f | wc -l) icônes ; $(find work/rootfs/usr/share/genios/wallpapers -type f | wc -l) fonds d'écran"
+          echo "Ressources installées : $(find work/rootfs/usr/share/genios/icons -type f | wc -l) icônes ; $(find work/rootfs/usr/share/genios/wallpapers -type f | wc -l) fonds d'écran PNG valides"
 
           if [ -f genios/assets/boot/genios-splash.png ]; then
             install -m 644 genios/assets/boot/genios-splash.png work/rootfs/usr/share/genios/boot/genios-splash.png
