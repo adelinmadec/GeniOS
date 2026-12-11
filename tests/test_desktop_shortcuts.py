@@ -22,12 +22,12 @@ class DesktopShortcutTests(unittest.TestCase):
     def test_explorer_shortcuts_are_registered(self):
         expected = (
             'bindListShortcut("ctrl N","new-window"',
-            'KeyStroke.getKeyStroke("ctrl shift N")',
+            'bindListShortcut("ctrl shift N","new-folder"' ,
             'bindListShortcut("ctrl alt N","new-file"',
             'bindListShortcut("ctrl A","select-all"',
-            'KeyStroke.getKeyStroke("ctrl C")',
-            'KeyStroke.getKeyStroke("ctrl X")',
-            'KeyStroke.getKeyStroke("ctrl V")',
+            'bindListShortcut("ctrl C","copy-files"' ,
+            'bindListShortcut("ctrl X","cut-files"' ,
+            'bindListShortcut("ctrl V","paste-files"' ,
             'bindListShortcut("F2","rename"',
             'bindListShortcut("DELETE","delete"',
             'bindListShortcut("shift DELETE","permanent-delete"',
@@ -40,6 +40,7 @@ class DesktopShortcutTests(unittest.TestCase):
             with self.subTest(shortcut=shortcut):
                 self.assertIn(shortcut, SOURCE)
         self.assertNotIn('getKeyStroke("ctrl N"),"new-file"', SOURCE)
+        self.assertIn("WHEN_ANCESTOR_OF_FOCUSED_COMPONENT", SOURCE)
 
     def test_desktop_context_menu_exposes_about_and_keyboard_help(self):
         self.assertIn('new JMenuItem("À propos de GeniOS")', SOURCE)
