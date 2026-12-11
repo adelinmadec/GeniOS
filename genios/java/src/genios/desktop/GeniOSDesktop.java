@@ -1538,15 +1538,92 @@ public final class GeniOSDesktop {
         t.setRowHeight(28); t.getTableHeader().setBackground(PANEL2); t.getTableHeader().setForeground(CYAN);
     }
 
-    /** Opens the user's freedesktop trash folder in the native file explorer. */
+    private Path trashRoot() { return HOME.resolve(".local/share/Trash"); }
+    private Path trashFilesDir() { return trashRoot().resolve("files"); }
+    private Path trashInfoDir() { return trashRoot().resolve("info"); }
+
+    /** Opens the user's XDG-compatible trash folder in the native file explorer. */
     private void openTrash() {
-        Path trash = HOME.resolve(".local/share/Trash/files");
         try {
-            Files.createDirectories(trash);
-            openExplorer(trash);
-        } catch (IOException ex) {
-            error(ex);
+            Files.createDirectories(trashFilesDir());
+            Files.createDirectories(trashInfoDir());
+            openExplorer(trashFilesDir());
+        } catch (IOException ex) { error(ex); }
+    }
+
+    private boolean isInsideTrash(Path path) {
+        return path != null && path.toAbsolutePath().normalize()
+                .startsWith(trashFilesDir().toAbsolutePath().normalize());
+    }
+
+    /** Move a user file to the XDG trash instead of destroying it immediately. */
+    private void moveToTrash(Path source) throws IOException {
+        Path original = source.toAbsolutePath().normalize();
+        if (!safePath(original) || original.equals(HOME) || original.equals(APPS)
+                || original.equals(Paths.get("/mnt")) || original.equals(Paths.get("/media")))
+            throw new IOException("Cet emplacement ne peut pas être envoyé à la corbeille.");
+        Files.createDirectories(trashFilesDir());
+        Files.createDirectories(trashInfoDir());
+        String base = source.getFileName().toString();
+        Path destination = trashFilesDir().resolve(base);
+        int suffix = 1;
+        while (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
+            destination = trashFilesDir().resolve(base + " (" + suffix++ + ")");
+        if (Files.getFileStore(original).equals(Files.getFileStore(trashFilesDir()))) {
+            Files.move(original, destination);
+        } else {
+            copyTree(original, destination);
+            deleteTree(original);
         }
+        String encodedPath = original.toUri().getRawPath();
+        String deletionDate = java.time.LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
+        String metadata = "[Trash Info]\nPath=" + encodedPath
+                + "\nDeletionDate=" + deletionDate + "\n";
+        Files.writeString(trashInfoDir().resolve(destination.getFileName() + ".trashinfo"),
+                metadata, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+    }
+
+    private void restoreFromTrash(Path trashed) throws IOException {
+        if (!isInsideTrash(trashed)) throw new IOException("Cet élément n'est pas dans la corbeille.");
+        Path info = trashInfoDir().resolve(trashed.getFileName() + ".trashinfo");
+        Path original = null;
+        if (Files.isRegularFile(info)) {
+            for (String line : Files.readAllLines(info, StandardCharsets.UTF_8)) {
+                if (line.startsWith("Path=")) {
+                    String decoded = java.net.URLDecoder.decode(line.substring(5), StandardCharsets.UTF_8);
+                    original = Paths.get(decoded).toAbsolutePath().normalize();
+                    break;
+                }
+            }
+        }
+        if (original == null || !safePath(original)) original = HOME.resolve(trashed.getFileName());
+        Path parent = original.getParent();
+        if (parent == null || !safePath(parent)) throw new IOException("Emplacement d'origine non autorisé.");
+        Files.createDirectories(parent);
+        Path destination = original;
+        int suffix = 1;
+        while (Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
+            destination = parent.resolve(original.getFileName() + " (restauré " + suffix++ + ")");
+        Files.move(trashed, destination);
+        Files.deleteIfExists(info);
+    }
+
+    private void emptyTrash() {
+        if (JOptionPane.showConfirmDialog(frame,
+                "Supprimer définitivement tous les éléments de la corbeille ?",
+                "Vider la corbeille", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+                != JOptionPane.YES_OPTION) return;
+        try {
+            if (Files.isDirectory(trashFilesDir()))
+                try (DirectoryStream<Path> entries = Files.newDirectoryStream(trashFilesDir())) {
+                    for (Path entry : entries) deleteTree(entry);
+                }
+            if (Files.isDirectory(trashInfoDir()))
+                try (DirectoryStream<Path> entries = Files.newDirectoryStream(trashInfoDir())) {
+                    for (Path entry : entries) Files.deleteIfExists(entry);
+                }
+        } catch (IOException ex) { error(ex); }
     }
 
     private void openExplorer(Path initial) {
@@ -1767,8 +1844,6 @@ public final class GeniOSDesktop {
             addButton.setToolTipText("Créer un élément");
             addButton.addActionListener(e->showCreateMenu(addButton));
             bottom.add(addButton);
-            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl N"),"new-file");
-            list.getActionMap().put("new-file",new AbstractAction(){public void actionPerformed(ActionEvent e){createEntry(false);}});
             list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl shift N"),"new-folder");
             list.getActionMap().put("new-folder",new AbstractAction(){public void actionPerformed(ActionEvent e){createEntry(true);}});
             list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl C"),"copy-files");
@@ -1780,6 +1855,7 @@ public final class GeniOSDesktop {
             bindListShortcut("ctrl A","select-all",()->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
             bindListShortcut("F2","rename",this::renameSelected);
             bindListShortcut("DELETE","delete",this::deleteSelected);
+            bindListShortcut("shift DELETE","permanent-delete",this::deletePermanentlySelected);
             bindListShortcut("F5","refresh",this::refresh);
             bindListShortcut("ctrl N","new-window",()->openExplorer(current));
             bindListShortcut("ctrl alt N","new-file",()->createEntry(false));
@@ -1907,7 +1983,27 @@ public final class GeniOSDesktop {
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
         private void renameSelected(){Path p=selected();if(p==null)return;String name=JOptionPane.showInputDialog(this,"Nouveau nom :",p.getFileName().toString());if(name==null||name.isBlank())return;try{if(name.contains("/")||name.indexOf((char)92)>=0||name.equals(".")||name.equals(".."))throw new IOException("Nom invalide");Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");Files.move(p,target);refresh();}catch(Exception ex){error(ex);}}
-        private void deleteSelected(){List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;if(JOptionPane.showConfirmDialog(this,"Supprimer "+chosen.size()+" élément(s) ?","Confirmation",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;try{for(Path p:chosen)deleteTree(p);refresh();}catch(Exception ex){error(ex);}}
+        private void deleteSelected(){
+            List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;
+            boolean permanent=isInsideTrash(current);
+            if(permanent && JOptionPane.showConfirmDialog(this,
+                    "Supprimer définitivement "+chosen.size()+" élément(s) ?",
+                    "Suppression définitive",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)!=JOptionPane.YES_OPTION)return;
+            try{
+                for(Path p:chosen){if(permanent)deleteTree(p);else moveToTrash(p);}
+                refresh();
+            }catch(Exception ex){error(ex);}
+        }
+        private void deletePermanentlySelected(){
+            List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;
+            if(JOptionPane.showConfirmDialog(this,"Supprimer définitivement "+chosen.size()+" élément(s) ?",
+                    "Suppression définitive",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)!=JOptionPane.YES_OPTION)return;
+            try{for(Path p:chosen)deleteTree(p);refresh();}catch(Exception ex){error(ex);}
+        }
+        private void restoreSelected(){
+            List<Path> chosen=list.getSelectedValuesList();if(chosen.isEmpty())return;
+            try{for(Path p:chosen)restoreFromTrash(p);refresh();}catch(Exception ex){error(ex);}
+        }
         private void showProperties(){
             Path p=selected();if(p==null)return;
             try{
@@ -1947,7 +2043,18 @@ public final class GeniOSDesktop {
             JMenuItem newFile=new JMenuItem("Nouveau fichier");
             newFile.addActionListener(e->createEntry(false));
             m.add(newFolder);m.add(newFile);m.addSeparator();
-            for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés","Supprimer")){
+            if(isInsideTrash(current)){
+                JMenuItem restore=new JMenuItem("Restaurer");
+                restore.setEnabled(!list.isSelectionEmpty());
+                restore.addActionListener(e->restoreSelected());
+                m.add(restore);
+                JMenuItem empty=new JMenuItem("Vider la corbeille");
+                empty.addActionListener(e->{emptyTrash();refresh();});
+                m.add(empty);
+                m.addSeparator();
+            }
+            for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés",
+                    isInsideTrash(current)?"Supprimer définitivement":"Mettre à la corbeille")){
                 JMenuItem i=new JMenuItem(a);
                 if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Supprimer")) i.setEnabled(!list.isSelectionEmpty());
                 if(a.equals("Coller"))i.setEnabled(!clipboardPaths.isEmpty());
@@ -1958,7 +2065,8 @@ public final class GeniOSDesktop {
                     case "Coller":paste();break;
                     case "Renommer":renameSelected();break;
                     case "Propriétés":showProperties();break;
-                    case "Supprimer":deleteSelected();break;
+                    case "Supprimer":case "Mettre à la corbeille":deleteSelected();break;
+                    case "Supprimer définitivement":deletePermanentlySelected();break;
                 }});
                 m.add(i);
             }
@@ -2704,7 +2812,21 @@ public final class GeniOSDesktop {
         } catch(Exception ex) { return "Non disponible : "+ex.getMessage(); }
     }
     private JPanel info(String title,String value){JPanel p=new JPanel(new BorderLayout());p.setBackground(PANEL);p.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,60)),new EmptyBorder(10,12,10,12)));JLabel a=new JLabel(title);a.setForeground(CYAN);JLabel b=new JLabel(value);b.setForeground(TEXT);p.add(a,BorderLayout.NORTH);p.add(b,BorderLayout.CENTER);return p;}
-    private void about(){JOptionPane.showMessageDialog(frame,"GeniOS Nebula\nBureau natif Java\nApplications natives + paquets .MDC\n\nLe noyau et les pilotes restent fournis par Linux.","À propos",JOptionPane.INFORMATION_MESSAGE);}
+    private void about(){
+        String version="Version non renseignée";
+        try{Path file=ROOT.resolve("VERSION");if(Files.isRegularFile(file))version=Files.readString(file,StandardCharsets.UTF_8).trim();}
+        catch(Exception ignored){}
+        String details="GeniOS Nebula  •  "+version
+                +"\nBureau natif Java 21 / Swing"
+                +"\nArchitecture : "+System.getProperty("os.arch")
+                +"\nJava : "+System.getProperty("java.version")
+                +"\nSystème : "+System.getProperty("os.name")+" "+System.getProperty("os.version")
+                +"\nApplications natives et paquets .MDC"
+                +"\nApplications Web : HTML / CSS / JavaScript / WebGL"
+                +"\n\nLe noyau Linux et les pilotes assurent la compatibilité matérielle."
+                +"\nProjet GeniOS — Madec";
+        JOptionPane.showMessageDialog(frame,details,"À propos de GeniOS",JOptionPane.INFORMATION_MESSAGE);
+    }
 
     private boolean safePath(Path p) {
         Path n=p.toAbsolutePath().normalize();
