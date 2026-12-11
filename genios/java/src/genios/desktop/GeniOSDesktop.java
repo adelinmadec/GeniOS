@@ -2078,11 +2078,28 @@ public final class GeniOSDesktop {
         tabs.addTab("GPU / VRAM",new JScrollPane(gpu));
 
         JPanel display=settingsPage();
-        display.add(info("Écran","Résolution et moniteurs détectés par XRandR"));
-        display.add(info("Moniteurs",commandOutput("xrandr","--query")));
-        display.add(info("Conseil","Connectez l’écran externe avant d’ouvrir ces paramètres, puis actualisez."));
+        display.add(info("Écran","Paramètres d’affichage natifs — résolution, écrans connectés et actualisation."));
+        String xrandrOutput=commandOutput("xrandr","--query");
+        display.add(info("Moniteurs détectés",xrandrOutput));
+        String outputName=xrandrOutput.lines().filter(line->line.contains(" connected"))
+                .map(line->line.trim().split("\\s+")[0]).findFirst().orElse("");
+        List<String> resolutions=xrandrOutput.lines().filter(line->line.matches("\\s+\\d{3,5}x\\d{3,5}.*"))
+                .map(line->line.trim().split("\\s+")[0]).distinct().collect(Collectors.toList());
+        JPanel resolutionRow=new JPanel(new FlowLayout(FlowLayout.LEFT,8,5));resolutionRow.setOpaque(false);
+        resolutionRow.add(new JLabel("Résolution :"));
+        JComboBox<String> resolutionChoice=new JComboBox<>(resolutions.toArray(new String[0]));
+        resolutionChoice.setPreferredSize(new Dimension(150,32));
+        resolutionRow.add(resolutionChoice);
+        JButton applyResolution=button("Appliquer");
+        applyResolution.setEnabled(!outputName.isBlank()&&!resolutions.isEmpty());
+        applyResolution.addActionListener(e->{Object selected=resolutionChoice.getSelectedItem();if(selected!=null)
+            runExternal(List.of("xrandr","--output",outputName,"--mode",selected.toString()),"Résolution");});
+        resolutionRow.add(applyResolution);display.add(resolutionRow);
+        display.add(info("Mode d’emploi","Branchez l’écran externe avant l’actualisation. La liste présente les modes réellement annoncés par le pilote."));
         JButton refreshDisplay=button("Actualiser les écrans");
-        refreshDisplay.addActionListener(e->{display.removeAll();display.add(info("Moniteurs",commandOutput("xrandr","--query")));display.revalidate();display.repaint();});
+        refreshDisplay.addActionListener(e->{display.removeAll();display.add(info("Moniteurs détectés",commandOutput("xrandr","--query")));
+            display.add(info("Conseil","Fermez puis rouvrez cette page pour recharger les résolutions disponibles."));
+            display.revalidate();display.repaint();});
         display.add(refreshDisplay);
         tabs.addTab("Écran",new JScrollPane(display));
 
