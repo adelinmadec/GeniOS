@@ -233,10 +233,7 @@ public final class GeniOSDesktop {
         installDesktopContextMenu();
         desktop.setLayout(null);
         installDesktopDropTarget();
-        addDesktopIcon("▱", "Corbeille", this::openTrash);
-        addDesktopIcon("▰", "Mes fichiers", () -> openExplorer(HOME));
-        addDesktopIcon("▣", "Galerie", () -> openExplorer(HOME.resolve("Pictures")));
-        addDesktopIcon("⚙", "Paramètres", this::openSettings);
+        // Keep the desktop clean: user-created Desktop items only.
         loadDesktopEntries();
         frame.setContentPane(new JPanel(new BorderLayout()) {{
             setBackground(BG);
@@ -292,9 +289,9 @@ public final class GeniOSDesktop {
                 java.awt.geom.Path2D shape=new java.awt.geom.Path2D.Float();
                 int dockWidth=Math.min(900,Math.max(320,w-36));
                 int left=(w-dockWidth)/2, right=left+dockWidth;
-                shape.moveTo(left,h-1); shape.lineTo(left,h-48);
-                shape.curveTo(left,h-112,left+90,8,w/2,2);
-                shape.curveTo(right-90,8,right,h-112,right,h-48);
+                shape.moveTo(left,h-1); shape.lineTo(left,h-38);
+                shape.curveTo(left,h-78,left+90,5,w/2,2);
+                shape.curveTo(right-90,5,right,h-78,right,h-38);
                 shape.lineTo(right,h-1); shape.closePath();
                 g.setPaint(new GradientPaint(0,0,new Color(9,13,32,248),0,h,new Color(2,7,18,252)));
                 g.fill(shape);
@@ -420,14 +417,14 @@ public final class GeniOSDesktop {
         clockLabel.setBorder(new EmptyBorder(0,0,12,22));
         lower.add(clockLabel,BorderLayout.EAST);
         JLayeredPane whole=new JLayeredPane();
-        whole.setOpaque(false); whole.setPreferredSize(new Dimension(1,192));
+        whole.setOpaque(false); whole.setPreferredSize(new Dimension(1,124));
         whole.add(dock,JLayeredPane.DEFAULT_LAYER);
         whole.add(lower,JLayeredPane.PALETTE_LAYER);
         whole.add(launcher,JLayeredPane.DRAG_LAYER);
         whole.addComponentListener(new ComponentAdapter(){
             @Override public void componentResized(ComponentEvent e){
                 int w=whole.getWidth(), h=whole.getHeight();
-                int barH=42, launcherW=launcher.getPreferredSize().width, launcherH=launcher.getPreferredSize().height;
+                int barH=40, launcherW=launcher.getPreferredSize().width, launcherH=launcher.getPreferredSize().height;
                 lower.setBounds(0,h-barH,w,barH);
                 dock.setBounds(0,0,w,Math.max(0,h-barH));
                 launcher.setBounds((w-launcherW)/2,h-barH-(launcherH/2),launcherW,launcherH);
@@ -509,7 +506,7 @@ public final class GeniOSDesktop {
     }
 
     private void animateNebulaDock(JPanel dock, Component launcher){
-        final int fullHeight=150;
+        final int fullHeight=82;
         final boolean opening=!dock.isVisible() || dock.getPreferredSize().height<fullHeight;
         if(dockAnimation!=null && dockAnimation.isRunning())dockAnimation.stop();
         if(opening){dock.setVisible(true);dockGlowProgress=0f;dock.setPreferredSize(new Dimension(10,0));}
@@ -1247,8 +1244,8 @@ public final class GeniOSDesktop {
             }
             int index=0;
             for(Path item:items) {
-                int col=index/7,row=index%7;
-                addDesktopFileIcon(item,new Point(24+col*112,22+row*100));
+                int col=index%4,row=index/4;
+                addDesktopFileIcon(item,new Point(20+col*112,18+row*102));
                 index++;
             }
         } catch(IOException ex) {
@@ -1480,8 +1477,25 @@ public final class GeniOSDesktop {
             top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(tools,BorderLayout.EAST);
             add(top,BorderLayout.NORTH);
             list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-            list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(0);
-            list.setFixedCellWidth(142);list.setFixedCellHeight(112);
+            // Fixed four-row icon grid; the scroll pane remains usable by wheel,
+            // scrollbar and keyboard when the folder contains more than 16 items.
+            list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(4);
+            list.setFixedCellWidth(132);list.setFixedCellHeight(106);
+            list.setFocusable(true);
+            listScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+            listScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            listScroll.addMouseWheelListener(e -> {
+                JScrollBar bar=listScroll.getVerticalScrollBar();
+                bar.setValue(bar.getValue()+e.getUnitsToScroll()*bar.getUnitIncrement());
+            });
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_DOWN,0),"files-page-down");
+            list.getActionMap().put("files-page-down",new AbstractAction(){public void actionPerformed(ActionEvent e){JScrollBar bar=listScroll.getVerticalScrollBar();bar.setValue(bar.getValue()+bar.getBlockIncrement(1));}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_UP,0),"files-page-up");
+            list.getActionMap().put("files-page-up",new AbstractAction(){public void actionPerformed(ActionEvent e){JScrollBar bar=listScroll.getVerticalScrollBar();bar.setValue(bar.getValue()-bar.getBlockIncrement(-1));}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN,0),"files-down");
+            list.getActionMap().put("files-down",new AbstractAction(){public void actionPerformed(ActionEvent e){int n=list.getSelectedIndex();if(n<0)n=0;else n=Math.min(model.size()-1,n+4);list.setSelectedIndex(n);list.ensureIndexIsVisible(n);}});
+            list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_UP,0),"files-up");
+            list.getActionMap().put("files-up",new AbstractAction(){public void actionPerformed(ActionEvent e){int n=list.getSelectedIndex();if(n<0)n=0;else n=Math.max(0,n-4);list.setSelectedIndex(n);list.ensureIndexIsVisible(n);}});
             list.setCellRenderer(iconRenderer());
             homeDashboard.setOpaque(false);
             centerCards.setOpaque(false);
@@ -1632,7 +1646,8 @@ public final class GeniOSDesktop {
                 boolean icons=view.getSelectedIndex()==0;
                 list.setLayoutOrientation(icons?JList.HORIZONTAL_WRAP:JList.VERTICAL);
                 list.setVisibleRowCount(icons?0:-1);
-                list.setFixedCellWidth(icons?142:-1);list.setFixedCellHeight(icons?112:34);
+                list.setVisibleRowCount(icons?4:-1);
+                list.setFixedCellWidth(icons?132:-1);list.setFixedCellHeight(icons?106:34);
                 list.setCellRenderer(icons?iconRenderer():listRenderer());
             });
             category.addActionListener(e->applyCategory());
@@ -1669,6 +1684,8 @@ public final class GeniOSDesktop {
                 categories.add(card);
             }
             JPanel storage=new JPanel(new BorderLayout(12,6));storage.setBackground(PANEL);
+            storage.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            storage.setToolTipText("Ouvrir le stockage interne et parcourir les dossiers");
             storage.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(15,16,15,16)));
             long total=HOME.toFile().getTotalSpace(),free=HOME.toFile().getUsableSpace(),used=Math.max(0,total-free);
             JLabel storageTitle=new JLabel("Stockage interne");storageTitle.setForeground(TEXT);
@@ -1678,6 +1695,13 @@ public final class GeniOSDesktop {
             progress.setForeground(CYAN);progress.setBackground(PANEL2);progress.setStringPainted(true);progress.setString(progress.getValue()+" %");
             JPanel storageText=new JPanel(new BorderLayout());storageText.setOpaque(false);storageText.add(storageTitle,BorderLayout.NORTH);storageText.add(storageValue,BorderLayout.SOUTH);
             storage.add(storageText,BorderLayout.WEST);storage.add(progress,BorderLayout.CENTER);
+            MouseAdapter openInternalStorage=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){navigate(HOME);}};
+            storage.addMouseListener(openInternalStorage);storageText.addMouseListener(openInternalStorage);
+            storageTitle.addMouseListener(openInternalStorage);storageValue.addMouseListener(openInternalStorage);
+            progress.addMouseListener(openInternalStorage);
+            JButton browseInternal=button("Ouvrir le stockage interne");
+            browseInternal.addActionListener(e->{try{Files.createDirectories(HOME);navigate(HOME);}catch(Exception ex){error(ex);}});
+            storage.add(browseInternal,BorderLayout.SOUTH);
             JPanel lower=new JPanel(new GridLayout(1,2,10,0));lower.setOpaque(false);
             JPanel tools=new JPanel();tools.setLayout(new BoxLayout(tools,BoxLayout.Y_AXIS));tools.setBackground(PANEL2);tools.setBorder(new EmptyBorder(12,12,12,12));
             JLabel toolsTitle=new JLabel("Accès rapide");toolsTitle.setForeground(CYAN);tools.add(toolsTitle);
