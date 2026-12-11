@@ -83,7 +83,7 @@ Les raccourcis sont accessibles depuis **F1** ou par clic droit sur le bureau �
 | Ctrl + Shift + N | Nouveau dossier |
 | Ctrl + Alt + N | Nouveau fichier |
 | Ctrl + A / C / X / V | Sélectionner / copier / couper / coller |
-| F2 / Suppr / Maj + Suppr | Renommer / corbeille / suppression définitive |
+| F2 / Suppr / Maj + Suppr / Alt + Entrée | Renommer / corbeille / suppression définitive / propriétés |
 | F5 / Ctrl + F / Ctrl + L | Actualiser / rechercher / emplacement |
 
 La Corbeille utilise le dossier utilisateur XDG `~/.local/share/Trash`. La touche **Suppr** y déplace les éléments ; **Maj + Suppr** les supprime définitivement après confirmation. Depuis la Corbeille, le menu contextuel permet de restaurer les éléments ou de vider la corbeille.
