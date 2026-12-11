@@ -1215,8 +1215,10 @@ public final class GeniOSDesktop {
         tile.setForeground(TEXT); tile.setBackground(new Color(9,17,34,210));
         tile.setOpaque(false); tile.setContentAreaFilled(false); tile.setBorderPainted(false);
         tile.setFocusPainted(false); tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        int x=Math.max(8,Math.min(position.x,Math.max(8,desktop.getWidth()-104)));
-        int y=Math.max(8,Math.min(position.y,Math.max(8,desktop.getHeight()-92)));
+        int maxX=desktop.getWidth()>120?desktop.getWidth()-104:Integer.MAX_VALUE;
+        int maxY=desktop.getHeight()>108?desktop.getHeight()-92:Integer.MAX_VALUE;
+        int x=Math.max(8,Math.min(position.x,maxX));
+        int y=Math.max(8,Math.min(position.y,maxY));
         tile.setBounds(x,y,100,88);
         tile.setToolTipText(file.toString());
         tile.addActionListener(e->{if(Files.isDirectory(file))openExplorer(file);else openFile(file);});
