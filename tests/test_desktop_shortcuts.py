@@ -54,6 +54,7 @@ class DesktopShortcutTests(unittest.TestCase):
         self.assertIn('private void emptyTrash()', SOURCE)
         self.assertIn('private void deletePermanentlySelected()', SOURCE)
         self.assertIn('Files.isSymbolicLink(source)', SOURCE)
+        self.assertIn('StandardCopyOption.REPLACE_EXISTING,LinkOption.NOFOLLOW_LINKS', SOURCE)
 
 
 if __name__ == "__main__":
