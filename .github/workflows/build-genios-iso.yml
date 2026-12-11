@@ -375,19 +375,22 @@ jobs:
           mkdir -p work/java-classes work/rootfs/usr/share/genios/boot work/rootfs/usr/share/genios/wallpapers work/rootfs/usr/lib/jvm
           "$JAVA_HOME_DIR/bin/javac" -encoding UTF-8 -Xlint:all -d work/java-classes genios/java/src/genios/desktop/GeniOSDesktop.java genios/java/src/genios/desktop/QuickSettingsPanel.java
           "$JAVA_HOME_DIR/bin/jar" --create --file work/rootfs/usr/share/genios/genios-desktop.jar -C work/java-classes .
-          # Install uploaded PNG icons into a dedicated runtime directory.
-          mkdir -p work/rootfs/usr/share/genios/icons work/rootfs/usr/share/genios/wallpapers
-          for icon in android.png apk.png appmanager.png calcul.png camera.png computer.png \
-                      demi_cercle.png document.png download.png folder.png installer.png logo.png \
-                      mdc.png music.png notification0.png photo.png power-on.png settings.png \
-                      terminal.png video.png; do
-            if [ -f "$icon" ]; then
-              install -m 644 "$icon" "work/rootfs/usr/share/genios/icons/$icon"
+          # Install all user-supplied PNG icons from the organized source folder.
+          ICON_SOURCE="Assets/Icons"
+          ICON_DEST="work/rootfs/usr/share/genios/icons"
+          mkdir -p "$ICON_DEST" work/rootfs/usr/share/genios/wallpapers
+          for icon in android.png apk.png appmanager.png bluetooh.png calcul.png camera.png \
+                      computer.png demi_cercle.png document.png download.png folder.png \
+                      installer.png logo.png mdc.png music.png notification0.png photo.png \
+                      power-on.png settings.png terminal.png video.png wifi.png; do
+            if [ -f "$ICON_SOURCE/$icon" ]; then
+              install -m 644 "$ICON_SOURCE/$icon" "$ICON_DEST/$icon"
             else
-              echo "ERREUR : icône attendue absente : $icon"
+              echo "ERREUR : icône attendue absente : $ICON_SOURCE/$icon"
               exit 1
             fi
           done
+          echo "Toutes les icônes PNG organisées ont été installées : $(find "$ICON_DEST" -maxdepth 1 -type f -name '*.png' | wc -l)"
           # Wallpaper images are supplied separately in Wallpaper/.
           if [ -d Wallpaper ]; then
             find Wallpaper -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.webp' \) -exec cp -a {} work/rootfs/usr/share/genios/wallpapers/ \;
