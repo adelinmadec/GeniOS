@@ -61,49 +61,7 @@ public final class GeniOSDesktop {
                     g.drawImage(wallpaper,(w-dw)/2,(h-dh)/2,dw,dh,this);
                 }
             }
-            // Native Java2D Nebula identity: no HTML, browser engine, remote font or CDN.
-            if (w > 420 && h > 260) {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g.setComposite(AlphaComposite.SrcOver.derive(0.13f));
-                g.setPaint(new RadialGradientPaint(new Point2D.Float(w * .18f, h * .42f),
-                        Math.max(180f, w * .32f), new float[]{0f, 1f},
-                        new Color[]{new Color(56,189,248,150), new Color(56,189,248,0)}));
-                g.fillRect(0, 0, w, h);
-                g.setPaint(new RadialGradientPaint(new Point2D.Float(w * .84f, h * .28f),
-                        Math.max(180f, w * .30f), new float[]{0f, 1f},
-                        new Color[]{new Color(176,74,255,145), new Color(176,74,255,0)}));
-                g.fillRect(0, 0, w, h);
-                g.setComposite(AlphaComposite.SrcOver);
-                String brand = "GeniOS";
-                String suffix = "Nebula";
-                Font brandFont = new Font("SansSerif", Font.BOLD, Math.max(30, Math.min(52, w / 25)));
-                Font suffixFont = new Font("SansSerif", Font.ITALIC, Math.max(22, Math.min(34, w / 39)));
-                g.setFont(brandFont);
-                FontMetrics brandMetrics = g.getFontMetrics();
-                int brandWidth = brandMetrics.stringWidth(brand);
-                int brandX = (w - brandWidth) / 2;
-                int brandY = Math.max(brandMetrics.getAscent() + 30, (int)(h * .145));
-                g.setColor(new Color(0,0,0,150));
-                g.drawString(brand, brandX + 2, brandY + 3);
-                g.setColor(TEXT);
-                g.drawString("Geni", brandX, brandY);
-                int geniWidth = brandMetrics.stringWidth("Geni");
-                g.setColor(CYAN);
-                g.drawString("OS", brandX + geniWidth, brandY);
-                g.setFont(suffixFont);
-                FontMetrics suffixMetrics = g.getFontMetrics();
-                int suffixWidth = suffixMetrics.stringWidth(suffix);
-                int suffixY = brandY + suffixMetrics.getAscent() + 1;
-                g.setColor(new Color(176,74,255));
-                g.drawString(suffix, (w - suffixWidth) / 2, suffixY);
-                String tagline = "Plus rapide  •  Plus puissant  •  Plus libre";
-                g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-                FontMetrics taglineMetrics = g.getFontMetrics();
-                g.setColor(new Color(170,195,220,205));
-                g.drawString(tagline, (w - taglineMetrics.stringWidth(tagline)) / 2,
-                        suffixY + 23);
-            }
+            // Preserve the selected wallpaper without drawing desktop branding over it.
             g.dispose();
         }
     }
@@ -276,8 +234,8 @@ public final class GeniOSDesktop {
         installDesktopContextMenu();
         desktop.setLayout(null);
         installDesktopDropTarget();
-        // Keep the desktop clean: user-created Desktop items only.
-        loadDesktopEntries();
+        // Live sessions expose only the system installer; no app shortcuts or user files.
+        if (!isLiveSession()) loadDesktopEntries();
         JPanel rootPanel=new JPanel(new BorderLayout());
         rootPanel.setOpaque(true);
         rootPanel.setBackground(BG);
@@ -305,6 +263,10 @@ public final class GeniOSDesktop {
             System.err.println("[WALLPAPER] Chargement impossible : " + ex.getMessage());
             Path bundledWallpaper=findBundledWallpaper();
             if(bundledWallpaper!=null)try{desktop.setWallpaper(bundledWallpaper);}catch(IOException ignored){}
+        }
+        if (isLiveSession()) {
+            addDesktopIcon("⬇", "Installer GeniOS", this::launchSystemInstaller);
+            System.out.println("[GENIOS_DESKTOP] Session Live : bureau limité à Installer GeniOS");
         }
         SwingUtilities.invokeLater(() -> {
             if (GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isFullScreenSupported()) {
@@ -885,6 +847,33 @@ public final class GeniOSDesktop {
         }
     }
 
+    private boolean isLiveSession() {
+        if ("1".equals(System.getenv("GENIOS_LIVE")) ||
+                "true".equalsIgnoreCase(System.getenv("GENIOS_LIVE"))) return true;
+        return List.of("/run/live", "/run/casper", "/run/initramfs/live",
+                "/lib/live/mount/medium").stream().map(Paths::get).anyMatch(Files::exists);
+    }
+
+    private void launchSystemInstaller() {
+        List<List<String>> candidates = List.of(
+                List.of("genios-installer"),
+                List.of("calamares"));
+        for (List<String> command : candidates) {
+            try {
+                new ProcessBuilder(command).start();
+                System.out.println("[GENIOS_INSTALLER] Lanceur démarré : " + command.get(0));
+                return;
+            } catch (IOException ignored) {
+                // Try the next installed graphical installer.
+            }
+        }
+        JOptionPane.showMessageDialog(frame,
+                "L’installateur graphique n’est pas encore présent dans cette image Live.\\n"
+                + "Aucun disque n’a été modifié. L’installation complète sera disponible "
+                + "lorsque le composant genios-installer sera intégré à l’ISO.",
+                "Installateur GeniOS indisponible", JOptionPane.INFORMATION_MESSAGE);
+    }
+
     private void addDesktopIcon(String icon, String name, Runnable action) {
         JButton b = new JButton() {
             @Override protected void paintComponent(Graphics graphics) {
@@ -894,7 +883,7 @@ public final class GeniOSDesktop {
                 Color accent = "⚙".equals(icon) ? new Color(180, 135, 255) :
                         "▦".equals(icon) ? new Color(65, 205, 255) :
                         "⬇".equals(icon) ? new Color(80, 220, 180) : new Color(255, 190, 90);
-                String assetKey=name.equals("Mes fichiers")?"folder":name.equals("Paramètres")?"settings":
+                String assetKey=name.equals("Installer GeniOS")?"installer":name.equals("Mes fichiers")?"folder":name.equals("Paramètres")?"settings":
                         name.equals("Corbeille")?"garbage":name.equals("Galerie")?"photo":
                         name.equals("Applications")?"appmanager":name.equals("Jeux")?"computer":
                         name.toLowerCase(Locale.ROOT).replace(" ","");
