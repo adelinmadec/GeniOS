@@ -61,6 +61,49 @@ public final class GeniOSDesktop {
                     g.drawImage(wallpaper,(w-dw)/2,(h-dh)/2,dw,dh,this);
                 }
             }
+            // Native Java2D Nebula identity: no HTML, browser engine, remote font or CDN.
+            if (w > 420 && h > 260) {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setComposite(AlphaComposite.SrcOver.derive(0.13f));
+                g.setPaint(new RadialGradientPaint(new Point2D.Float(w * .18f, h * .42f),
+                        Math.max(180f, w * .32f), new float[]{0f, 1f},
+                        new Color[]{new Color(56,189,248,150), new Color(56,189,248,0)}));
+                g.fillRect(0, 0, w, h);
+                g.setPaint(new RadialGradientPaint(new Point2D.Float(w * .84f, h * .28f),
+                        Math.max(180f, w * .30f), new float[]{0f, 1f},
+                        new Color[]{new Color(176,74,255,145), new Color(176,74,255,0)}));
+                g.fillRect(0, 0, w, h);
+                g.setComposite(AlphaComposite.SrcOver);
+                String brand = "GeniOS";
+                String suffix = "Nebula";
+                Font brandFont = new Font("SansSerif", Font.BOLD, Math.max(30, Math.min(52, w / 25)));
+                Font suffixFont = new Font("SansSerif", Font.ITALIC, Math.max(22, Math.min(34, w / 39)));
+                g.setFont(brandFont);
+                FontMetrics brandMetrics = g.getFontMetrics();
+                int brandWidth = brandMetrics.stringWidth(brand);
+                int brandX = (w - brandWidth) / 2;
+                int brandY = Math.max(brandMetrics.getAscent() + 30, (int)(h * .145));
+                g.setColor(new Color(0,0,0,150));
+                g.drawString(brand, brandX + 2, brandY + 3);
+                g.setColor(TEXT);
+                g.drawString("Geni", brandX, brandY);
+                int geniWidth = brandMetrics.stringWidth("Geni");
+                g.setColor(CYAN);
+                g.drawString("OS", brandX + geniWidth, brandY);
+                g.setFont(suffixFont);
+                FontMetrics suffixMetrics = g.getFontMetrics();
+                int suffixWidth = suffixMetrics.stringWidth(suffix);
+                int suffixY = brandY + suffixMetrics.getAscent() + 1;
+                g.setColor(new Color(176,74,255));
+                g.drawString(suffix, (w - suffixWidth) / 2, suffixY);
+                String tagline = "Plus rapide  •  Plus puissant  •  Plus libre";
+                g.setFont(new Font("SansSerif", Font.PLAIN, 12));
+                FontMetrics taglineMetrics = g.getFontMetrics();
+                g.setColor(new Color(170,195,220,205));
+                g.drawString(tagline, (w - taglineMetrics.stringWidth(tagline)) / 2,
+                        suffixY + 23);
+            }
             g.dispose();
         }
     }
@@ -417,10 +460,33 @@ public final class GeniOSDesktop {
         LauncherButton launcher=new LauncherButton();
         launcher.setToolTipText("Afficher / masquer le dock des applications");
         launcher.addActionListener(e->animateNebulaDock(dock,launcher));
-        clockLabel=new JLabel(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
-        clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
-        clockLabel.setBorder(new EmptyBorder(0,0,12,22));
-        lower.add(clockLabel,BorderLayout.EAST);
+        JPanel leftTray = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        leftTray.setOpaque(false);
+        clockLabel = new JLabel();
+        clockLabel.setForeground(TEXT);
+        clockLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        clockLabel.setBorder(new EmptyBorder(0, 18, 12, 8));
+        leftTray.add(new JLabel("✦ "));
+        leftTray.add(clockLabel);
+        lower.add(leftTray, BorderLayout.WEST);
+
+        JPanel rightTray = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        rightTray.setOpaque(false);
+        JLabel wifiStatus = new JLabel("⌁");
+        wifiStatus.setToolTipText("Réseau et Wi-Fi — état du système");
+        JLabel bluetoothStatus = new JLabel("ᛒ");
+        bluetoothStatus.setToolTipText("Bluetooth — état du système");
+        JLabel audioStatus = new JLabel("◖");
+        audioStatus.setToolTipText("Audio");
+        JLabel batteryStatus = new JLabel(readBatteryStatus());
+        batteryStatus.setToolTipText("Batterie — si disponible");
+        for (JLabel statusIcon : List.of(wifiStatus, bluetoothStatus, audioStatus, batteryStatus)) {
+            statusIcon.setForeground(TEXT);
+            statusIcon.setFont(new Font("SansSerif", Font.BOLD, 14));
+            rightTray.add(statusIcon);
+        }
+        rightTray.setBorder(new EmptyBorder(0, 0, 12, 18));
+        lower.add(rightTray, BorderLayout.EAST);
         // A JLayeredPane has no layout manager: every child must be positioned
         // explicitly. Keep a solid Nebula background and run the same layout once
         // immediately, not only after the first resize event (which can be missed
@@ -663,8 +729,22 @@ public final class GeniOSDesktop {
 
     private void updateClock() {
         if (clockLabel != null) {
-            clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    dd/MM/yyyy")));
+            clockLabel.setText(LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm    EEE d MMM", Locale.FRENCH)));
         }
+    }
+
+    private static String readBatteryStatus() {
+        Path power = Paths.get("/sys/class/power_supply");
+        if (!Files.isDirectory(power)) return "▰";
+        try (java.util.stream.Stream<Path> devices = Files.list(power)) {
+            Optional<Path> battery = devices.filter(p -> p.getFileName().toString().startsWith("BAT"))
+                    .findFirst();
+            if (battery.isPresent()) {
+                Path capacity = battery.get().resolve("capacity");
+                if (Files.isReadable(capacity)) return Files.readString(capacity).trim() + "%";
+            }
+        } catch (Exception ignored) { }
+        return "▰";
     }
 
     private JButton button(String label) {
