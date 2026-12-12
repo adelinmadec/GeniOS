@@ -38,8 +38,18 @@ final class QuickSettingsPanel {
                 new EmptyBorder(5,5,5,5)));
         launcher.setBackground(new Color(8,20,37,225));
         launcher.setOpaque(true);
+        launcher.setContentAreaFilled(true);
+        launcher.setHorizontalAlignment(SwingConstants.CENTER);
+        launcher.setVerticalAlignment(SwingConstants.CENTER);
+        launcher.setMargin(new Insets(4,4,4,4));
         launcher.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         launcher.setIcon(loadIcon());
+        if (launcher.getIcon() == null) {
+            System.err.println("[NOTIFICATIONS] notification.png introuvable ou illisible; icône de secours activée");
+        } else {
+            launcher.setText("");
+            System.out.println("[NOTIFICATIONS] Icône notification.png chargée");
+        }
         if (launcher.getIcon() == null) {
             launcher.setText("☷");
             launcher.setFont(new Font("Dialog",Font.BOLD,25));
@@ -80,9 +90,11 @@ final class QuickSettingsPanel {
                 root.resolve("notification0.PNG"));
         for(Path p:candidates) {
             if(Files.isRegularFile(p)) {
-                Image image=new ImageIcon(p.toString()).getImage()
-                        .getScaledInstance(30,30,Image.SCALE_SMOOTH);
-                return new ImageIcon(image);
+                try {
+                    BufferedImage decoded=javax.imageio.ImageIO.read(p.toFile());
+                    if(decoded==null || decoded.getWidth()<=0 || decoded.getHeight()<=0) continue;
+                    return new ImageIcon(decoded.getScaledInstance(30,30,Image.SCALE_SMOOTH));
+                } catch(Exception ignored) { }
             }
         }
         // Folder.zip can contain nested folders; match the exact requested filename.
@@ -98,9 +110,10 @@ final class QuickSettingsPanel {
                 }
             }
             if(found.isPresent()) {
-                Image image=new ImageIcon(found.get().toString()).getImage()
-                        .getScaledInstance(30,30,Image.SCALE_SMOOTH);
-                return new ImageIcon(image);
+                BufferedImage decoded=javax.imageio.ImageIO.read(found.get().toFile());
+                if(decoded!=null && decoded.getWidth()>0 && decoded.getHeight()>0) {
+                    return new ImageIcon(decoded.getScaledInstance(30,30,Image.SCALE_SMOOTH));
+                }
             }
         } catch(Exception ignored) { }
         return null;
