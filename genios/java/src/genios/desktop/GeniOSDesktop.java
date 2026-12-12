@@ -235,11 +235,12 @@ public final class GeniOSDesktop {
         installDesktopDropTarget();
         // Keep the desktop clean: user-created Desktop items only.
         loadDesktopEntries();
-        frame.setContentPane(new JPanel(new BorderLayout()) {{
-            setBackground(BG);
-            add(desktop, BorderLayout.CENTER);
-            add(buildTaskbar(), BorderLayout.SOUTH);
-        }});
+        JPanel rootPanel=new JPanel(new BorderLayout());
+        rootPanel.setOpaque(true);
+        rootPanel.setBackground(BG);
+        rootPanel.add(desktop,BorderLayout.CENTER);
+        rootPanel.add(buildTaskbar(),BorderLayout.SOUTH);
+        frame.setContentPane(rootPanel);
         System.out.println("[GENIOS_DESKTOP] Composants créés; affichage de la fenêtre");
         System.out.flush();
         frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
@@ -420,20 +421,37 @@ public final class GeniOSDesktop {
         clockLabel.setForeground(TEXT);clockLabel.setFont(new Font("SansSerif",Font.BOLD,13));
         clockLabel.setBorder(new EmptyBorder(0,0,12,22));
         lower.add(clockLabel,BorderLayout.EAST);
+        // A JLayeredPane has no layout manager: every child must be positioned
+        // explicitly. Keep a solid Nebula background and run the same layout once
+        // immediately, not only after the first resize event (which can be missed
+        // during JFrame maximize/full-screen transitions in VirtualBox).
         JLayeredPane whole=new JLayeredPane();
-        whole.setOpaque(false); whole.setPreferredSize(new Dimension(1,124));
+        whole.setLayout(null);
+        whole.setOpaque(true);
+        whole.setBackground(BG);
+        whole.setPreferredSize(new Dimension(1,124));
         whole.add(dock,JLayeredPane.DEFAULT_LAYER);
         whole.add(lower,JLayeredPane.PALETTE_LAYER);
         whole.add(launcher,JLayeredPane.DRAG_LAYER);
+        Runnable layoutTaskbar=()->{
+            int w=whole.getWidth(), h=whole.getHeight();
+            if(w<=0 || h<=0) return;
+            int barH=Math.min(40,h);
+            int launcherW=launcher.getPreferredSize().width;
+            int launcherH=launcher.getPreferredSize().height;
+            lower.setBounds(0,h-barH,w,barH);
+            dock.setBounds(0,0,w,Math.max(0,h-barH));
+            launcher.setBounds((w-launcherW)/2,Math.max(0,h-barH-(launcherH/2)),launcherW,launcherH);
+            whole.setLayer(dock,JLayeredPane.DEFAULT_LAYER);
+            whole.setLayer(lower,JLayeredPane.PALETTE_LAYER);
+            whole.setLayer(launcher,JLayeredPane.DRAG_LAYER);
+            lower.repaint(); dock.repaint(); launcher.repaint();
+        };
         whole.addComponentListener(new ComponentAdapter(){
-            @Override public void componentResized(ComponentEvent e){
-                int w=whole.getWidth(), h=whole.getHeight();
-                int barH=40, launcherW=launcher.getPreferredSize().width, launcherH=launcher.getPreferredSize().height;
-                lower.setBounds(0,h-barH,w,barH);
-                dock.setBounds(0,0,w,Math.max(0,h-barH));
-                launcher.setBounds((w-launcherW)/2,h-barH-(launcherH/2),launcherW,launcherH);
-            }
+            @Override public void componentResized(ComponentEvent e){layoutTaskbar.run();}
+            @Override public void componentShown(ComponentEvent e){layoutTaskbar.run();}
         });
+        SwingUtilities.invokeLater(layoutTaskbar);
         return whole;
     }
 
