@@ -1037,7 +1037,7 @@ jobs:
           fi
           if ! grep -q "\[GENIOS_DESKTOP\] Swing interface visible" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
-            echo "La fenêtre principale Java GeniOS n'a pas confirmé son affichage."
+            echo "Le bureau natif C++/Qt GeniOS n'a pas confirmé son affichage."
             exit 1
           fi
           if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
@@ -1050,7 +1050,7 @@ jobs:
             echo "QEMU graphique s'est arrêté prématurément (code $GUI_QEMU_STATUS)."
             exit 1
           fi
-          echo "Démarrage Xorg + bureau Java GeniOS Nebula dans QEMU : session maintenue jusqu'au timeout attendu."
+          echo "Démarrage Xorg + bureau C++/Qt 6 GeniOS Nebula dans QEMU : session maintenue jusqu'au timeout attendu."
 
 
 
