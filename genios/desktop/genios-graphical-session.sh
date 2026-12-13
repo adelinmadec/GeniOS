@@ -135,7 +135,7 @@ WM_PID=$!
 sleep 1
 kill -0 "$WM_PID" 2>/dev/null || fail "Openbox s'est arrêté au démarrage"
 
-# Start a per-user PulseAudio server before Java so UI effects and MPV playback
+# Start a per-user PulseAudio server so UI effects and MPV playback
 # use the same ALSA/Pulse audio path.
 if command -v pulseaudio >/dev/null 2>&1; then
     su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; pulseaudio --start --exit-idle-time=-1 --log-target=file:/opt/genios/Cache/pulseaudio.log' \
@@ -161,10 +161,11 @@ log "[GRAPHICS] Lancement du bureau natif C++/Qt 6 GeniOS Nebula"
 su -s /bin/sh genios -c '
     export DISPLAY=:0
     export XDG_RUNTIME_DIR=/run/user/1000
+    export HOME=/opt/genios/Users
+    export QT_QPA_PLATFORM=xcb
     mkdir -p "$XDG_RUNTIME_DIR"
     chmod 700 "$XDG_RUNTIME_DIR"
     exec /usr/bin/genios-desktop-cpp
-fail "Le bureau C++/Qt s'est arrêté"
 ' >>"$LOG" 2>&1
 STATUS=$?
 [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
