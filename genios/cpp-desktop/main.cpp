@@ -173,7 +173,7 @@ public:
         bind(QKeySequence("Meta+E"),[this]{showExplorer(HOME);});
         bind(QKeySequence("Meta+I"),[this]{showSettings();});
         bind(QKeySequence("Meta+Space"),[this]{showLauncher();});
-        bind(QKeySequence("Meta+D"),[this]{showMinimized();});
+        bind(QKeySequence("Meta+D"),[this]{showDesktop();});
         bind(QKeySequence("Meta+R"),[this]{showRunDialog();});
         bind(QKeySequence("Meta+L"),[]{QProcess::startDetached("loginctl",{"lock-session"});});
         bind(QKeySequence("Meta+X"),[this]{showQuickMenu();});
@@ -197,7 +197,7 @@ private:
         if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
         if(m.testFlag(Qt::MetaModifier)){
             if(key==Qt::Key_E){showExplorer(HOME);return true;} if(key==Qt::Key_I){showSettings();return true;}
-            if(key==Qt::Key_Space){showLauncher();return true;} if(key==Qt::Key_D){showMinimized();return true;}
+            if(key==Qt::Key_Space){showLauncher();return true;} if(key==Qt::Key_D){showDesktop();return true;}
             if(key==Qt::Key_R){showRunDialog();return true;} if(key==Qt::Key_L){QProcess::startDetached("loginctl",{"lock-session"});return true;}
             if(key==Qt::Key_X){showQuickMenu();return true;}
         }
@@ -211,16 +211,77 @@ private:
         QWidget *active=QApplication::activeWindow();if(active&&active!=this){active->close();return;}showPowerDialog();
     }
     bool copyPath(const QString &src,const QString &dst){
-        QFileInfo info(src);if(info.isDir()){if(!QDir().mkpath(dst))return false;QDir dir(src);for(const QString &n:dir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot))if(!copyPath(dir.filePath(n),QDir(dst).filePath(n)))return false;return true;}
-        QDir().mkpath(QFileInfo(dst).absolutePath());return QFile::copy(src,dst);
+        QFileInfo info(src);
+        if(!info.exists()&&!info.isSymLink())return false;
+        const QString dstAbs=QDir::cleanPath(QFileInfo(dst).absoluteFilePath());
+        if(info.isSymLink()){
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            return QFile::link(info.symLinkTarget(),dst);
+        }
+        if(info.isDir()){
+            const QString srcAbs=QDir::cleanPath(info.canonicalFilePath());
+            if(srcAbs.isEmpty()||dstAbs==srcAbs||dstAbs.startsWith(srcAbs+QDir::separator()))return false;
+            if(QFileInfo::exists(dst)||!QDir().mkpath(dst))return false;
+            QDir dir(src);
+            for(const QString &n:dir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System)){
+                if(!copyPath(dir.filePath(n),QDir(dst).filePath(n)))return false;
+            }
+            return true;
+        }
+        QDir().mkpath(QFileInfo(dst).absolutePath());
+        return QFile::copy(src,dst);
     }
-    bool removePath(const QString &p){QFileInfo i(p);return i.isDir()?QDir(p).removeRecursively():QFile::remove(p);}
-    void moveToTrash(const QString &p){QString t=HOME+"/.local/share/Trash/files";QDir().mkpath(t);QString dst=t+"/"+QFileInfo(p).fileName();if(QFileInfo::exists(dst))dst+="_"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");if(!QDir().rename(p,dst)&&copyPath(p,dst))removePath(p);}
+    bool removePath(const QString &p){QFileInfo i(p);return i.isSymLink()?QFile::remove(p):(i.isDir()?QDir(p).removeRecursively():QFile::remove(p));}
+    bool moveToTrash(const QString &p){
+        QFileInfo source(p);
+        if(!source.exists()&&!source.isSymLink())return false;
+        const QString trashRoot=HOME+"/.local/share/Trash";
+        const QString filesDir=trashRoot+"/files",infoDir=trashRoot+"/info";
+        if(!QDir().mkpath(filesDir)||!QDir().mkpath(infoDir))return false;
+        QString name=source.fileName();
+        if(name.isEmpty())name="element";
+        QString dst=filesDir+"/"+name;
+        const QString stamp=QDateTime::currentDateTime().toString("yyyyMMddhhmmsszzz");
+        if(QFileInfo::exists(dst)||QFileInfo(dst).isSymLink())dst+="_"+stamp;
+        const QString infoPath=infoDir+"/"+QFileInfo(dst).fileName()+".trashinfo";
+        const QString original=source.absoluteFilePath();
+        if(!QDir().rename(original,dst)){
+            if(!copyPath(original,dst)||!removePath(original)){removePath(dst);return false;}
+        }
+        QString encoded=QString::fromLatin1(QUrl::toPercentEncoding(original,"/"));
+        QFile metadata(infoPath);
+        if(!metadata.open(QIODevice::WriteOnly|QIODevice::Text)){
+            if(!QDir().rename(dst,original)){copyPath(dst,original);removePath(dst);}
+            return false;
+        }
+        const QByteArray data=("[Trash Info]\\nPath="+encoded+"\\nDeletionDate="+QDateTime::currentDateTime().toString("yyyy-MM-ddThh:mm:ss")+"\\n").toUtf8();
+        if(metadata.write(data)!=data.size()){
+            metadata.close();QFile::remove(infoPath);
+            if(!QDir().rename(dst,original)){copyPath(dst,original);removePath(dst);}
+            return false;
+        }
+        return true;
+    }
+    void showDesktop(){
+        if(dockDialog){dockDialog->close();dockDialog=nullptr;}
+        if(QWidget *modal=QApplication::activeModalWidget())modal->close();
+        desktop->setFocus(Qt::ShortcutFocusReason);
+        activateWindow();
+        raise();
+    }
 
     void showPowerDialog(){
         QDialog d(this,Qt::Dialog);d.setWindowTitle("Alimentation GeniOS");d.setModal(true);d.setFixedSize(390,270);
         auto*l=new QVBoxLayout(&d);auto*t=new QLabel("Que souhaitez-vous faire ?");t->setStyleSheet("font-size:20px;font-weight:700;");l->addWidget(t);
         auto add=[&](const QString &label,const QString &command,const QStringList &args){auto*b=actionButton(label);l->addWidget(b);connect(b,&QPushButton::clicked,&d,[&d,command,args]{d.accept();QProcess::startDetached(command,args);});};
+        auto add=[&](const QString &label,const QString &command,const QStringList &args){
+            auto*b=actionButton(label);l->addWidget(b);
+            connect(b,&QPushButton::clicked,&d,[this,&d,label,command,args]{
+                d.accept();
+                if(!QProcess::startDetached(command,args))
+                    QMessageBox::critical(this,"Alimentation", "Impossible d’exécuter « "+command+" ». Vérifiez les permissions et la disponibilité de systemd.");
+            });
+        };
         add("Mettre en veille","systemctl",{"suspend"});
         add("Redémarrer","systemctl",{"reboot"});
         add("Éteindre","systemctl",{"poweroff"});
@@ -355,17 +416,33 @@ private:
         connect(open,&QPushButton::clicked,&d,[&]{auto i=view->currentIndex();if(!i.isValid())return;QString p=model->filePath(i);if(QFileInfo(p).isDir())navigate(p);else openFile(p);});
         connect(newFolder,&QPushButton::clicked,&d,[&]{QString n=QInputDialog::getText(&d,"Nouveau dossier","Nom :");if(!n.trimmed().isEmpty())QDir(current).mkdir(n.trimmed());model->setRootPath(current);view->setRootIndex(model->index(current));});
         connect(newFile,&QPushButton::clicked,&d,[&]{QString n=QInputDialog::getText(&d,"Nouveau fichier","Nom (ex. notes.txt) :");if(n.trimmed().isEmpty())return;QFile f(current+"/"+n.trimmed());if(!f.open(QIODevice::WriteOnly))QMessageBox::warning(&d,"Fichier",f.errorString());f.close();model->setRootPath(current);view->setRootIndex(model->index(current));});
-        connect(deleteBtn,&QPushButton::clicked,&d,[&]{QStringList paths;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)paths<<model->filePath(i);if(paths.isEmpty())return;if(QMessageBox::question(&d,"Supprimer","Déplacer les éléments vers la corbeille ?")==QMessageBox::Yes){for(const QString &p:paths)moveToTrash(p);model->setRootPath(current);view->setRootIndex(model->index(current));}});
+        connect(deleteBtn,&QPushButton::clicked,&d,[&]{QStringList paths;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)paths<<model->filePath(i);if(paths.isEmpty())return;if(QMessageBox::question(&d,"Supprimer","Déplacer les éléments vers la corbeille ?")==QMessageBox::Yes){for(const QString &p:paths)if(!moveToTrash(p))QMessageBox::warning(&d,"Corbeille","Impossible de déplacer : "+p);model->setRootPath(current);view->setRootIndex(model->index(current));}});
         connect(search,&QLineEdit::returnPressed,&d,[&]{QString q=search->text().trimmed();if(q.isEmpty())return;QDirIterator it(current,QStringList{"*"+q+"*"},QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);QStringList found;while(it.hasNext()&&found.size()<500)found<<it.next();QMessageBox::information(&d,"Résultats",found.isEmpty()?"Aucun résultat.":found.join("\n"));});
         auto refreshView=[&]{model->setRootPath(current);view->setRootIndex(model->index(current));};
          auto selected=[&]{QStringList out;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)out<<model->filePath(i);return out;};
          auto keyBind=[&](const QKeySequence &seq,std::function<void()> fn){auto *sc=new QShortcut(seq,view);sc->setContext(Qt::WidgetShortcut);connect(sc,&QShortcut::activated,view,[fn]{fn();});};
          keyBind(QKeySequence::Copy,[&]{fileClipboard=selected();fileClipboardCut=false;auto *mime=new QMimeData;QList<QUrl> urls;for(const QString &p:fileClipboard)urls<<QUrl::fromLocalFile(p);mime->setUrls(urls);QApplication::clipboard()->setMimeData(mime);});
          keyBind(QKeySequence::Cut,[&]{fileClipboard=selected();fileClipboardCut=true;auto *mime=new QMimeData;QList<QUrl> urls;for(const QString &p:fileClipboard)urls<<QUrl::fromLocalFile(p);mime->setUrls(urls);mime->setData("application/x-kde-cutselection","1");QApplication::clipboard()->setMimeData(mime);});
-         keyBind(QKeySequence::Paste,[&]{QStringList sources=fileClipboard;if(sources.isEmpty()&&QApplication::clipboard()->mimeData()->hasUrls())for(const QUrl &u:QApplication::clipboard()->mimeData()->urls())if(u.isLocalFile())sources<<u.toLocalFile();bool cut=fileClipboardCut||(QApplication::clipboard()->mimeData()->hasFormat("application/x-kde-cutselection")&&QApplication::clipboard()->mimeData()->data("application/x-kde-cutselection")=="1");for(const QString &src:sources){QString dst=current+"/"+QFileInfo(src).fileName();if(QFileInfo::exists(dst))dst+="_copy_"+QDateTime::currentDateTime().toString("hhmmss");bool ok=cut?QDir().rename(src,dst):copyPath(src,dst);if(!ok&&cut&&copyPath(src,dst))ok=removePath(src);if(!ok)QMessageBox::warning(&d,"Paste","Operation failed: "+src);}if(cut){fileClipboard.clear();fileClipboardCut=false;QApplication::clipboard()->clear();}refreshView();});
+         keyBind(QKeySequence::Paste,[&]{
+             const QMimeData *mime=QApplication::clipboard()->mimeData();
+             QStringList sources;
+             if(mime&&mime->hasUrls())for(const QUrl &u:mime->urls())if(u.isLocalFile())sources<<u.toLocalFile();
+             const bool cut=mime&&mime->hasFormat("application/x-kde-cutselection")&&mime->data("application/x-kde-cutselection")=="1";
+             for(const QString &src:sources){
+                 if(QDir::cleanPath(QFileInfo(src).absoluteFilePath())==QDir::cleanPath(QFileInfo(current).absoluteFilePath()))continue;
+                 QString dst=current+"/"+QFileInfo(src).fileName();
+                 if(QFileInfo::exists(dst)||QFileInfo(dst).isSymLink())dst+="_copy_"+QDateTime::currentDateTime().toString("hhmmsszzz");
+                 bool ok=cut?QDir().rename(src,dst):copyPath(src,dst);
+                 if(!ok&&cut&&copyPath(src,dst))ok=removePath(src);
+                 if(!ok)QMessageBox::warning(&d,"Coller","Échec de l’opération : "+src);
+             }
+             if(cut)QApplication::clipboard()->clear();
+             fileClipboard.clear();fileClipboardCut=false;
+             refreshView();
+         });
          keyBind(QKeySequence::SelectAll,[&]{view->selectAll();});
          keyBind(QKeySequence("F2"),[&]{QStringList p=selected();if(p.size()!=1)return;bool ok=false;QString n=QInputDialog::getText(&d,"Rename","New name:",QLineEdit::Normal,QFileInfo(p.first()).fileName(),&ok);if(ok&&!n.trimmed().isEmpty()){QString dst=QFileInfo(p.first()).dir().absoluteFilePath(n);if(!QDir().rename(p.first(),dst))QMessageBox::warning(&d,"Rename","Rename failed.");refreshView();}});
-         keyBind(QKeySequence("Delete"),[&]{for(const QString &p:selected())moveToTrash(p);refreshView();});
+         keyBind(QKeySequence("Delete"),[&]{for(const QString &p:selected())if(!moveToTrash(p))QMessageBox::warning(&d,"Corbeille","Impossible de déplacer : "+p);refreshView();});
          keyBind(QKeySequence("Shift+Delete"),[&]{if(QMessageBox::question(&d,"Delete permanently","Delete selected items permanently?")==QMessageBox::Yes)for(const QString &p:selected())removePath(p);refreshView();});
          keyBind(QKeySequence("Ctrl+Shift+N"),[&]{QString n=QInputDialog::getText(&d,"New folder","Name:");if(!n.trimmed().isEmpty())QDir(current).mkdir(n.trimmed());refreshView();});
          keyBind(QKeySequence("F5"),refreshView);
