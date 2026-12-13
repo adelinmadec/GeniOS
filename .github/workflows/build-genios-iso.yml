@@ -993,7 +993,7 @@ jobs:
           sed -i '/^terminal_input serial/a terminal_output serial' work/iso-gui-qemu/boot/grub/grub.cfg
           grub-mkrescue -o GeniOS-gui-qemu.iso work/iso-gui-qemu
           set +e
-          # Java 21/AWT startup is slow under QEMU TCG; allow a longer boot window.
+          # Qt desktop startup under QEMU TCG may be slow; allow a longer boot window.
           timeout 180s qemu-system-x86_64 -machine accel=tcg -m 4096 -vga virtio \
             -device qemu-xhci -device usb-kbd -device usb-tablet \
             -cdrom GeniOS-gui-qemu.iso -boot d -display vnc=:1 -serial stdio -monitor none -no-reboot \
@@ -1042,7 +1042,7 @@ jobs:
           fi
           if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
-            echo "La session graphique s'est arrêtée ; les journaux Xorg et Java doivent être récupérés."
+            echo "La session graphique C++/Qt s'est arrêtée ; récupérer les journaux Xorg et Qt."
             exit 1
           fi
           if [ "$GUI_QEMU_STATUS" != "124" ]; then
