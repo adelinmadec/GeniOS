@@ -170,8 +170,14 @@ public:
         bind(QKeySequence("Meta+I"),[this]{showSettings();});
         bind(QKeySequence("Meta+Space"),[this]{showLauncher();});
         bind(QKeySequence("Meta+D"),[this]{showMinimized();});
+        bind(QKeySequence("Meta+R"),[this]{showRunDialog();});
+        bind(QKeySequence("Meta+L"),[]{QProcess::startDetached("loginctl",{"lock-session"});});
+        bind(QKeySequence("Meta+X"),[this]{showQuickMenu();});
+        bind(QKeySequence("Ctrl+Shift+Escape"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
+        bind(QKeySequence("Ctrl+Alt+Delete"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
         bind(QKeySequence("Ctrl+Alt+T"),[]{QProcess::startDetached("xterm");});
-        bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Super+E : Explorateur\nSuper+I : Paramètres\nSuper+Espace : Menu demi-cercle\nCtrl+Alt+T : Terminal\nF1 : Aide");});
+        bind(QKeySequence("Alt+F4"),[this]{handleAltF4();});
+        bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Win+E : Explorateur\nWin+I : Paramètres\nWin+D : Bureau\nWin+R : Exécuter\nWin+L : Verrouiller\nWin+X : Menu rapide\nAlt+F4 : Fermer / Alimentation\nCtrl+Shift+Échap : Gestionnaire des tâches\nCtrl+Alt+T : Terminal\nF1 : Aide");});
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this,&QWidget::customContextMenuRequested,this,[this](const QPoint&p){QMenu m(this);m.addAction("Ouvrir l’explorateur",this,[this]{showExplorer(HOME);});m.addAction("Nouveau dossier",this,[this]{createFolder();});m.addAction("Changer le fond d’écran",this,&NebulaDesktop::chooseWallpaper);m.addAction("Paramètres",this,&NebulaDesktop::showSettings);m.exec(mapToGlobal(p));});
     }
@@ -180,7 +186,34 @@ protected:
 private:
     QWidget *desktop{}; QLabel *clock{}; HalfDomeButton *launcher{}; QToolButton *notify{};
     QPixmap wallpaper; QDialog *dockDialog{}; QScrollArea *dockScroll{}; QWidget *dockContent{};
-    void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);connect(s,&QShortcut::activated,this,[fn]{fn();});}
+    void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::ApplicationShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
+    void handleAltF4(){
+        if(QWidget *modal=QApplication::activeModalWidget()){modal->close();return;}
+        if(QWidget *active=QApplication::activeWindow();active&&active!=this){active->close();return;}
+        showPowerDialog();
+    }
+    void showPowerDialog(){
+        QDialog d(this,Qt::Dialog);d.setWindowTitle("Alimentation GeniOS");d.setModal(true);d.setFixedSize(390,270);
+        auto*l=new QVBoxLayout(&d);auto*t=new QLabel("Que souhaitez-vous faire ?");t->setStyleSheet("font-size:20px;font-weight:700;");l->addWidget(t);
+        auto add=[&](const QString &label,const QString &command,const QStringList &args){auto*b=actionButton(label);l->addWidget(b);connect(b,&QPushButton::clicked,&d,[&d,command,args]{d.accept();QProcess::startDetached(command,args);});};
+        add("Mettre en veille","systemctl",{"suspend"});
+        add("Redémarrer","systemctl",{"reboot"});
+        add("Éteindre","systemctl",{"poweroff"});
+        auto*cancel=actionButton("Annuler");l->addWidget(cancel);connect(cancel,&QPushButton::clicked,&d,&QDialog::reject);d.exec();
+    }
+    void showRunDialog(){
+        bool ok=false;QString command=QInputDialog::getText(this,"Exécuter","Nom de commande ou application :",QLineEdit::Normal,QString(),&ok);
+        if(ok&&!command.trimmed().isEmpty()&&!QProcess::startDetached("sh",{"-lc",command}))
+            QMessageBox::warning(this,"Exécuter","Impossible de démarrer cette commande.");
+    }
+    void showQuickMenu(){
+        QMenu m(this);m.addAction("Explorateur",this,[this]{showExplorer(HOME);});
+        m.addAction("Paramètres",this,[this]{showSettings();});
+        m.addAction("Gestionnaire des tâches",this,[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
+        m.addAction("Terminal",this,[]{QProcess::startDetached("xterm");});
+        m.addSeparator();m.addAction("Alimentation",this,[this]{showPowerDialog();});
+        m.exec(QCursor::pos());
+    }
     void loadWallpaper(){
         QString path=readSetting("wallpaper.path");
         if(path.isEmpty())path=readSetting("wallpaper.txt");
