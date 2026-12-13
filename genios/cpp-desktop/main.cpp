@@ -259,11 +259,18 @@ private:
         body->addWidget(sidebar);body->addWidget(view,1);outer->addLayout(body,1);
         auto*footer=new QHBoxLayout;auto*newFolder=actionButton("Nouveau dossier");auto*newFile=actionButton("Nouveau fichier");auto*open=actionButton("Ouvrir");auto*deleteBtn=actionButton("Supprimer");auto*storageLabel=new QLabel;footer->addWidget(newFolder);footer->addWidget(newFile);footer->addWidget(open);footer->addWidget(deleteBtn);footer->addStretch();footer->addWidget(storageLabel);outer->addLayout(footer);
         QString current=QDir(startPath).absolutePath();QStringList history{current};int historyIndex=0;
-        auto navigate=[&](const QString &path){QFileInfo fi(path);if(!fi.exists()||!fi.isDir())return;current=fi.absoluteFilePath();address->setText(current);view->setRootIndex(model->setRootPath(current));QStorageInfo st(current);storageLabel->setText(st.isValid()?QString("Libre : %1 / %2").arg(humanSize(st.bytesAvailable()),humanSize(st.bytesTotal())):QString());};
-        navigate(current);
+        auto navigate=[&](const QString &path,bool record=true){
+            QFileInfo fi(path);if(!fi.exists()||!fi.isDir())return;
+            current=fi.absoluteFilePath();
+            if(record){while(history.size()>historyIndex+1)history.removeLast();if(history.isEmpty()||history.last()!=current){history<<current;historyIndex=history.size()-1;}}
+            address->setText(current);view->setRootIndex(model->setRootPath(current));
+            QStorageInfo st(current);storageLabel->setText(st.isValid()?QString("Libre : %1 / %2").arg(humanSize(st.bytesAvailable()),humanSize(st.bytesTotal())):QString());
+            back->setEnabled(historyIndex>0);forward->setEnabled(historyIndex+1<history.size());
+        };
+        navigate(current,false);
         connect(sidebar,&QListWidget::itemClicked,&d,[&](QListWidgetItem*i){if(i->data(Qt::UserRole).isValid())navigate(i->data(Qt::UserRole).toString());});
-        connect(back,&QPushButton::clicked,&d,[&]{if(historyIndex>0){--historyIndex;navigate(history[historyIndex]);}});
-        connect(forward,&QPushButton::clicked,&d,[&]{if(historyIndex+1<history.size()){++historyIndex;navigate(history[historyIndex]);}});
+        connect(back,&QPushButton::clicked,&d,[&]{if(historyIndex>0){--historyIndex;navigate(history[historyIndex],false);}});
+        connect(forward,&QPushButton::clicked,&d,[&]{if(historyIndex+1<history.size()){++historyIndex;navigate(history[historyIndex],false);}});
         connect(up,&QPushButton::clicked,&d,[&]{QDir x(current);if(x.cdUp())navigate(x.absolutePath());});
         connect(refresh,&QPushButton::clicked,&d,[&]{model->setRootPath(current);view->setRootIndex(model->index(current));});
         connect(address,&QLineEdit::returnPressed,&d,[&]{navigate(address->text());});
