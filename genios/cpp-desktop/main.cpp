@@ -28,6 +28,7 @@
 #include <QGuiApplication>
 #include <QPixmap>
 #include <QFileInfo>
+#include <QDebug>
 #include <QFrame>
 #include <QSizePolicy>
 
@@ -102,5 +103,5 @@ private:
         area->setWidget(grid);area->setWidgetResizable(true);l->addWidget(area);auto*apply=new QPushButton("Appliquer",&d);l->addWidget(apply);connect(apply,&QPushButton::clicked,&d,[&]{if(!selected.isEmpty()){wallpaper=QPixmap(selected);update();}d.accept();});d.exec();
     }
 };
-int main(int argc,char**argv){QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");NebulaDesktop desktop;desktop.showFullScreen();return app.exec();}
+int main(int argc,char**argv){QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");NebulaDesktop desktop;desktop.showFullScreen();qInfo().noquote()<<"[GENIOS_DESKTOP_CPP] Qt interface visible";return app.exec();}
 #include "main.moc"
