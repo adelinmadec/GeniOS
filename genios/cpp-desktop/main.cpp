@@ -33,6 +33,15 @@
 #include <QDebug>
 #include <QFrame>
 #include <QSizePolicy>
+#include <QGroupBox>
+#include <QScrollBar>
+#include <QSysInfo>
+#include <QStorageInfo>
+#include <QCheckBox>
+#include <QLineEdit>
+#include <QFormLayout>
+#include <QListWidget>
+#include <QComboBox>
 
 static const QString ICONS="/usr/share/genios/icons";
 static const QString WALLPAPERS="/usr/share/genios/wallpapers";
@@ -101,10 +110,98 @@ private:
         d->exec();
     }
     void showSettings(){
-        QDialog d(this);d.setWindowTitle("Paramètres GeniOS");d.resize(680,500);auto*l=new QGridLayout(&d);
-        const QStringList items={"Applications et jeux","Système et mémoire","Langue","Son","Écrans","Réseau et Wi-Fi","Bluetooth et appareils","Partage","Manette et jeu","GPU et performances","Polices et apparence","À propos"};
-        int n=0;for(const auto &name:items){auto*b=new QPushButton(name,&d);l->addWidget(b,n/3,n%3);++n;connect(b,&QPushButton::clicked,&d,[&,name]{if(name=="Polices et apparence"){chooseWallpaper();return;}QMessageBox::information(&d,name,"Panneau en cours d’intégration au bureau Qt.");});}
-        d.exec();
+        QDialog dialog(this);
+        dialog.setWindowTitle("Paramètres GeniOS");
+        dialog.resize(980,650);
+        auto *outer=new QVBoxLayout(&dialog);
+        auto *title=new QLabel("Paramètres"); title->setStyleSheet("font-size:26px;font-weight:600;color:#e6f2ff;");
+        outer->addWidget(title);
+        auto *search=new QLineEdit; search->setPlaceholderText("Rechercher un paramètre…"); outer->addWidget(search);
+        auto *body=new QHBoxLayout; outer->addLayout(body,1);
+        auto *categories=new QListWidget; categories->setMinimumWidth(245); categories->setStyleSheet("QListWidget::item{padding:10px;border-radius:7px;} QListWidget::item:selected{background:#16466a;color:white;}");
+        auto *right=new QWidget; auto *page=new QVBoxLayout(right); page->setAlignment(Qt::AlignTop);
+        auto *pageTitle=new QLabel; pageTitle->setStyleSheet("font-size:21px;font-weight:600;");
+        auto *description=new QLabel; description->setWordWrap(true); description->setStyleSheet("color:#a9bfd4;font-size:13px;");
+        page->addWidget(pageTitle); page->addWidget(description);
+        auto *actions=new QGridLayout; page->addLayout(actions); page->addStretch();
+        auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(right);body->addWidget(categories);body->addWidget(scroll,1);
+        struct Setting {QString name,desc;QStringList actions;};
+        const QList<Setting> entries={
+            {"Système","Informations de l’appareil, stockage, affichage, alimentation et composants.",{"À propos de GeniOS","Stockage","Écran","Alimentation et batterie","Multitâche","Composants matériels"}},
+            {"Bluetooth et appareils","Gérer les périphériques connectés, Bluetooth, imprimantes, souris, clavier et USB.",{"Bluetooth","Imprimantes","Souris et pavé tactile","Clavier","USB et périphériques"}},
+            {"Réseau et Internet","Wi-Fi, Ethernet, VPN, partage de connexion et état réseau.",{"Wi-Fi et Ethernet","VPN","Point d’accès et partage","Proxy","État du réseau"}},
+            {"Personnalisation","Arrière-plan, couleurs, thème, écran de verrouillage, polices et barre des tâches.",{"Arrière-plan","Couleurs et thème","Écran de verrouillage","Polices","Barre des tâches","Icônes du bureau"}},
+            {"Applications","Applications installées, applications par défaut, fonctionnalités et démarrage.",{"Applications installées","Applications par défaut","Applications au démarrage","Fonctionnalités facultatives","Gestionnaire MDC"}},
+            {"Comptes","Comptes locaux, connexion, mots de passe et options de session.",{"Vos informations","Comptes et utilisateurs","Options de connexion","Verrouillage dynamique","Accès professionnel"}},
+            {"Heure et langue","Date, heure, fuseau horaire, langue, région et clavier.",{"Date et heure","Langue et région","Clavier et méthodes de saisie","Voix"}},
+            {"Jeux","Manettes, périphériques de jeu, performances et fonctions gaming.",{"Manette et contrôleurs","Mode jeu","Performances graphiques","Captures et enregistrement"}},
+            {"Accessibilité","Affichage, contraste, taille du texte, clavier, souris et audio.",{"Taille du texte","Loupe et zoom","Contraste et couleurs","Clavier accessible","Souris et pointeur","Audio et sous-titres"}},
+            {"Confidentialité et sécurité","Permissions, pare-feu, mises à jour de sécurité et protections.",{"Permissions des applications","Pare-feu","Confidentialité","Sécurité du système","Journaux système"}},
+            {"Mise à jour et maintenance","Mises à jour, sauvegarde, restauration, dépannage et récupération.",{"Mises à jour système","Sauvegarde","Récupération","Dépannage","Journaux et diagnostics"}},
+            {"Son","Périphériques de sortie/entrée, volume, notifications et sons système.",{"Sortie audio","Entrée audio","Volume des applications","Sons système"}},
+            {"À propos","Version du système, noyau, architecture et informations matérielles.",{"Informations système","Licence et composants open source"}}
+        };
+        for(const auto &entry:entries) categories->addItem(entry.name);
+        auto launch=[this](const QString &name){
+            QString program,args;
+            if(name=="Wi-Fi et Ethernet"||name=="VPN"||name=="Proxy"||name=="État du réseau"){program="nm-connection-editor";}
+            else if(name=="Bluetooth"){program="blueman-manager";}
+            else if(name=="Imprimantes"){program="system-config-printer";}
+            else if(name=="Souris et pavé tactile"||name=="Clavier"){program="gnome-control-center";args="keyboard";}
+            else if(name=="Sortie audio"||name=="Entrée audio"||name=="Volume des applications"){program="pavucontrol";}
+            else if(name=="Applications installées"||name=="Gestionnaire MDC"){program="genios-app-manager";}
+            else if(name=="Mises à jour système"){program="genios-updater";}
+            else if(name=="Date et heure"){program="timedatectl";args="status";}
+            else if(name=="Pare-feu"){program="firewall-config";}
+            else if(name=="Gestionnaire de tâches"||name=="Processus"){program="xfce4-taskmanager";}
+            else if(name=="Stockage"){program="thunar";args=QStandardPaths::writableLocation(QStandardPaths::HomeLocation);}
+            else if(name=="Terminal"){program="xterm";}
+            if(!program.isEmpty()){
+                QStringList arguments=args.isEmpty()?QStringList{}:args.split(' ');
+                if(!QProcess::startDetached(program,arguments))
+                    QMessageBox::information(this,name,"L’outil système « "+program+" » n’est pas installé dans cette image GeniOS.");
+                return;
+            }
+            if(name=="Arrière-plan"){chooseWallpaper();return;}
+            if(name=="Informations système"||name=="À propos de GeniOS"){
+                QMessageBox::information(this,"À propos de GeniOS",
+                    "GeniOS Nebula — Bureau C++ / Qt 6\nVersion : "+QSysInfo::prettyProductName()+
+                    "\nNoyau : "+QSysInfo::kernelVersion()+"\nArchitecture : "+QSysInfo::currentCpuArchitecture()+
+                    "\nQt : "+qVersion()+"\nNom d’hôte : "+QSysInfo::machineHostName());return;
+            }
+            if(name=="Composants matériels"){
+                QString info="Processeur : "+QSysInfo::currentCpuArchitecture()+"\nNoyau : "+QSysInfo::kernelVersion()+"\n";
+                for(const auto &s:QStorageInfo::mountedVolumes()) if(s.isValid()&&s.isReady())
+                    info+=s.rootPath()+" — "+QString::number(s.bytesAvailable()/1024/1024)+" Mo libres\n";
+                QMessageBox::information(this,"Composants matériels",info);return;
+            }
+            if(name=="Écran"){
+                QString output;QProcess p;p.start("xrandr",{"--query"});p.waitForFinished(1500);output=QString::fromLocal8Bit(p.readAllStandardOutput());
+                if(output.isEmpty()) output="Informations d’écran indisponibles (xrandr absent ou serveur graphique non compatible).";
+                QMessageBox::information(this,"Écran",output);return;
+            }
+            if(name=="Alimentation et batterie"){
+                QString out;QProcess p;p.start("sh",{"-c","for f in /sys/class/power_supply/*; do [ -r \"$f/capacity\" ] && echo \"$(basename \"$f\"): $(cat \"$f/capacity\")%\"; done; command -v upower >/dev/null && upower -e | head"});p.waitForFinished(1500);out=QString::fromLocal8Bit(p.readAllStandardOutput());
+                QMessageBox::information(this,"Alimentation",out.isEmpty()?"Aucune batterie détectée ou informations indisponibles.":out);return;
+            }
+            QMessageBox::information(this,name,"Cette page est prévue dans les paramètres GeniOS. Le panneau natif correspondant sera activé lorsque le service système nécessaire sera intégré.");
+        };
+        auto showPage=[&](int index){
+            if(index<0||index>=entries.size()) return;
+            const auto entry=entries[index];pageTitle->setText(entry.name);description->setText(entry.desc);
+            while(QLayoutItem *item=actions->takeAt(0)){if(item->widget())delete item->widget();delete item;}
+            int i=0;for(const QString &action:entry.actions){
+                auto *button=new QPushButton(action);button->setMinimumHeight(54);
+                actions->addWidget(button,i/2,i%2);++i;
+                QObject::connect(button,&QPushButton::clicked,&dialog,[&,action]{launch(action);});
+            }
+        };
+        QObject::connect(categories,&QListWidget::currentRowChanged,&dialog,showPage);
+        QObject::connect(search,&QLineEdit::textChanged,&dialog,[&](const QString &query){
+            for(int i=0;i<categories->count();++i){auto *item=categories->item(i);item->setHidden(!query.isEmpty()&&!item->text().contains(query,Qt::CaseInsensitive));}
+        });
+        categories->setCurrentRow(0);
+        dialog.exec();
     }
     void chooseWallpaper(){
         QDialog d(this);d.setWindowTitle("Changer le fond d’écran");d.resize(760,520);auto*l=new QVBoxLayout(&d);
