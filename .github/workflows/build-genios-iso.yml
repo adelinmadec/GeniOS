@@ -728,7 +728,7 @@ jobs:
           python3 -m py_compile genios/shell/genios_shell.py
           sh -n genios/hardware/genios-hardware-init.sh
           sh -n genios/desktop/genios-graphical-session.sh
-          grep -q 'genios.desktop.GeniOSDesktop' genios/desktop/genios-graphical-session.sh
+          grep -q '/usr/bin/genios-desktop-cpp' genios/desktop/genios-graphical-session.sh
           ! grep -q 'genios-nebula.py' genios/desktop/genios-graphical-session.sh
           python3 -m py_compile genios/desktop/genios-nebula.py
 
@@ -1000,7 +1000,7 @@ jobs:
             > gui-qemu-boot.log 2>&1
           GUI_QEMU_STATUS=$?
           set -e
-          if ! grep -Fq "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula" gui-qemu-boot.log; then
+          if ! grep -Fq "[GRAPHICS] Lancement du bureau natif C++/Qt 6 GeniOS Nebula" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "QEMU n'a pas atteint le lancement du bureau graphique."
             exit 1
