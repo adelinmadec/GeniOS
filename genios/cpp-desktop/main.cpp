@@ -58,6 +58,8 @@
 #include <QByteArray>
 #include <QRegularExpression>
 #include <QDebug>
+#include <QResizeEvent>
+#include <functional>
 
 static const QString ICONS="/usr/share/genios/icons";
 static const QString WALLPAPERS="/usr/share/genios/wallpapers";
@@ -94,6 +96,11 @@ static QString iconPath(const QString &key) {
 }
 static QIcon appIcon(const QString &key) {const QString p=iconPath(key);return QFileInfo::exists(p)?QIcon(p):QIcon();}
 
+class DomeSurface final : public QWidget {
+public: using QWidget::QWidget;
+protected: void paintEvent(QPaintEvent*) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); QPainterPath shape; const qreal w=width(),h=height(); shape.moveTo(2,h); shape.lineTo(2,h*0.52); shape.cubicTo(w*0.02,h*0.18,w*0.28,2,w*0.5,2); shape.cubicTo(w*0.72,2,w*0.98,h*0.18,w-2,h*0.52); shape.lineTo(w-2,h); shape.closeSubpath(); QLinearGradient g(0,0,0,h); g.setColorAt(0,QColor(12,28,52,250)); g.setColorAt(1,QColor(2,7,18,252)); p.fillPath(shape,g); p.setPen(QPen(QColor(56,189,248,210),2)); p.drawPath(shape); }
+};
+
 class HalfDomeButton final : public QToolButton {
 public:
     explicit HalfDomeButton(QWidget *parent=nullptr):QToolButton(parent){
@@ -126,7 +133,7 @@ public:
         outer->addWidget(desktop,1);
         auto *bar=new QFrame;bar->setFixedHeight(48);bar->setStyleSheet("QFrame{background:rgba(3,8,18,248);border-top:1px solid #173d58;}");
         auto *barRow=new QHBoxLayout(bar);barRow->setContentsMargins(12,0,12,0);barRow->setSpacing(8);
-        auto *clockSpacer=new QWidget;barRow->addStretch(1);
+        barRow->addStretch(1);
         launcher=new HalfDomeButton;barRow->addWidget(launcher,0,Qt::AlignHCenter|Qt::AlignTop);barRow->addStretch(1);
         clock=new QLabel;clock->setAlignment(Qt::AlignRight|Qt::AlignVCenter);clock->setStyleSheet("color:#e6f2ff;font-weight:600;padding-right:12px;");
         barRow->addWidget(clock,0,Qt::AlignRight|Qt::AlignVCenter);outer->addWidget(bar);
@@ -175,7 +182,7 @@ private:
         if(dockDialog){dockDialog->close();dockDialog->deleteLater();dockDialog=nullptr;return;}
         auto*d=new QDialog(this,Qt::Popup|Qt::FramelessWindowHint);dockDialog=d;d->setAttribute(Qt::WA_DeleteOnClose);
         d->setFixedSize(qMin(1000,width()-24),190);d->setStyleSheet("QDialog{background:transparent;}");
-        auto *base=new QWidget(d);base->setObjectName("dockBase");base->setStyleSheet("#dockBase{background:rgba(3,8,20,246);border:2px solid #237da7;border-radius:32px;}");
+        auto *base=new DomeSurface(d);base->setObjectName("dockBase");base->setStyleSheet("#dockBase{background:transparent;border:0;}");
         auto *v=new QVBoxLayout(base);v->setContentsMargins(22,22,22,16);
         auto *row=new QHBoxLayout;row->setSpacing(12);
         auto *settings=makeDockButton("Paramètres","settings");row->addWidget(settings);connect(settings,&QToolButton::clicked,d,[this,d]{d->close();showSettings();});
@@ -291,7 +298,7 @@ private:
         if(!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             QMessageBox::warning(this,"Ouverture","Aucune application associée à ce type de fichier.");
     }
-    void createFolder(){QDir().mkpath(HOME+"/Users/New Folder");showExplorer(HOME);}
+    void createFolder(){QDir().mkpath(HOME+"/New Folder");showExplorer(HOME);}
     void chooseWallpaper(){
         QString path=QFileDialog::getOpenFileName(this,"Choisir le fond d’écran",HOME+"/Pictures","Images (*.png *.jpg *.jpeg *.webp *.bmp)");
         if(path.isEmpty())return;QPixmap image(path);if(image.isNull()){QMessageBox::warning(this,"Fond d’écran","Image illisible.");return;}
