@@ -4,15 +4,17 @@
 set -u
 
 LOG=/opt/genios/Cache/graphical-session.log
+QT_LOG=/opt/genios/Cache/qt-desktop.log
 XORG_LOG=/opt/genios/Cache/Xorg.0.log
 mkdir -p /run /tmp/.X11-unix /opt/genios/Cache /var/log /var/lib/xkb
 : > "$LOG"
+: > "$QT_LOG"
 : > "$XORG_LOG"
 
 log() { printf '%s\n' "$*" | tee -a "$LOG"; }
 dump_diagnostics() {
     log "========== GeniOS GRAPHICS DIAGNOSTICS =========="
-    for file in "$LOG" "$XORG_LOG"; do
+    for file in "$LOG" "$QT_LOG" "$XORG_LOG"; do
         if [ -r "$file" ]; then
             printf '\n----- %s -----\n' "$file"
             tail -n 160 "$file" 2>/dev/null || cat "$file"
@@ -76,8 +78,10 @@ setsid /bin/sh -c 'exec </dev/tty1 >/dev/tty1 2>&1; exec "$@"' genios-xorg \
 X_PID=$!
 WM_PID=""
 TAIL_PID=""
+QT_PID=""
 cleanup() {
     [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
+    [ -z "$QT_PID" ] || kill "$QT_PID" 2>/dev/null || true
     [ -z "$WM_PID" ] || kill "$WM_PID" 2>/dev/null || true
     kill "$X_PID" 2>/dev/null || true
     [ -z "$TAIL_PID" ] || wait "$TAIL_PID" 2>/dev/null || true
@@ -158,18 +162,27 @@ fi
 log "[GRAPHICS] Vérification du bureau natif C++/Qt"
 [ -x /usr/bin/genios-desktop-cpp ] || fail "Binaire C++/Qt GeniOS absent"
 log "[GRAPHICS] Lancement du bureau natif C++/Qt 6 GeniOS Nebula"
+# Keep Qt diagnostics in a dedicated file and mirror them to the active
+# kernel console. The CI graphical boot validates the real Qt marker emitted
+# after showFullScreen(), not the obsolete Java/Swing marker.
 su -s /bin/sh genios -c '
     export DISPLAY=:0
     export XDG_RUNTIME_DIR=/run/user/1000
     export HOME=/opt/genios/Users
     export QT_QPA_PLATFORM=xcb
+    export QT_DEBUG_PLUGINS=1
     mkdir -p "$XDG_RUNTIME_DIR"
     chmod 700 "$XDG_RUNTIME_DIR"
     exec /usr/bin/genios-desktop-cpp
-' >>"$LOG" 2>&1
+' >>"$QT_LOG" 2>&1 &
+QT_PID=$!
+tail -n +1 -F "$QT_LOG" >/dev/console 2>&1 &
+TAIL_PID=$!
+wait "$QT_PID"
 STATUS=$?
 [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
 TAIL_PID=""
+QT_PID=""
 log "Session GeniOS Nebula terminée : $STATUS"
 dump_diagnostics
 exit "$STATUS"
