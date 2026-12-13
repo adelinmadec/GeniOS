@@ -176,7 +176,7 @@ su -s /bin/sh genios -c '
     exec /usr/bin/genios-desktop-cpp
 ' >>"$QT_LOG" 2>&1 &
 QT_PID=$!
-tail -n +1 -F "$QT_LOG" >/dev/console 2>&1 &
+tail -n +1 -f "$QT_LOG" >/dev/console 2>&1 &
 TAIL_PID=$!
 wait "$QT_PID"
 STATUS=$?
