@@ -120,10 +120,16 @@ final class QuickSettingsPanel {
     }
 
     private void positionLauncher() {
-        int size = 44;
-        launcher.setBounds(Math.max(8,desktop.getWidth()-size-18),
-                Math.max(8,(desktop.getHeight()-size)/2),size,size);
+        int screenW=Math.max(1,desktop.getWidth());
+        int screenH=Math.max(1,desktop.getHeight());
+        // Scale the notification control with the usable display size.
+        int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
+        int margin=Math.max(8,Math.round(screenW*0.018f));
+        launcher.setBounds(Math.max(8,screenW-size-margin),
+                Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
+        desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
+        launcher.revalidate();
         launcher.repaint();
     }
 
