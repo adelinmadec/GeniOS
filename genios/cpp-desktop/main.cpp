@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QClipboard>
+#include <QMimeData>
 #include <QMainWindow>
 #include <QWidget>
 #include <QPainter>
@@ -214,7 +215,7 @@ private:
         QDir().mkpath(QFileInfo(dst).absolutePath());return QFile::copy(src,dst);
     }
     bool removePath(const QString &p){QFileInfo i(p);return i.isDir()?QDir(p).removeRecursively():QFile::remove(p);}
-    void moveToTrash(const QString &p){QString t=HOME+"/.local/share/Trash/files";QDir().mkpath(t);QString dst=t+"/"+QFileInfo(p).fileName();if(QFileInfo::exists(dst))dst+="_"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");if(!QFile::rename(p,dst)&&copyPath(p,dst))removePath(p);}
+    void moveToTrash(const QString &p){QString t=HOME+"/.local/share/Trash/files";QDir().mkpath(t);QString dst=t+"/"+QFileInfo(p).fileName();if(QFileInfo::exists(dst))dst+="_"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");if(!QDir().rename(p,dst)&&copyPath(p,dst))removePath(p);}
 
     void showPowerDialog(){
         QDialog d(this,Qt::Dialog);d.setWindowTitle("Alimentation GeniOS");d.setModal(true);d.setFixedSize(390,270);
@@ -359,11 +360,11 @@ private:
         auto refreshView=[&]{model->setRootPath(current);view->setRootIndex(model->index(current));};
          auto selected=[&]{QStringList out;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)out<<model->filePath(i);return out;};
          auto keyBind=[&](const QKeySequence &seq,std::function<void()> fn){auto *sc=new QShortcut(seq,view);sc->setContext(Qt::WidgetShortcut);connect(sc,&QShortcut::activated,view,[fn]{fn();});};
-         keyBind(QKeySequence::Copy,[&]{fileClipboard=selected();fileClipboardCut=false;});
-         keyBind(QKeySequence::Cut,[&]{fileClipboard=selected();fileClipboardCut=true;});
-         keyBind(QKeySequence::Paste,[&]{for(const QString &src:fileClipboard){QString dst=current+"/"+QFileInfo(src).fileName();if(QFileInfo::exists(dst))dst+="_copy_"+QDateTime::currentDateTime().toString("hhmmss");bool ok=fileClipboardCut?QFile::rename(src,dst):copyPath(src,dst);if(!ok&&fileClipboardCut&&copyPath(src,dst))ok=removePath(src);if(!ok)QMessageBox::warning(&d,"Paste","Operation failed: "+src);}if(fileClipboardCut)fileClipboard.clear();refreshView();});
+         keyBind(QKeySequence::Copy,[&]{fileClipboard=selected();fileClipboardCut=false;auto *mime=new QMimeData;QList<QUrl> urls;for(const QString &p:fileClipboard)urls<<QUrl::fromLocalFile(p);mime->setUrls(urls);QApplication::clipboard()->setMimeData(mime);});
+         keyBind(QKeySequence::Cut,[&]{fileClipboard=selected();fileClipboardCut=true;auto *mime=new QMimeData;QList<QUrl> urls;for(const QString &p:fileClipboard)urls<<QUrl::fromLocalFile(p);mime->setUrls(urls);mime->setData("application/x-kde-cutselection","1");QApplication::clipboard()->setMimeData(mime);});
+         keyBind(QKeySequence::Paste,[&]{QStringList sources=fileClipboard;if(sources.isEmpty()&&QApplication::clipboard()->mimeData()->hasUrls())for(const QUrl &u:QApplication::clipboard()->mimeData()->urls())if(u.isLocalFile())sources<<u.toLocalFile();bool cut=fileClipboardCut||(QApplication::clipboard()->mimeData()->hasFormat("application/x-kde-cutselection")&&QApplication::clipboard()->mimeData()->data("application/x-kde-cutselection")=="1");for(const QString &src:sources){QString dst=current+"/"+QFileInfo(src).fileName();if(QFileInfo::exists(dst))dst+="_copy_"+QDateTime::currentDateTime().toString("hhmmss");bool ok=cut?QDir().rename(src,dst):copyPath(src,dst);if(!ok&&cut&&copyPath(src,dst))ok=removePath(src);if(!ok)QMessageBox::warning(&d,"Paste","Operation failed: "+src);}if(cut){fileClipboard.clear();fileClipboardCut=false;QApplication::clipboard()->clear();}refreshView();});
          keyBind(QKeySequence::SelectAll,[&]{view->selectAll();});
-         keyBind(QKeySequence("F2"),[&]{QStringList p=selected();if(p.size()!=1)return;bool ok=false;QString n=QInputDialog::getText(&d,"Rename","New name:",QLineEdit::Normal,QFileInfo(p.first()).fileName(),&ok);if(ok&&!n.trimmed().isEmpty()){QString dst=QFileInfo(p.first()).dir().absoluteFilePath(n);if(!QFile::rename(p.first(),dst))QMessageBox::warning(&d,"Rename","Rename failed.");refreshView();}});
+         keyBind(QKeySequence("F2"),[&]{QStringList p=selected();if(p.size()!=1)return;bool ok=false;QString n=QInputDialog::getText(&d,"Rename","New name:",QLineEdit::Normal,QFileInfo(p.first()).fileName(),&ok);if(ok&&!n.trimmed().isEmpty()){QString dst=QFileInfo(p.first()).dir().absoluteFilePath(n);if(!QDir().rename(p.first(),dst))QMessageBox::warning(&d,"Rename","Rename failed.");refreshView();}});
          keyBind(QKeySequence("Delete"),[&]{for(const QString &p:selected())moveToTrash(p);refreshView();});
          keyBind(QKeySequence("Shift+Delete"),[&]{if(QMessageBox::question(&d,"Delete permanently","Delete selected items permanently?")==QMessageBox::Yes)for(const QString &p:selected())removePath(p);refreshView();});
          keyBind(QKeySequence("Ctrl+Shift+N"),[&]{QString n=QInputDialog::getText(&d,"New folder","Name:");if(!n.trimmed().isEmpty())QDir(current).mkdir(n.trimmed());refreshView();});
@@ -371,6 +372,12 @@ private:
          keyBind(QKeySequence("Alt+Left"),[&]{if(historyIndex>0){--historyIndex;navigate(history[historyIndex],false);}});
          keyBind(QKeySequence("Alt+Right"),[&]{if(historyIndex+1<history.size()){++historyIndex;navigate(history[historyIndex],false);}});
          keyBind(QKeySequence("Alt+Up"),[&]{QDir x(current);if(x.cdUp())navigate(x.absolutePath());});
+         keyBind(QKeySequence("Ctrl+L"),[&]{address->setFocus();address->selectAll();});
+         keyBind(QKeySequence("Ctrl+W"),[&]{d.reject();});
+         keyBind(QKeySequence("Ctrl+N"),[&]{showExplorer(current);});
+         keyBind(QKeySequence("F3"),[&]{search->setFocus();search->selectAll();});
+         keyBind(QKeySequence("F4"),[&]{address->setFocus();address->selectAll();});
+         keyBind(QKeySequence("Alt+Return"),[&]{QStringList p=selected();if(p.size()==1){QFileInfo i(p.first());QMessageBox::information(&d,"Properties",QString("Name: %1\nPath: %2\nSize: %3 bytes\nModified: %4").arg(i.fileName(),i.absoluteFilePath()).arg(i.size()).arg(i.lastModified().toString()));}});
          d.exec();
     }
     void openFile(const QString &path){
