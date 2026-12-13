@@ -101,8 +101,7 @@ jobs:
             poppler-utils \
             network-manager-gnome blueman xfce4-settings xfce4-taskmanager \
             gnome-calculator xarchiver evince \
-            libreoffice-writer libreoffice-calc libreoffice-impress x11-apps \\
-            cheese mousepad xterm
+            libreoffice-writer libreoffice-calc libreoffice-impress x11-apps cheese mousepad xterm
 
       - name: Verify user-imported video from repository
         timeout-minutes: 5
