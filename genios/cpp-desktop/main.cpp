@@ -285,6 +285,15 @@ private:
         if(imageExt.contains(ext)){
             QDialog d(this);d.setWindowTitle(fi.fileName());d.resize(900,650);auto*l=new QVBoxLayout(&d);auto*area=new QScrollArea;auto*label=new QLabel;label->setAlignment(Qt::AlignCenter);QPixmap image(path);if(image.isNull()){label->setText("Format d’image non pris en charge.");}else label->setPixmap(image.scaled(820,560,Qt::KeepAspectRatio,Qt::SmoothTransformation));area->setWidget(label);area->setWidgetResizable(true);l->addWidget(area);d.exec();return;
         }
+        const QStringList office={"doc","docx","odt","rtf","xls","xlsx","ods","ppt","pptx","odp"};
+        if(office.contains(ext)){
+            QString mode=(ext=="xls"||ext=="xlsx"||ext=="ods")?"--calc":(ext=="ppt"||ext=="pptx"||ext=="odp")?"--impress":"--writer";
+            if(!QProcess::startDetached("libreoffice",{mode,path})&&!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+                QMessageBox::warning(this,"Document","LibreOffice ou une application associée est indisponible.");
+            return;
+        }
+        const QStringList archives={"zip","7z","rar","tar","gz","bz2","xz"};
+        if(archives.contains(ext)){if(!QProcess::startDetached("xarchiver",{path})&&!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))QMessageBox::warning(this,"Archive","Aucun gestionnaire d’archives disponible.");return;}
         const QStringList audio={"mp3","wav","ogg","flac","m4a","aac","opus","wma"};
         const QStringList video={"mp4","mkv","avi","webm","mov","ogv","mpeg","mpg","m4v","3gp"};
         if(audio.contains(ext)||video.contains(ext)){
