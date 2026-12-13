@@ -1035,12 +1035,12 @@ jobs:
             echo "Le pilote graphique virtio de QEMU n'a pas créé /dev/dri/card0."
             exit 1
           fi
-          if ! grep -q "\[GENIOS_DESKTOP\] Swing interface visible" gui-qemu-boot.log; then
+          if ! grep -Fq "[GENIOS_DESKTOP_CPP] Qt interface visible" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "Le bureau natif C++/Qt GeniOS n'a pas confirmé son affichage."
             exit 1
           fi
-          if grep -q "Session graphique terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
+          if grep -Fq "Session GeniOS Nebula terminée" gui-qemu-boot.log || grep -q "MENU SYSTÈME" gui-qemu-boot.log; then
             cat gui-qemu-boot.log
             echo "La session graphique C++/Qt s'est arrêtée ; récupérer les journaux Xorg et Qt."
             exit 1
