@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QClipboard>
 #include <QMainWindow>
 #include <QWidget>
 #include <QPainter>
@@ -19,6 +20,7 @@
 #include <QScrollArea>
 #include <QShortcut>
 #include <QKeySequence>
+#include <QKeyEvent>
 #include <QProcess>
 #include <QDir>
 #include <QStandardPaths>
@@ -166,6 +168,7 @@ public:
         auto *timer=new QTimer(this);connect(timer,&QTimer::timeout,this,[this]{clock->setText(QDateTime::currentDateTime().toString("HH:mm  d MMM"));});timer->start(1000);
         clock->setText(QDateTime::currentDateTime().toString("HH:mm  d MMM"));
         buildNotificationButton();loadWallpaper();
+        qApp->installEventFilter(this);
         bind(QKeySequence("Meta+E"),[this]{showExplorer(HOME);});
         bind(QKeySequence("Meta+I"),[this]{showSettings();});
         bind(QKeySequence("Meta+Space"),[this]{showLauncher();});
@@ -176,7 +179,6 @@ public:
         bind(QKeySequence("Ctrl+Shift+Escape"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
         bind(QKeySequence("Ctrl+Alt+Delete"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
         bind(QKeySequence("Ctrl+Alt+T"),[]{QProcess::startDetached("xterm");});
-        bind(QKeySequence("Alt+F4"),[this]{handleAltF4();});
         bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Win+E : Explorateur\nWin+I : Paramètres\nWin+D : Bureau\nWin+R : Exécuter\nWin+L : Verrouiller\nWin+X : Menu rapide\nAlt+F4 : Fermer / Alimentation\nCtrl+Shift+Échap : Gestionnaire des tâches\nCtrl+Alt+T : Terminal\nF1 : Aide");});
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this,&QWidget::customContextMenuRequested,this,[this](const QPoint&p){QMenu m(this);m.addAction("Ouvrir l’explorateur",this,[this]{showExplorer(HOME);});m.addAction("Nouveau dossier",this,[this]{createFolder();});m.addAction("Changer le fond d’écran",this,&NebulaDesktop::chooseWallpaper);m.addAction("Paramètres",this,&NebulaDesktop::showSettings);m.exec(mapToGlobal(p));});
@@ -186,12 +188,34 @@ protected:
 private:
     QWidget *desktop{}; QLabel *clock{}; HalfDomeButton *launcher{}; QToolButton *notify{};
     QPixmap wallpaper; QDialog *dockDialog{}; QScrollArea *dockScroll{}; QWidget *dockContent{};
-    void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::ApplicationShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
-    void handleAltF4(){
-        if(QWidget *modal=QApplication::activeModalWidget()){modal->close();return;}
-        if(QWidget *active=QApplication::activeWindow();active&&active!=this){active->close();return;}
-        showPowerDialog();
+    QStringList fileClipboard; bool fileClipboardCut=false;
+    void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::WidgetWithChildrenShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
+    bool eventFilter(QObject *watched,QEvent *event) override {
+        if(event->type()!=QEvent::KeyPress)return QMainWindow::eventFilter(watched,event);
+        auto *k=static_cast<QKeyEvent*>(event);auto m=k->modifiers();int key=k->key();
+        if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
+        if(m.testFlag(Qt::MetaModifier)){
+            if(key==Qt::Key_E){showExplorer(HOME);return true;} if(key==Qt::Key_I){showSettings();return true;}
+            if(key==Qt::Key_Space){showLauncher();return true;} if(key==Qt::Key_D){showMinimized();return true;}
+            if(key==Qt::Key_R){showRunDialog();return true;} if(key==Qt::Key_L){QProcess::startDetached("loginctl",{"lock-session"});return true;}
+            if(key==Qt::Key_X){showQuickMenu();return true;}
+        }
+        if(m.testFlag(Qt::ControlModifier)&&m.testFlag(Qt::ShiftModifier)&&key==Qt::Key_Escape){launchTool("xfce4-taskmanager","Gestionnaire des tâches");return true;}
+        if(m.testFlag(Qt::ControlModifier)&&m.testFlag(Qt::AltModifier)&&key==Qt::Key_T){QProcess::startDetached("xterm");return true;}
+        return QMainWindow::eventFilter(watched,event);
     }
+    void closeEvent(QCloseEvent *e) override {e->ignore();showPowerDialog();}
+    void handleAltF4(){
+        QWidget *modal=QApplication::activeModalWidget();if(modal&&modal!=this){modal->close();return;}
+        QWidget *active=QApplication::activeWindow();if(active&&active!=this){active->close();return;}showPowerDialog();
+    }
+    bool copyPath(const QString &src,const QString &dst){
+        QFileInfo info(src);if(info.isDir()){if(!QDir().mkpath(dst))return false;QDir dir(src);for(const QString &n:dir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot))if(!copyPath(dir.filePath(n),QDir(dst).filePath(n)))return false;return true;}
+        QDir().mkpath(QFileInfo(dst).absolutePath());return QFile::copy(src,dst);
+    }
+    bool removePath(const QString &p){QFileInfo i(p);return i.isDir()?QDir(p).removeRecursively():QFile::remove(p);}
+    void moveToTrash(const QString &p){QString t=HOME+"/.local/share/Trash/files";QDir().mkpath(t);QString dst=t+"/"+QFileInfo(p).fileName();if(QFileInfo::exists(dst))dst+="_"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");if(!QFile::rename(p,dst)&&copyPath(p,dst))removePath(p);}
+
     void showPowerDialog(){
         QDialog d(this,Qt::Dialog);d.setWindowTitle("Alimentation GeniOS");d.setModal(true);d.setFixedSize(390,270);
         auto*l=new QVBoxLayout(&d);auto*t=new QLabel("Que souhaitez-vous faire ?");t->setStyleSheet("font-size:20px;font-weight:700;");l->addWidget(t);
@@ -330,9 +354,24 @@ private:
         connect(open,&QPushButton::clicked,&d,[&]{auto i=view->currentIndex();if(!i.isValid())return;QString p=model->filePath(i);if(QFileInfo(p).isDir())navigate(p);else openFile(p);});
         connect(newFolder,&QPushButton::clicked,&d,[&]{QString n=QInputDialog::getText(&d,"Nouveau dossier","Nom :");if(!n.trimmed().isEmpty())QDir(current).mkdir(n.trimmed());model->setRootPath(current);view->setRootIndex(model->index(current));});
         connect(newFile,&QPushButton::clicked,&d,[&]{QString n=QInputDialog::getText(&d,"Nouveau fichier","Nom (ex. notes.txt) :");if(n.trimmed().isEmpty())return;QFile f(current+"/"+n.trimmed());if(!f.open(QIODevice::WriteOnly))QMessageBox::warning(&d,"Fichier",f.errorString());f.close();model->setRootPath(current);view->setRootIndex(model->index(current));});
-        connect(deleteBtn,&QPushButton::clicked,&d,[&]{QModelIndex i=view->currentIndex();if(!i.isValid())return;QString p=model->filePath(i);if(QMessageBox::question(&d,"Supprimer","Déplacer cet élément vers la corbeille ?")==QMessageBox::Yes){QDir().mkpath(HOME+"/.local/share/Trash/files");QString target=HOME+"/.local/share/Trash/files/"+QFileInfo(p).fileName();if(QFileInfo::exists(target))target+=QDateTime::currentDateTime().toString("_yyyyMMddhhmmss");QFile::rename(p,target);model->setRootPath(current);view->setRootIndex(model->index(current));}});
+        connect(deleteBtn,&QPushButton::clicked,&d,[&]{QStringList paths;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)paths<<model->filePath(i);if(paths.isEmpty())return;if(QMessageBox::question(&d,"Supprimer","Déplacer les éléments vers la corbeille ?")==QMessageBox::Yes){for(const QString &p:paths)moveToTrash(p);model->setRootPath(current);view->setRootIndex(model->index(current));}});
         connect(search,&QLineEdit::returnPressed,&d,[&]{QString q=search->text().trimmed();if(q.isEmpty())return;QDirIterator it(current,QStringList{"*"+q+"*"},QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);QStringList found;while(it.hasNext()&&found.size()<500)found<<it.next();QMessageBox::information(&d,"Résultats",found.isEmpty()?"Aucun résultat.":found.join("\n"));});
-        d.exec();
+        auto refreshView=[&]{model->setRootPath(current);view->setRootIndex(model->index(current));};
+         auto selected=[&]{QStringList out;for(const QModelIndex &i:view->selectionModel()->selectedIndexes())if(i.column()==0)out<<model->filePath(i);return out;};
+         auto keyBind=[&](const QKeySequence &seq,std::function<void()> fn){auto *sc=new QShortcut(seq,view);sc->setContext(Qt::WidgetShortcut);connect(sc,&QShortcut::activated,view,[fn]{fn();});};
+         keyBind(QKeySequence::Copy,[&]{fileClipboard=selected();fileClipboardCut=false;});
+         keyBind(QKeySequence::Cut,[&]{fileClipboard=selected();fileClipboardCut=true;});
+         keyBind(QKeySequence::Paste,[&]{for(const QString &src:fileClipboard){QString dst=current+"/"+QFileInfo(src).fileName();if(QFileInfo::exists(dst))dst+="_copy_"+QDateTime::currentDateTime().toString("hhmmss");bool ok=fileClipboardCut?QFile::rename(src,dst):copyPath(src,dst);if(!ok&&fileClipboardCut&&copyPath(src,dst))ok=removePath(src);if(!ok)QMessageBox::warning(&d,"Paste","Operation failed: "+src);}if(fileClipboardCut)fileClipboard.clear();refreshView();});
+         keyBind(QKeySequence::SelectAll,[&]{view->selectAll();});
+         keyBind(QKeySequence("F2"),[&]{QStringList p=selected();if(p.size()!=1)return;bool ok=false;QString n=QInputDialog::getText(&d,"Rename","New name:",QLineEdit::Normal,QFileInfo(p.first()).fileName(),&ok);if(ok&&!n.trimmed().isEmpty()){QString dst=QFileInfo(p.first()).dir().absoluteFilePath(n);if(!QFile::rename(p.first(),dst))QMessageBox::warning(&d,"Rename","Rename failed.");refreshView();}});
+         keyBind(QKeySequence("Delete"),[&]{for(const QString &p:selected())moveToTrash(p);refreshView();});
+         keyBind(QKeySequence("Shift+Delete"),[&]{if(QMessageBox::question(&d,"Delete permanently","Delete selected items permanently?")==QMessageBox::Yes)for(const QString &p:selected())removePath(p);refreshView();});
+         keyBind(QKeySequence("Ctrl+Shift+N"),[&]{QString n=QInputDialog::getText(&d,"New folder","Name:");if(!n.trimmed().isEmpty())QDir(current).mkdir(n.trimmed());refreshView();});
+         keyBind(QKeySequence("F5"),refreshView);
+         keyBind(QKeySequence("Alt+Left"),[&]{if(historyIndex>0){--historyIndex;navigate(history[historyIndex],false);}});
+         keyBind(QKeySequence("Alt+Right"),[&]{if(historyIndex+1<history.size()){++historyIndex;navigate(history[historyIndex],false);}});
+         keyBind(QKeySequence("Alt+Up"),[&]{QDir x(current);if(x.cdUp())navigate(x.absolutePath());});
+         d.exec();
     }
     void openFile(const QString &path){
         QFileInfo fi(path);const QString ext=fi.suffix().toLower();
