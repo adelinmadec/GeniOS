@@ -28,6 +28,8 @@
 #include <QGuiApplication>
 #include <QPixmap>
 #include <QFileInfo>
+#include <QFile>
+#include <QIcon>
 #include <QDebug>
 #include <QFrame>
 #include <QSizePolicy>
@@ -47,7 +49,7 @@ public:
         auto *row=new QHBoxLayout(bar); row->setContentsMargins(12,5,12,5);
         auto *settings=makeButton("⚙","Paramètres"); row->addWidget(settings);
         auto *explorer=makeButton("▣","Explorateur"); row->addWidget(explorer);
-        auto *launcher=makeButton("✦","GeniOS Nebula"); launcher->setMinimumWidth(86); row->addWidget(launcher);
+        auto *launcher=makeButton("","GeniOS Nebula"); launcher->setIcon(QIcon(ICONS+"/demi_cercle.png")); launcher->setIconSize(QSize(46,34)); launcher->setMinimumWidth(86); row->addWidget(launcher);
         row->addStretch();
         auto *notify=makeButton("☷","Notifications"); notify->setIcon(QIcon(ICONS+"/notification.png")); notify->setIconSize(QSize(25,25)); row->addWidget(notify);
         clock=new QLabel; row->addWidget(clock); root->addWidget(bar);
@@ -79,7 +81,15 @@ private:
     QPushButton *makeButton(const QString&t,const QString&tip){auto*b=new QPushButton(t,this);b->setToolTip(tip);b->setMinimumHeight(40);return b;}
     template<class F> void bind(QKeySequence::StandardKey) {}
     template<class F> void bind(const QKeySequence &key,F fn){auto*s=new QShortcut(key,this);connect(s,&QShortcut::activated,this,fn);}
-    void loadWallpaper(){QDir d(WALLPAPERS);auto files=d.entryInfoList({"*.png","*.jpg","*.jpeg","*.webp"},QDir::Files);if(!files.isEmpty())wallpaper=QPixmap(files.first().absoluteFilePath());}
+    void loadWallpaper(){
+        QFile config("/opt/genios/Settings/wallpaper.path");
+        if(config.open(QIODevice::ReadOnly|QIODevice::Text)){
+            const QString path=QString::fromUtf8(config.readAll()).trimmed();
+            QPixmap saved(path); if(!saved.isNull()){wallpaper=saved;return;}
+        }
+        QDir d(WALLPAPERS);auto files=d.entryInfoList({"*.png","*.jpg","*.jpeg","*.webp"},QDir::Files);
+        if(!files.isEmpty())wallpaper=QPixmap(files.first().absoluteFilePath());
+    }
     void showLauncher(){QMenu m(this);m.addAction("Explorateur",this,&NebulaDesktop::showExplorer);m.addAction("Paramètres",this,&NebulaDesktop::showSettings);m.addAction("Changer le fond",this,&NebulaDesktop::chooseWallpaper);m.addAction("Terminal",this,[]{QProcess::startDetached("xterm");});m.addSeparator();m.addAction("Éteindre",this,[]{QProcess::startDetached("systemctl",{"poweroff"});});m.addAction("Redémarrer",this,[]{QProcess::startDetached("systemctl",{"reboot"});});m.exec(QPoint(width()/2,height()-55));}
     void showExplorer(){
         auto*d=new QDialog(this);d->setWindowTitle("Explorateur de fichiers");d->resize(850,560);
@@ -100,7 +110,7 @@ private:
         QDialog d(this);d.setWindowTitle("Changer le fond d’écran");d.resize(760,520);auto*l=new QVBoxLayout(&d);
         auto*area=new QScrollArea(&d);auto*grid=new QWidget;auto*g=new QGridLayout(grid);g->setSpacing(10);QDir dir(WALLPAPERS);auto files=dir.entryInfoList({"*.png","*.jpg","*.jpeg","*.webp"},QDir::Files);
         QString selected;int i=0;for(const auto &f:files){auto*b=new QPushButton;QPixmap pm(f.absoluteFilePath());b->setIcon(QIcon(pm.scaled(160,100,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation)));b->setIconSize(QSize(160,100));b->setFixedSize(170,110);g->addWidget(b,i/4,i%4);connect(b,&QPushButton::clicked,&d,[&,path=f.absoluteFilePath()]{selected=path;});++i;}
-        area->setWidget(grid);area->setWidgetResizable(true);l->addWidget(area);auto*apply=new QPushButton("Appliquer",&d);l->addWidget(apply);connect(apply,&QPushButton::clicked,&d,[&]{if(!selected.isEmpty()){wallpaper=QPixmap(selected);update();}d.accept();});d.exec();
+        area->setWidget(grid);area->setWidgetResizable(true);l->addWidget(area);auto*apply=new QPushButton("Appliquer",&d);l->addWidget(apply);connect(apply,&QPushButton::clicked,&d,[&]{if(!selected.isEmpty()){wallpaper=QPixmap(selected);QDir().mkpath("/opt/genios/Settings");QFile config("/opt/genios/Settings/wallpaper.path");if(config.open(QIODevice::WriteOnly|QIODevice::Text)){config.write(selected.toUtf8());config.write("\\n");}update();}d.accept();});d.exec();
     }
 };
 int main(int argc,char**argv){QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");NebulaDesktop desktop;desktop.showFullScreen();qInfo().noquote()<<"[GENIOS_DESKTOP_CPP] Qt interface visible";return app.exec();}
