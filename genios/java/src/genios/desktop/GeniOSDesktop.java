@@ -462,10 +462,17 @@ public final class GeniOSDesktop {
         // explicitly. Keep a solid Nebula background and run the same layout once
         // immediately, not only after the first resize event (which can be missed
         // during JFrame maximize/full-screen transitions in VirtualBox).
-        JLayeredPane whole=new JLayeredPane();
+        JLayeredPane whole=new JLayeredPane() {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                graphics.setColor(new Color(5,10,20,255));
+                graphics.fillRect(0,0,getWidth(),getHeight());
+            }
+        };
         whole.setLayout(null);
         whole.setOpaque(true);
-        whole.setBackground(BG);
+        whole.setBackground(new Color(5,10,20,255));
+        whole.setDoubleBuffered(true);
         whole.setPreferredSize(new Dimension(1,124));
         whole.add(dock,JLayeredPane.DEFAULT_LAYER);
         whole.add(lower,JLayeredPane.PALETTE_LAYER);
@@ -474,8 +481,9 @@ public final class GeniOSDesktop {
             int w=whole.getWidth(), h=whole.getHeight();
             if(w<=0 || h<=0) return;
             int barH=Math.min(40,h);
-            int launcherW=launcher.getPreferredSize().width;
-            int launcherH=launcher.getPreferredSize().height;
+            // Keep the half-dome proportional on small and large displays.
+            int launcherW=Math.max(56,Math.min(92,Math.round(w*0.075f)));
+            int launcherH=Math.max(42,Math.min(70,Math.round(h*0.085f)));
             lower.setBounds(0,h-barH,w,barH);
             dock.setBounds(0,0,w,Math.max(0,h-barH));
             launcher.setBounds((w-launcherW)/2,Math.max(0,h-barH-(launcherH/2)),launcherW,launcherH);
