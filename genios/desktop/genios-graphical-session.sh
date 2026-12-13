@@ -1,5 +1,5 @@
 #!/bin/sh
-# GeniOS Nebula graphical session. Xorg owns the display; Java Swing owns the desktop.
+# GeniOS Nebula graphical session. Xorg owns the display; C++/Qt 6 owns the desktop.
 # Keep detailed diagnostics on disk and mirror fatal errors to the boot console.
 set -u
 
