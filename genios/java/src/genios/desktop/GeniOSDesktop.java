@@ -53,9 +53,15 @@ public final class GeniOSDesktop {
                 g.setPaint(new GradientPaint(0,0,new Color(4,9,22),w,h,new Color(10,17,34)));
                 g.fillRect(0,0,w,h);
             } else {
+                // Always paint the complete desktop bounds first. This prevents
+                // uncovered/green framebuffer strips when the VM changes mode.
+                g.setColor(BG);
+                g.fillRect(0,0,w,h);
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(RenderingHints.KEY_RENDERING,RenderingHints.VALUE_RENDER_QUALITY);
                 int iw=wallpaper.getWidth(this),ih=wallpaper.getHeight(this);
                 if(iw>0&&ih>0&&w>0&&h>0) {
+                    // Cover the entire available screen while preserving the image ratio.
                     double scale=Math.max((double)w/iw,(double)h/ih);
                     int dw=(int)Math.ceil(iw*scale),dh=(int)Math.ceil(ih*scale);
                     g.drawImage(wallpaper,(w-dw)/2,(h-dh)/2,dw,dh,this);
@@ -661,10 +667,15 @@ public final class GeniOSDesktop {
             int w = getWidth(), h = getHeight();
             Path launcherPng = Paths.get("/usr/share/genios/icons/demi_cercle.png");
             if (Files.isRegularFile(launcherPng)) {
-                Image image = new ImageIcon(launcherPng.toString()).getImage();
-                g.drawImage(image, 0, 0, w, h, this);
-                g.dispose();
-                return;
+                try {
+                    BufferedImage image=javax.imageio.ImageIO.read(launcherPng.toFile());
+                    if(image!=null && w>0 && h>0) {
+                        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                        g.drawImage(image,0,0,w,h,this);
+                        g.dispose();
+                        return;
+                    }
+                } catch(IOException ignored) { }
             }
             java.awt.geom.Path2D dome = new java.awt.geom.Path2D.Float();
             dome.moveTo(2, h - 1);
