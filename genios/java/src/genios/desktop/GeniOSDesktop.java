@@ -39,11 +39,14 @@ public final class GeniOSDesktop {
     private static final Path APPS = ROOT.resolve("Applications");
     private static final class WallpaperDesktop extends JDesktopPane {
         private Image wallpaper;
-        WallpaperDesktop() { setOpaque(true); setBackground(BG); }
+        WallpaperDesktop() { setOpaque(true); setBackground(BG); setDoubleBuffered(true); }
         void setWallpaper(Path imagePath) throws IOException {
-            Image loaded = javax.imageio.ImageIO.read(imagePath.toFile());
-            if (loaded == null) throw new IOException("Format d'image non pris en charge.");
-            wallpaper = loaded; repaint();
+            BufferedImage loaded = javax.imageio.ImageIO.read(imagePath.toFile());
+            if (loaded == null || loaded.getWidth() < 1 || loaded.getHeight() < 1)
+                throw new IOException("Format d'image non pris en charge.");
+            wallpaper = loaded;
+            revalidate();
+            repaint();
         }
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
@@ -1615,11 +1618,69 @@ public final class GeniOSDesktop {
 
     private void chooseWallpaper() {
         Path bundled=Paths.get("/usr/share/genios/wallpapers");
-        try { Files.createDirectories(bundled); } catch(IOException ignored) {}
-        JFileChooser fc=new JFileChooser(Files.isDirectory(bundled)?bundled.toFile():HOME.resolve("Pictures").toFile());
-        fc.setDialogTitle("Choisir un fond d’écran GeniOS");
-        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Images","png","jpg","jpeg","gif","bmp","webp"));
-        if(fc.showOpenDialog(frame)==JFileChooser.APPROVE_OPTION) applyWallpaper(fc.getSelectedFile().toPath());
+        Path userPictures=HOME.resolve("Pictures");
+        List<Path> images=new ArrayList<>();
+        for(Path folder:List.of(bundled,userPictures)) {
+            if(!Files.isDirectory(folder)) continue;
+            try(java.util.stream.Stream<Path> stream=Files.list(folder)) {
+                stream.filter(Files::isRegularFile)
+                        .filter(p->p.getFileName().toString().matches("(?i).+\\.(png|jpe?g|gif|bmp|webp)"))
+                        .forEach(images::add);
+            } catch(IOException ex) { System.err.println("[WALLPAPER] Lecture impossible: "+ex.getMessage()); }
+        }
+        images.sort(Comparator.comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));
+        if(images.isEmpty()) {
+            JOptionPane.showMessageDialog(frame,"Aucun fond d’écran trouvé dans les dossiers GeniOS ou Images.",
+                    "Fonds d’écran",JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JDialog dialog=new JDialog(frame,"Choisir un fond d’écran",true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel grid=new JPanel(new GridLayout(0,4,12,12));
+        grid.setBackground(BG);
+        grid.setBorder(new EmptyBorder(14,14,14,14));
+        final Path[] selected={null};
+        final JButton[] selectedButton={null};
+        for(Path imagePath:images) {
+            try {
+                BufferedImage source=javax.imageio.ImageIO.read(imagePath.toFile());
+                if(source==null) continue;
+                int tw=156,th=94;
+                double scale=Math.max((double)tw/source.getWidth(),(double)th/source.getHeight());
+                int sw=(int)Math.ceil(source.getWidth()*scale),sh=(int)Math.ceil(source.getHeight()*scale);
+                Image scaled=source.getScaledInstance(sw,sh,Image.SCALE_SMOOTH);
+                BufferedImage thumb=new BufferedImage(tw,th,BufferedImage.TYPE_INT_RGB);
+                Graphics2D tg=thumb.createGraphics();
+                tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                tg.drawImage(scaled,(tw-sw)/2,(th-sh)/2,null); tg.dispose();
+                JButton tile=new JButton(new ImageIcon(thumb));
+                tile.setPreferredSize(new Dimension(tw,th));
+                tile.setToolTipText("Sélectionner ce fond d’écran");
+                tile.setBackground(PANEL); tile.setOpaque(true);
+                tile.setBorder(new LineBorder(new Color(56,189,248,90),2,true));
+                tile.setFocusPainted(false);
+                tile.addActionListener(e->{
+                    selected[0]=imagePath;
+                    if(selectedButton[0]!=null) selectedButton[0].setBorder(new LineBorder(new Color(56,189,248,90),2,true));
+                    selectedButton[0]=tile;
+                    tile.setBorder(new LineBorder(CYAN,3,true));
+                });
+                if(selected[0]==null) { selected[0]=imagePath; selectedButton[0]=tile; tile.setBorder(new LineBorder(CYAN,3,true)); }
+                grid.add(tile);
+            } catch(Exception ex) { System.err.println("[WALLPAPER] Miniature ignorée: "+imagePath); }
+        }
+        JScrollPane scroll=new JScrollPane(grid);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(BG);
+        JPanel buttons=new JPanel(new FlowLayout(FlowLayout.RIGHT,10,10));
+        buttons.setBackground(BG);
+        JButton cancel=button("Annuler"), apply=button("Appliquer");
+        cancel.addActionListener(e->dialog.dispose());
+        apply.addActionListener(e->{if(selected[0]!=null)applyWallpaper(selected[0]);dialog.dispose();});
+        buttons.add(cancel); buttons.add(apply);
+        dialog.add(scroll,BorderLayout.CENTER); dialog.add(buttons,BorderLayout.SOUTH);
+        dialog.setSize(740,520); dialog.setMinimumSize(new Dimension(520,360)); dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
     }
     private void rebuildTaskApps() {
         taskApps.removeAll();
