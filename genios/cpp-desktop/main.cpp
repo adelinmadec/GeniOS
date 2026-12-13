@@ -254,7 +254,7 @@ private:
             if(!QDir().rename(dst,original)){copyPath(dst,original);removePath(dst);}
             return false;
         }
-        const QByteArray data=("[Trash Info]\\nPath="+encoded+"\\nDeletionDate="+QDateTime::currentDateTime().toString("yyyy-MM-ddThh:mm:ss")+"\\n").toUtf8();
+        const QByteArray data=("[Trash Info]\nPath="+encoded+"\nDeletionDate="+QDateTime::currentDateTime().toString("yyyy-MM-ddThh:mm:ss")+"\n").toUtf8();
         if(metadata.write(data)!=data.size()){
             metadata.close();QFile::remove(infoPath);
             if(!QDir().rename(dst,original)){copyPath(dst,original);removePath(dst);}
@@ -273,7 +273,6 @@ private:
     void showPowerDialog(){
         QDialog d(this,Qt::Dialog);d.setWindowTitle("Alimentation GeniOS");d.setModal(true);d.setFixedSize(390,270);
         auto*l=new QVBoxLayout(&d);auto*t=new QLabel("Que souhaitez-vous faire ?");t->setStyleSheet("font-size:20px;font-weight:700;");l->addWidget(t);
-        auto add=[&](const QString &label,const QString &command,const QStringList &args){auto*b=actionButton(label);l->addWidget(b);connect(b,&QPushButton::clicked,&d,[&d,command,args]{d.accept();QProcess::startDetached(command,args);});};
         auto add=[&](const QString &label,const QString &command,const QStringList &args){
             auto*b=actionButton(label);l->addWidget(b);
             connect(b,&QPushButton::clicked,&d,[this,&d,label,command,args]{
