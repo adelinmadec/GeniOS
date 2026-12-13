@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QFileDialog>
 #include <QFileSystemModel>
+#include <QFileIconProvider>
 #include <QTreeView>
 #include <QListView>
 #include <QDialog>
@@ -89,12 +90,29 @@ static QString iconPath(const QString &key) {
         {"terminal","terminal.png"},{"calculator","calcul.png"},{"camera","camera.png"},
         {"wifi","wifi.png"},{"bluetooth","bluetooh.png"},{"power","power-on.png"},
         {"notifications","notification0.png"},{"mdc","mdc.png"},{"computer","computer.png"},
-        {"android","android.png"},{"apk","apk.png"},{"trash","garbage.png"}
+        {"android","android.png"},{"apk","apk.png"},{"installer","installer.png"},{"trash","garbage.png"}
     };
     const QString file=map.value(key);
     return file.isEmpty()?QString():ICONS+"/"+file;
 }
 static QIcon appIcon(const QString &key) {const QString p=iconPath(key);return QFileInfo::exists(p)?QIcon(p):QIcon();}
+
+class GeniOSFileIconProvider final : public QFileIconProvider {
+public:
+    QIcon icon(const QFileInfo &info) const override {
+        if (info.isDir()) return appIcon("files");
+        const QString ext=info.suffix().toLower();
+        if (ext=="mdc") return appIcon("mdc");
+        if (ext=="apk") return appIcon("apk");
+        if (QStringList{"deb","appimage","run","sh"}.contains(ext)) return appIcon("installer");
+        if (QStringList{"txt","md","log","csv","json","xml","html","htm","css","js","py","c","cpp","h","ini","conf","cfg","yaml","yml","toml","properties","pdf","doc","docx","odt","xls","xlsx","ppt","pptx"}.contains(ext)) return appIcon("documents");
+        if (QStringList{"png","jpg","jpeg","bmp","gif","webp","svg"}.contains(ext)) return appIcon("images");
+        if (QStringList{"mp3","wav","ogg","flac","m4a","aac","opus","wma"}.contains(ext)) return appIcon("music");
+        if (QStringList{"mp4","mkv","avi","webm","mov","ogv","mpeg","mpg","m4v","3gp"}.contains(ext)) return appIcon("videos");
+        if (QStringList{"zip","7z","rar","tar","gz","bz2","xz"}.contains(ext)) return appIcon("downloads");
+        return QFileIconProvider::icon(info);
+    }
+};
 
 class DomeSurface final : public QWidget {
 public: using QWidget::QWidget;
@@ -201,7 +219,8 @@ private:
             {"Vidéos","videos",[this]{showExplorer(HOME+"/Videos");}},
             {"Terminal","terminal",[]{QProcess::startDetached("xterm");}},
             {"Calculatrice","calculator",[]{if(!QProcess::startDetached("gnome-calculator"))QProcess::startDetached("xcalc");}},
-            {"Caméra","camera",[]{if(!QProcess::startDetached("cheese"))QMessageBox::information(nullptr,"Caméra","Aucune application caméra installée.");}},
+            {"Caméra","camera",[]{if(!QProcess::startDetached("cheese"))QMessageBox::information(nullptr,"Caméra","Le composant caméra n’est pas disponible.");}},
+            {"Éditeur de texte","documents",[]{if(!QProcess::startDetached("mousepad"))QMessageBox::information(nullptr,"Éditeur de texte","L’éditeur de texte n’est pas disponible.");}},
             {"Wi-Fi","wifi",[this]{launchTool("nm-connection-editor","Réseau et Wi-Fi");}},
             {"Bluetooth","bluetooth",[this]{launchTool("blueman-manager","Bluetooth");}}
         };
@@ -254,7 +273,7 @@ private:
             const QString label=storage.displayName().isEmpty()?storage.rootPath():storage.displayName();
             auto*i=new QListWidgetItem("▣  "+label);i->setData(Qt::UserRole,storage.rootPath());sidebar->addItem(i);
         }
-        auto*model=new QFileSystemModel(&d);model->setReadOnly(false);model->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::AllDirs|QDir::Files);model->setRootPath(HOME);
+        auto*model=new QFileSystemModel(&d);model->setIconProvider(new GeniOSFileIconProvider);model->setReadOnly(false);model->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::AllDirs|QDir::Files);model->setRootPath(HOME);
         auto*view=new QListView;view->setModel(model);view->setViewMode(QListView::IconMode);view->setResizeMode(QListView::Adjust);view->setMovement(QListView::Static);view->setWrapping(true);view->setWordWrap(true);view->setGridSize(QSize(112,100));view->setIconSize(QSize(46,46));view->setSelectionMode(QAbstractItemView::ExtendedSelection);
         body->addWidget(sidebar);body->addWidget(view,1);outer->addLayout(body,1);
         auto*footer=new QHBoxLayout;auto*newFolder=actionButton("Nouveau dossier");auto*newFile=actionButton("Nouveau fichier");auto*open=actionButton("Ouvrir");auto*deleteBtn=actionButton("Supprimer");auto*storageLabel=new QLabel;footer->addWidget(newFolder);footer->addWidget(newFile);footer->addWidget(open);footer->addWidget(deleteBtn);footer->addStretch();footer->addWidget(storageLabel);outer->addLayout(footer);
