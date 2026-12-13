@@ -101,6 +101,12 @@ public: using QWidget::QWidget;
 protected: void paintEvent(QPaintEvent*) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); QPainterPath shape; const qreal w=width(),h=height(); shape.moveTo(2,h); shape.lineTo(2,h*0.52); shape.cubicTo(w*0.02,h*0.18,w*0.28,2,w*0.5,2); shape.cubicTo(w*0.72,2,w*0.98,h*0.18,w-2,h*0.52); shape.lineTo(w-2,h); shape.closeSubpath(); QLinearGradient g(0,0,0,h); g.setColorAt(0,QColor(12,28,52,250)); g.setColorAt(1,QColor(2,7,18,252)); p.fillPath(shape,g); p.setPen(QPen(QColor(56,189,248,210),2)); p.drawPath(shape); }
 };
 
+class WallpaperSurface final : public QWidget {
+    QPixmap image;
+public: using QWidget::QWidget; void setImage(const QPixmap &p){image=p;update();}
+protected: void paintEvent(QPaintEvent*) override { QPainter p(this); p.fillRect(rect(),QColor("#050a16")); if(!image.isNull()&&!rect().isEmpty()){QPixmap scaled=image.scaled(size(),Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);p.drawPixmap((width()-scaled.width())/2,(height()-scaled.height())/2,scaled);} }
+};
+
 class HalfDomeButton final : public QToolButton {
 public:
     explicit HalfDomeButton(QWidget *parent=nullptr):QToolButton(parent){
@@ -128,7 +134,7 @@ public:
         setWindowTitle("GeniOS Nebula");setWindowFlags(Qt::FramelessWindowHint);
         setStyleSheet("QWidget{color:#e6f2ff;font-family:'DejaVu Sans';} QPushButton,QToolButton{background:#10213a;border:1px solid #24506c;border-radius:10px;padding:7px;color:#e6f2ff;} QPushButton:hover,QToolButton:hover{background:#173553;border-color:#38bdf8;} QDialog{background:#07101e;} QLineEdit,QPlainTextEdit,QTextBrowser,QListView,QTreeView,QListWidget,QComboBox{background:#0b1728;color:#e6f2ff;border:1px solid #1b3b58;border-radius:8px;padding:6px;} QScrollBar:vertical{width:9px;background:#07101e;} QScrollBar::handle:vertical{background:#24506c;border-radius:4px;} QScrollBar:horizontal{height:9px;background:#07101e;} QScrollBar::handle:horizontal{background:#24506c;border-radius:4px;}");
         auto *root=new QWidget;auto *outer=new QVBoxLayout(root);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
-        desktop=new QWidget;desktop->setObjectName("desktopArea");desktop->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        desktop=new WallpaperSurface;desktop->setObjectName("desktopArea");desktop->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
         desktop->setStyleSheet("#desktopArea{background:#050a16;}");
         outer->addWidget(desktop,1);
         auto *bar=new QFrame;bar->setFixedHeight(48);bar->setStyleSheet("QFrame{background:rgba(3,8,18,248);border-top:1px solid #173d58;}");
@@ -164,12 +170,8 @@ private:
         if(wallpaper.isNull()){QDir d(WALLPAPERS);auto files=d.entryList({"*.png","*.jpg","*.jpeg","*.webp"},QDir::Files,QDir::Name);if(!files.isEmpty())wallpaper.load(d.filePath(files.first()));}
         updateDesktopBackground();
     }
-    void updateDesktopBackground(){
-        if(!wallpaper.isNull()){
-            desktop->setStyleSheet("#desktopArea{border-image:url('"+readSetting("wallpaper.path").replace("'","")+"') 0 0 0 0 stretch stretch;}");
-            if(desktop->styleSheet().contains("border-image:url('')"))desktop->setStyleSheet("#desktopArea{background:#050a16;}");
-        } else desktop->setStyleSheet("#desktopArea{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #050a16,stop:1 #101d35);}");
-    }
+    void updateDesktopBackground(){ static_cast<WallpaperSurface*>(desktop)->setImage(wallpaper); }
+
     void buildNotificationButton(){
         notify=new QToolButton(this);notify->setIcon(appIcon("notifications"));notify->setIconSize(QSize(30,30));
         notify->setToolTip("Notifications");notify->setFixedSize(52,64);notify->setStyleSheet("QToolButton{background:rgba(4,12,26,220);border:1px solid #28739b;border-right:0;border-radius:16px 0 0 16px;padding:6px;}");
@@ -290,13 +292,22 @@ private:
                 QMessageBox::warning(this,"Lecteur multimédia","mpv est absent ou le fichier n’a pas pu être ouvert.");
             return;
         }
-        if(ext=="pdf"){
-            if(!QProcess::startDetached("evince",{path})&&!QProcess::startDetached("qpdfview",{path})&&!QProcess::startDetached("xdg-open",{path}))
-                QMessageBox::warning(this,"PDF","Aucun lecteur PDF graphique disponible.");
-            return;
-        }
+        if(ext=="pdf"){showPdf(path);return;}
         if(!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             QMessageBox::warning(this,"Ouverture","Aucune application associée à ce type de fichier.");
+    }
+    void showPdf(const QString &path){
+        QDialog d(this);d.setWindowTitle(QFileInfo(path).fileName());d.resize(qMin(1100,width()-30),qMin(780,height()-50));
+        auto *layout=new QVBoxLayout(&d);auto *imageLabel=new QLabel;imageLabel->setAlignment(Qt::AlignCenter);
+        auto *scroll=new QScrollArea;scroll->setWidget(imageLabel);scroll->setWidgetResizable(true);layout->addWidget(scroll,1);
+        auto *row=new QHBoxLayout;auto *prev=actionButton("Page précédente");auto *next=actionButton("Page suivante");auto *status=new QLabel;row->addWidget(prev);row->addWidget(next);row->addStretch();row->addWidget(status);layout->addLayout(row);
+        QProcess info;info.start("pdfinfo",{path});info.waitForFinished(4000);QString infoText=QString::fromLocal8Bit(info.readAllStandardOutput());
+        QRegularExpression re("Pages:\\s+(\\d+)");auto match=re.match(infoText);int pages=match.hasMatch()?match.captured(1).toInt():1;int page=1;
+        const QString prefix=QString("/tmp/genios-pdf-%1").arg(QCoreApplication::applicationPid());
+        auto render=[&]{QProcess p;p.start("pdftoppm",{"-f",QString::number(page),"-l",QString::number(page),"-singlefile","-scale-to","1800","-png",path,prefix});p.waitForFinished(15000);QPixmap pm(prefix+".png");if(pm.isNull()){imageLabel->setText("Impossible de lire cette page PDF.");}else imageLabel->setPixmap(pm);status->setText(QString("Page %1 / %2").arg(page).arg(pages));prev->setEnabled(page>1);next->setEnabled(page<pages);};
+        connect(prev,&QPushButton::clicked,&d,[&]{if(page>1){--page;render();}});
+        connect(next,&QPushButton::clicked,&d,[&]{if(page<pages){++page;render();}});
+        render();d.exec();QFile::remove(prefix+".png");
     }
     void createFolder(){QDir().mkpath(HOME+"/New Folder");showExplorer(HOME);}
     void chooseWallpaper(){
