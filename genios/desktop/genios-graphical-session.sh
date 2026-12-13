@@ -155,38 +155,17 @@ if [ -f /opt/genios/Settings/startup.cfg ]; then
         >>"$LOG" 2>&1 &
 fi
 
-log "[GRAPHICS] Vérification du runtime Java embarqué"
-[ -x /usr/bin/java ] || fail "Java 21 absent ou non exécutable dans le système live"
-[ -s /usr/share/genios/genios-desktop.jar ] || fail "Archive genios-desktop.jar absente ou vide"
-su -s /bin/sh genios -c 'export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64; export PATH="$JAVA_HOME/bin:/usr/bin:/bin"; java -version' >>"$LOG" 2>&1 || fail "Le runtime Java 21 ne démarre pas pour l'utilisateur genios"
-
-log "[GRAPHICS] Lancement du bureau natif Java GeniOS Nebula"
-# Mark the privilege transition explicitly. A silent su/PAM wait previously
-# made QEMU look like a frozen JVM; the log now distinguishes both stages.
-log "[JAVA] Préparation du lancement sous UID 1000"
-if [ ! -r /usr/share/genios/genios-desktop.jar ]; then
-    fail "L'utilisateur graphique ne peut pas lire genios-desktop.jar"
-fi
-if [ ! -x /usr/lib/jvm/java-21-openjdk-amd64/bin/java ]; then
-    fail "Binaire Java 21 absent du runtime embarqué"
-fi
-tail -n 0 -f "$LOG" &
-TAIL_PID=$!
+log "[GRAPHICS] Vérification du bureau natif C++/Qt"
+[ -x /usr/bin/genios-desktop-cpp ] || fail "Binaire C++/Qt GeniOS absent"
+log "[GRAPHICS] Lancement du bureau natif C++/Qt 6 GeniOS Nebula"
 su -s /bin/sh genios -c '
     export DISPLAY=:0
     export XDG_RUNTIME_DIR=/run/user/1000
-    export HOME=/opt/genios/Users
-    export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-    export PATH="$JAVA_HOME/bin:/usr/bin:/bin"
-    export LIBGL_ALWAYS_SOFTWARE=1
-    echo "[JAVA] Session utilisateur démarrée : $(id)"
-    echo "[JAVA] Vérification du fichier JAR : $(ls -l /usr/share/genios/genios-desktop.jar)"
-    echo "[JAVA] Démarrage JVM avec profil mémoire léger"
-    exec /usr/bin/java -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xms32m -Xmx384m \
-        -Djava.awt.headless=false -Djava.security.egd=file:/dev/./urandom \
-        -Dsecurerandom.source=file:/dev/./urandom -Dsun.java2d.opengl=false \
-        -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true \
-        -cp /usr/share/genios/genios-desktop.jar genios.desktop.GeniOSDesktop
+    mkdir -p "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+    exec /usr/bin/genios-desktop-cpp
+' >>"$LOG" 2>&1
+fail "Le bureau C++/Qt s'est arrêté"
 ' >>"$LOG" 2>&1
 STATUS=$?
 [ -z "$TAIL_PID" ] || kill "$TAIL_PID" 2>/dev/null || true
