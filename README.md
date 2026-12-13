@@ -4,11 +4,11 @@ Avant toute contribution ou reprise du projet, lire [OBJECTIF_GENIOS.md](OBJECTI
 
 # GeniOS
 
-GeniOS est un système live x86_64 construit autour du noyau Linux. Son bureau principal, **GeniOS Nebula**, est une application native Java 21 (Swing/AWT) exécutée directement sur Xorg. Les applications natives et les outils système utilisent Java ; les applications et jeux Web existants conservent leur moteur HTML/CSS/JavaScript.
+GeniOS est un système live x86_64 construit autour du noyau Linux. Son bureau principal, **GeniOS Nebula**, est désormais une application native C++/Qt 6 exécutée directement sur Xorg. Java reste temporairement embarqué pour compatibilité et secours pendant la migration. Les applications natives et les outils système utilisent Java ; les applications et jeux Web existants conservent leur moteur HTML/CSS/JavaScript.
 
 ## Architecture
 
-- **Bureau natif Java 21** : fenêtres, lanceur, barre des tâches, explorateur, paramètres, terminal, gestionnaire .MDC et lecteurs intégrés.
+- **Bureau natif C++/Qt 6** : session graphique principale, barre des tâches, lanceur, explorateur, paramètres et sélection visuelle des fonds d’écran. Les fonctions avancées sont en cours de portage.
 - **JavaFX + FXML** : runtime complémentaire pour les applications natives dont l'interface est décrite en XML. Le rendu logiciel est disponible pour les machines et GPU modestes.
 - **Applications Web .MDC** : HTML/CSS/JavaScript, WebGL et WebAudio exécutés dans un processus WebKitGTK séparé. Le bureau système lui-même ne dépend pas de WebKit.
 - **Moteur .MDC partagé** : valide, installe et lance le bon runtime selon le manifeste. Le paquet original est conservé ; l'installation copie le fichier .MDC dans le dossier Applications.
@@ -97,7 +97,7 @@ La Corbeille utilise le dossier utilisateur XDG `~/.local/share/Trash`. La touch
 
 ## Arborescence principale
 
-- `genios/java/src/genios/desktop/GeniOSDesktop.java` : bureau natif Java.
+- `genios/cpp-desktop/` : nouveau bureau natif C++/Qt 6.\n- `genios/java/src/genios/desktop/GeniOSDesktop.java` : ancien bureau Java conservé temporairement comme référence de migration.
 - `genios/desktop/genios-graphical-session.sh` : démarrage Xorg/Openbox et du bureau Java.
 - `genios/mdc-engine/genios_mdc.py` : installation et sélection des runtimes .MDC.
 - `genios/mdc-engine/genios_mdc_webview.py` : moteur Web pour applications HTML .MDC.
