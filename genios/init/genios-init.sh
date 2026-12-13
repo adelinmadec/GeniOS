@@ -254,7 +254,7 @@ sleep 1
 printf "\n${GREEN}${BOLD}GeniOS est démarré.${RESET}\n"
 printf "Stockage temporaire : /opt/genios\n"
 printf "Dossier pour disques externes : /mnt/storage\n"
-printf "Bureau natif : Java 21 / GeniOS Nebula\n"
+printf "Bureau natif : C++ / Qt 6 / GeniOS Nebula\n"
 printf "Moteur Web : applications et jeux .MDC\n"
 printf "API système : http://127.0.0.1:8080/api/ping\n\n"
 
