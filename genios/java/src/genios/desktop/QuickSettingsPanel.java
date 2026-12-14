@@ -448,10 +448,10 @@ final class QuickSettingsPanel {
         positionLauncher();
         int width=Math.min(currentPanelW,Math.max(1,desktop.getWidth()-16));
         int height=Math.min(currentPanelH,Math.max(1,desktop.getHeight()-16));
-        int targetX=Math.min(desktop.getWidth()-width-8,launcher.getX()+launcher.getWidth()+8);
+        int targetX=Math.max(8,Math.min(desktop.getWidth()-width-8,launcher.getX()-width-8));
         int targetY=Math.max(8,Math.min(desktop.getHeight()-height-8,
                 launcher.getY()+launcher.getHeight()/2-height/2));
-        final int hiddenX=Math.max(0,launcher.getX()-width-8);
+        final int hiddenX=Math.min(desktop.getWidth()-1,launcher.getX()+launcher.getWidth()+8);
         final int startX=show?hiddenX:targetX;
         final int endX=show?targetX:hiddenX;
         final int startW=show?0:width, endW=show?width:0;
