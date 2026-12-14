@@ -1558,6 +1558,32 @@ public final class GeniOSDesktop {
         } catch(IOException ex) { error(ex); }
     }
 
+    private void styleContextMenu(JPopupMenu menu) {
+        Color menuBackground=new Color(239,246,252);
+        Color menuForeground=new Color(8,18,32);
+        menu.setBackground(menuBackground);
+        menu.setForeground(menuForeground);
+        menu.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,190),1,true),
+                new EmptyBorder(4,4,4,4)));
+        for(Component component:menu.getComponents()) {
+            if(component instanceof JMenuItem item) {
+                item.setOpaque(true);
+                item.setBackground(menuBackground);
+                item.setForeground(menuForeground);
+                item.setFont(new Font("Dialog",Font.PLAIN,12));
+                if(item instanceof JMenu submenu) {
+                    for(Component child:submenu.getMenuComponents()) {
+                        if(child instanceof JMenuItem nested) {
+                            nested.setOpaque(true);
+                            nested.setBackground(menuBackground);
+                            nested.setForeground(menuForeground);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private void installDesktopContextMenu() {
         desktop.addMouseListener(new MouseAdapter() {
             private void showContext(MouseEvent e) {
@@ -1623,6 +1649,7 @@ public final class GeniOSDesktop {
                 context.add(about);
                 context.addSeparator();
                 context.add(showDesk);
+                styleContextMenu(context);
                 context.show(desktop, e.getX(), e.getY());
             }
             @Override public void mouseReleased(MouseEvent e) { showContext(e); }
