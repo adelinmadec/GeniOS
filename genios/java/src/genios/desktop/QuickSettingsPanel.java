@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Right-edge notification launcher and animated Nebula quick-settings panel. */
+/** Right-edge notification launcher and left-side animated Nebula quick-settings panel. */
 final class QuickSettingsPanel {
     private static final Color BG = new Color(5, 10, 20, 248);
     private static final Color CARD = new Color(15, 31, 52);
@@ -126,10 +126,10 @@ final class QuickSettingsPanel {
     private void positionLauncher() {
         int screenW=Math.max(1,desktop.getWidth());
         int screenH=Math.max(1,desktop.getHeight());
-        // Keep the notification launcher centered vertically on the left edge.
+        // Keep the notification launcher centered vertically on the right edge.
         int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
         int margin=Math.max(8,Math.round(screenW*0.018f));
-        launcher.setBounds(margin, Math.max(8,(screenH-size)/2),size,size);
+        launcher.setBounds(Math.max(8,screenW-size-margin), Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
         desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
         launcher.revalidate();
@@ -447,11 +447,11 @@ final class QuickSettingsPanel {
         positionLauncher();
         int width=Math.min(currentPanelW,Math.max(1,desktop.getWidth()-16));
         int height=Math.min(currentPanelH,Math.max(1,desktop.getHeight()-16));
-        // The flyout is right-aligned and reveals from the right edge toward the left.
-        int targetX=Math.max(8,desktop.getWidth()-width-8);
+        // The flyout is left-aligned and reveals from the left edge toward the right.
+        int targetX=8;
         int targetY=Math.max(8,Math.min(desktop.getHeight()-height-8,
                 (desktop.getHeight()-height)/2));
-        final int hiddenX=Math.max(targetX,desktop.getWidth()-1);
+        final int hiddenX=-width;
         final int startX=show?hiddenX:targetX;
         final int endX=show?targetX:hiddenX;
         final int startW=show?0:width, endW=show?width:0;
