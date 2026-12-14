@@ -126,11 +126,10 @@ final class QuickSettingsPanel {
     private void positionLauncher() {
         int screenW=Math.max(1,desktop.getWidth());
         int screenH=Math.max(1,desktop.getHeight());
-        // Scale the notification control with the usable display size.
+        // Keep the notification launcher centered vertically on the left edge.
         int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
         int margin=Math.max(8,Math.round(screenW*0.018f));
-        // Keep the notification launcher on the right edge of the desktop.
-        launcher.setBounds(Math.max(8,screenW-margin-size), Math.max(8,(screenH-size)/2),size,size);
+        launcher.setBounds(margin, Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
         desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
         launcher.revalidate();
@@ -448,10 +447,11 @@ final class QuickSettingsPanel {
         positionLauncher();
         int width=Math.min(currentPanelW,Math.max(1,desktop.getWidth()-16));
         int height=Math.min(currentPanelH,Math.max(1,desktop.getHeight()-16));
-        int targetX=Math.max(8,Math.min(desktop.getWidth()-width-8,launcher.getX()-width-8));
+        // The flyout is right-aligned and reveals from the right edge toward the left.
+        int targetX=Math.max(8,desktop.getWidth()-width-8);
         int targetY=Math.max(8,Math.min(desktop.getHeight()-height-8,
-                launcher.getY()+launcher.getHeight()/2-height/2));
-        final int hiddenX=Math.min(desktop.getWidth()-1,launcher.getX()+launcher.getWidth()+8);
+                (desktop.getHeight()-height)/2));
+        final int hiddenX=Math.max(targetX,desktop.getWidth()-1);
         final int startX=show?hiddenX:targetX;
         final int endX=show?targetX:hiddenX;
         final int startW=show?0:width, endW=show?width:0;
