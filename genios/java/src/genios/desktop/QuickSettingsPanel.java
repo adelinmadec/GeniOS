@@ -126,10 +126,10 @@ final class QuickSettingsPanel {
     private void positionLauncher() {
         int screenW=Math.max(1,desktop.getWidth());
         int screenH=Math.max(1,desktop.getHeight());
-        // Keep the notification launcher centered vertically on the left edge.
+        // Keep the notification launcher centered vertically on the right edge.
         int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
         int margin=Math.max(8,Math.round(screenW*0.018f));
-        launcher.setBounds(margin, Math.max(8,(screenH-size)/2),size,size);
+        launcher.setBounds(Math.max(8,screenW-size-margin), Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
         desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
         launcher.revalidate();
@@ -137,6 +137,7 @@ final class QuickSettingsPanel {
     }
 
     private void togglePanel() {
+        GeniOSDesktop.playUiInteractionSound(1);
         if (panel != null && panel.isVisible()) {
             if (animation != null) animation.stop();
             animate(false);
@@ -241,6 +242,7 @@ final class QuickSettingsPanel {
     }
 
     private void toggleFeature(String key) {
+        GeniOSDesktop.playUiInteractionSound(0);
         switch(key) {
             case "wifi" -> runAsync("nmcli","radio","wifi",isWifiOn()?"off":"on");
             case "bluetooth" -> runAsync("bluetoothctl","power",isBluetoothOn()?"off":"on");
@@ -447,24 +449,23 @@ final class QuickSettingsPanel {
         positionLauncher();
         int width=Math.min(currentPanelW,Math.max(1,desktop.getWidth()-16));
         int height=Math.min(currentPanelH,Math.max(1,desktop.getHeight()-16));
-        // The flyout is right-aligned and reveals from the right edge toward the left.
+        // Keep the flyout on the right; it rises vertically from the bottom.
         int targetX=Math.max(8,desktop.getWidth()-width-8);
         int targetY=Math.max(8,Math.min(desktop.getHeight()-height-8,
                 (desktop.getHeight()-height)/2));
-        final int hiddenX=Math.max(targetX,desktop.getWidth()-1);
-        final int startX=show?hiddenX:targetX;
-        final int endX=show?targetX:hiddenX;
-        final int startW=show?0:width, endW=show?width:0;
-        final int startY=targetY;
-        if(show) { panel.setBounds(startX,startY,1,height); panel.setVisible(true); panel.moveToFront(); }
+        final int hiddenY=Math.max(targetY,desktop.getHeight());
+        final int startY=show?hiddenY:targetY;
+        final int endY=show?targetY:hiddenY;
+        final int startH=show?0:height, endH=show?height:0;
+        if(show) { panel.setBounds(targetX,startY,width,1); panel.setVisible(true); panel.moveToFront(); }
         final long started=System.nanoTime();
         animation=new javax.swing.Timer(15,null);
         animation.addActionListener(e -> {
-            float t=Math.min(1f,(System.nanoTime()-started)/190_000_000f);
+            float t=Math.min(1f,(System.nanoTime()-started)/220_000_000f);
             float eased=1f-(float)Math.pow(1f-t,3);
-            int x=Math.round(startX+(endX-startX)*eased);
-            int w=Math.max(1,Math.round(startW+(endW-startW)*eased));
-            panel.setBounds(x,startY,w,height);
+            int y=Math.round(startY+(endY-startY)*eased);
+            int h=Math.max(1,Math.round(startH+(endH-startH)*eased));
+            panel.setBounds(targetX,y,width,h);
             if(t>=1f) {
                 animation.stop();
                 if(!opening) {
