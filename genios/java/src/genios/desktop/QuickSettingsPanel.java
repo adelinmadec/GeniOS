@@ -129,8 +129,8 @@ final class QuickSettingsPanel {
         // Scale the notification control with the usable display size.
         int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
         int margin=Math.max(8,Math.round(screenW*0.018f));
-        // Keep the notification launcher on the left edge, as requested.
-        launcher.setBounds(margin, Math.max(8,(screenH-size)/2),size,size);
+        // Keep the notification launcher on the right edge of the desktop.
+        launcher.setBounds(Math.max(8,screenW-margin-size), Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
         desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
         launcher.revalidate();
