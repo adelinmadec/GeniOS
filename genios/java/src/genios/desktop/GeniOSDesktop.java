@@ -2215,6 +2215,11 @@ public final class GeniOSDesktop {
             network.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
             network.addActionListener(e->openSettings());
             toolsBody.add(network);
+            JButton sendFiles=button("⇧  Send Files");
+            sendFiles.setHorizontalAlignment(SwingConstants.LEFT);
+            sendFiles.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            sendFiles.addActionListener(e->openSendFiles());
+            toolsBody.add(sendFiles);
             JButton recycle=button("♲  Corbeille");
             recycle.setHorizontalAlignment(SwingConstants.LEFT);
             recycle.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
@@ -2528,7 +2533,7 @@ public final class GeniOSDesktop {
                         case "Renommer":renameSelected();break;
                         case "Compresser en ZIP":compressSelected();break;
                         case "Extraire ici":extractSelected();break;
-                        case "Partager / Envoyer vers":openWithSelected();break;
+                        case "Partager / Envoyer vers":chooseDestination(false);break;
                         case "Ajouter aux favoris":addBookmark(selected());break;
                         case "Propriétés":showProperties();break;
                         case "Supprimer définitivement":deletePermanentlySelected();break;
@@ -2594,6 +2599,37 @@ public final class GeniOSDesktop {
             };
         }
         private long fileSize(Path path){try{return Files.isDirectory(path)?0L:Files.size(path);}catch(IOException ex){return 0L;}}
+        private void openSendFiles(){
+            JFileChooser sourceChooser=new JFileChooser(HOME.toFile());
+            sourceChooser.setDialogTitle("Sélectionner les fichiers à envoyer");
+            sourceChooser.setMultiSelectionEnabled(true);
+            sourceChooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+            if(sourceChooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            File[] selectedFiles=sourceChooser.getSelectedFiles();
+            if(selectedFiles.length==0&&sourceChooser.getSelectedFile()!=null)
+                selectedFiles=new File[]{sourceChooser.getSelectedFile()};
+            if(selectedFiles.length==0)return;
+            JFileChooser destinationChooser=new JFileChooser(HOME.toFile());
+            destinationChooser.setDialogTitle("Choisir le dossier de destination (clé USB, carte SD ou partage réseau monté)");
+            destinationChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            destinationChooser.setAcceptAllFileFilterUsed(false);
+            if(destinationChooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{
+                Path destination=destinationChooser.getSelectedFile().toPath().toRealPath();
+                if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                for(File file:selectedFiles){
+                    Path source=file.toPath().toRealPath();
+                    if(!safePath(source)||destination.startsWith(source))throw new IOException("Source ou destination non autorisée.");
+                    Path target=destination.resolve(source.getFileName());
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément existe déjà : "+target.getFileName());
+                    copyTree(source,target);
+                }
+                JOptionPane.showMessageDialog(this,selectedFiles.length+" élément(s) envoyé(s) vers "+destination,
+                        "Send Files",JOptionPane.INFORMATION_MESSAGE);
+                refresh();
+            }catch(Exception ex){error(ex);}
+        }
+
         private void openWithSelected(){
             Path source=selected();if(source==null)return;
             JFileChooser chooser=new JFileChooser();
