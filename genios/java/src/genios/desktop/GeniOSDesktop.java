@@ -1909,7 +1909,13 @@ public final class GeniOSDesktop {
 
     private final class ExplorerPanel extends JPanel {
         private Path current;
+        private final Deque<Path> backHistory = new ArrayDeque<>();
+        private final Deque<Path> forwardHistory = new ArrayDeque<>();
+        private boolean historyNavigation = false;
+        private boolean showHiddenEntries = false;
+        private String sortMode = "Nom";
         private final JTextField location = new JTextField();
+        private final JPanel breadcrumbBar = new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));
         private final JTextField search = new JTextField();
         private final DefaultListModel<Path> model = new DefaultListModel<>();
         private final JList<Path> list = new JList<>(model);
@@ -1926,12 +1932,15 @@ public final class GeniOSDesktop {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
             JPanel nav = new JPanel(new FlowLayout(FlowLayout.LEFT,4,0)); nav.setOpaque(false);
-            JButton back=button("←"), up=button("↑"), home=button("⌂ Interne"), external=button("▣ Externe"), refresh=button("↻");
-            nav.add(back);nav.add(up);nav.add(home);nav.add(external);nav.add(refresh);
+            JButton back=button("←"), forward=button("→"), up=button("↑"), home=button("⌂ Interne"), external=button("▣ Externe"), refresh=button("↻");
+            back.setToolTipText("Précédent");forward.setToolTipText("Suivant");up.setToolTipText("Dossier parent");refresh.setToolTipText("Actualiser");
+            nav.add(back);nav.add(forward);nav.add(up);nav.add(home);nav.add(external);nav.add(refresh);
             location.setText(start.toString()); location.setBackground(PANEL); location.setForeground(TEXT); location.setCaretColor(CYAN);
             search.setToolTipText("Rechercher dans ce dossier");
             search.setBackground(PANEL);search.setForeground(TEXT);search.setCaretColor(CYAN);
-            JPanel address=new JPanel(new BorderLayout(5,0));address.setOpaque(false);
+            JPanel address=new JPanel(new BorderLayout(5,3));address.setOpaque(false);
+            breadcrumbBar.setOpaque(false);
+            address.add(breadcrumbBar,BorderLayout.NORTH);
             address.add(location,BorderLayout.CENTER);address.add(search,BorderLayout.EAST);
             JPanel tools=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));tools.setOpaque(false);
             category.setToolTipText("Filtrer les fichiers par type");tools.add(category);tools.add(view);
@@ -1942,6 +1951,7 @@ public final class GeniOSDesktop {
             // scrollbar and keyboard when the folder contains more than 16 items.
             list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(4);
             list.setFixedCellWidth(132);list.setFixedCellHeight(106);
+            list.setDragEnabled(true);
             list.setFocusable(true);
             listScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
             listScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -2024,7 +2034,9 @@ public final class GeniOSDesktop {
             JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), cut=button("Couper"), paste=button("Coller"), open=button("Ouvrir"), properties=button("Propriétés"), selectAll=button("Tout sélectionner");
             for(JButton b:List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll))bottom.add(b);
             bottom.add(status); add(bottom,BorderLayout.SOUTH);
-            back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
+            back.addActionListener(e->navigateHistory(false));
+            forward.addActionListener(e->navigateHistory(true));
+            up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));
             external.addActionListener(e->showExternalVolumes(external,this::navigate));
             refresh.addActionListener(e->refresh());
@@ -2126,6 +2138,7 @@ public final class GeniOSDesktop {
             bindListShortcut("DELETE","delete",this::deleteSelected);
             bindListShortcut("shift DELETE","permanent-delete",this::deletePermanentlySelected);
             bindListShortcut("F5","refresh",this::refresh);
+            bindListShortcut("ctrl shift H","toggle-hidden",()->{showHiddenEntries=!showHiddenEntries;refresh();});
             bindListShortcut("ctrl N","new-window",()->openExplorer(current));
             bindListShortcut("ctrl alt N","new-file",()->createEntry(false));
             bindListShortcut("ctrl F","find",()->{search.requestFocusInWindow();search.selectAll();});
@@ -2304,9 +2317,64 @@ public final class GeniOSDesktop {
             input.put(key,name);
             getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
         }
-        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}catch(Exception ex){status.setText(ex.getMessage());}}
-        private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
-        private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c)&&(searchQuery.isEmpty()||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))model.addElement(p);}status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));}
+        private void navigate(Path p){
+            if(p==null)return;
+            try{
+                Path q=p.toRealPath();
+                if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}
+                if(current!=null&&!current.equals(q)&&!historyNavigation){backHistory.push(current);forwardHistory.clear();}
+                current=q;location.setText(q.toString());updateBreadcrumbs();refresh();
+                centerLayout.show(centerCards,q.equals(HOME)?"home":"files");
+            }catch(Exception ex){status.setText(ex.getMessage());}
+        }
+        private void navigateHistory(boolean forward){
+            Deque<Path> source=forward?forwardHistory:backHistory;
+            Deque<Path> destination=forward?backHistory:forwardHistory;
+            if(source.isEmpty())return;
+            Path target=source.pop();
+            if(current!=null)destination.push(current);
+            historyNavigation=true;
+            try{navigate(target);}finally{historyNavigation=false;}
+        }
+        private void updateBreadcrumbs(){
+            breadcrumbBar.removeAll();
+            Path root=current.getRoot(),cursor=root;
+            if(root!=null){
+                JButton rootButton=button(" / ");
+                rootButton.addActionListener(e->navigate(root));breadcrumbBar.add(rootButton);
+            }
+            for(Path part:current){
+                cursor=cursor==null?part:cursor.resolve(part);
+                Path destination=cursor;
+                JButton crumb=button(part.toString());
+                crumb.setMargin(new Insets(2,5,2,5));
+                crumb.addActionListener(e->navigate(destination));
+                breadcrumbBar.add(new JLabel("›"));breadcrumbBar.add(crumb);
+            }
+            breadcrumbBar.revalidate();breadcrumbBar.repaint();
+        }
+        private void refresh(){
+            allEntries.clear();
+            try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){
+                for(Path p:ds)if(showHiddenEntries||isUserVisibleEntry(p))allEntries.add(p);
+                applyCategory();
+            }catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}
+        }
+        private void applyCategory(){
+            model.clear();String c=(String)category.getSelectedItem();
+            List<Path> filtered=new ArrayList<>();
+            for(Path p:allEntries)if(matchesCategory(p,c)&&(searchQuery.isEmpty()
+                    ||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))filtered.add(p);
+            Comparator<Path> comparator=switch(sortMode){
+                case "Taille" -> Comparator.comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}});
+                case "Date" -> Comparator.comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed();
+                case "Type" -> Comparator.comparing(p->{String n=p.getFileName().toString();int dot=n.lastIndexOf('.');return Files.isDirectory(p)?"":dot<0?"":n.substring(dot+1).toLowerCase(Locale.ROOT);});
+                default -> Comparator.comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
+            };
+            filtered.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(comparator));
+            for(Path p:filtered)model.addElement(p);
+            status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));
+        }
         private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
