@@ -27,6 +27,8 @@ class NebulaUiTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIn(label, JAVA)
         self.assertIn("refreshDesktopIcons(String sortKey)", JAVA)
+        self.assertIn("styleContextMenu(context)", JAVA)
+        self.assertIn("menuForeground=new Color(8,18,32)", JAVA)
         self.assertIn('"size"', JAVA)
         self.assertIn('"type"', JAVA)
         self.assertIn('"date"', JAVA)
