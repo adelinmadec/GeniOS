@@ -2334,18 +2334,29 @@ public final class GeniOSDesktop {
         private long countCategory(String label){
             String pattern=switch(label){case "Images"->"(?i).*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$";case "Musique"->"(?i).*\\.(mp3|wav|flac|ogg|m4a|aac)$";case "Vidéos"->"(?i).*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$";case "Documents"->"(?i).*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$";default->"(?i).*\\.mdc$";};
             Path base=label.equals("Applications .MDC")?APPS:HOME; if(!Files.isDirectory(base))return 0;
-            try(java.util.stream.Stream<Path> stream=Files.walk(base,4)){return stream.filter(Files::isRegularFile).filter(p->p.getFileName().toString().matches(pattern)).limit(10001).count();}
+            try(java.util.stream.Stream<Path> stream=Files.walk(base,4)){return stream.filter(GeniOSDesktop.this::isUserVisibleEntry).filter(Files::isRegularFile).filter(p->p.getFileName().toString().matches(pattern)).limit(10001).count();}
             catch(Exception ex){return 0;}
         }
         private ListCellRenderer<? super Path> iconRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
                 super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;
-                setText("<html><div style='text-align:center;width:112px'>"+p.getFileName()+"</div></html>");
+                String badge=folderBadge(p);
+                setText("<html><div style='text-align:center;width:112px'>"+(badge.isEmpty()?"":badge+"<br>")
+                        +p.getFileName()+"</div></html>");
                 setIcon(loadFileIcon(p,44));
                 setHorizontalAlignment(SwingConstants.CENTER);setVerticalAlignment(SwingConstants.CENTER);
                 setBackground(s?new Color(2,132,199,120):PANEL);setForeground(TEXT);
                 setBorder(new CompoundBorder(new LineBorder(s?CYAN:new Color(56,189,248,35),1,true),new EmptyBorder(8,5,8,5)));return this;
             }};
+        }
+        private String folderBadge(Path path){
+            if(!Files.isDirectory(path))return "";
+            String name=path.getFileName().toString().toLowerCase(Locale.ROOT);
+            if(name.equals("android"))return "⚙";
+            if(name.equals("dcim")||name.equals("camera")||name.equals("pictures"))return "📷";
+            if(name.equals("download")||name.equals("downloads"))return "⬇";
+            if(name.equals("backups")||name.equals("backup"))return "▣";
+            return "";
         }
         private ListCellRenderer<? super Path> listRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
