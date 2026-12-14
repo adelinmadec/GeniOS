@@ -2142,68 +2142,123 @@ public final class GeniOSDesktop {
             navigate(start);
         }
         private JPanel buildHomeDashboard(){
-            JPanel page=new JPanel(new BorderLayout(10,12));page.setOpaque(false);
-            JPanel categories=new JPanel(new GridLayout(1,5,8,8));categories.setOpaque(false);
-            String[] names={"Images","Musique","Vidéos","Documents","Applications .MDC"};
-            String[] dirs={"Pictures","Music","Videos","Documents","Applications"};
-            String[] glyphs={"▧","♫","▷","▤","◇"};
+            JPanel page=new JPanel();
+            page.setLayout(new BoxLayout(page,BoxLayout.Y_AXIS));
+            page.setOpaque(false);
+            page.setBorder(new EmptyBorder(4,4,12,4));
+
+            // Four user media categories only: Android/APK applications are deliberately excluded.
+            JPanel categories=new JPanel(new GridLayout(1,4,9,9));
+            categories.setOpaque(false);
+            categories.setAlignmentX(Component.LEFT_ALIGNMENT);
+            String[] names={"Images","Musique","Vidéos","Documents"};
+            String[] dirs={"Pictures","Music","Videos","Documents"};
+            String[] glyphs={"▧","♫","▷","▤"};
             for(int i=0;i<names.length;i++){
-                final String label=names[i];final String dir=dirs[i];
-                JButton card=new JButton("<html><div style='font-size:28px;color:#38bdf8'>"+glyphs[i]+"</div><div>"+label+"</div><div style='font-size:11px;color:#a5b4fc'>"+countCategory(label)+" éléments</div></html>");
-                card.setPreferredSize(new Dimension(125,104));card.setVerticalTextPosition(SwingConstants.BOTTOM);
+                final String label=names[i], dir=dirs[i];
+                JButton card=new JButton("<html><div style='font-size:27px;color:#38bdf8'>"+glyphs[i]
+                        +"</div><div>"+label+"</div><div style='font-size:11px;color:#a5b4fc'>"
+                        +countCategory(label)+" éléments</div></html>");
+                card.setPreferredSize(new Dimension(125,98));
                 card.setBackground(PANEL2);card.setForeground(TEXT);card.setFocusPainted(false);
                 card.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(8,5,8,5)));
-                card.addActionListener(e->{Path target=label.equals("Applications .MDC")?APPS:HOME.resolve(dir);try{Files.createDirectories(target);}catch(IOException ignored){}navigate(target);});
+                card.addActionListener(e->{Path target=HOME.resolve(dir);try{Files.createDirectories(target);}catch(IOException ignored){}navigate(target);});
                 categories.add(card);
             }
-            JPanel storage=new JPanel(new BorderLayout(12,6));storage.setBackground(PANEL);
-            storage.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            storage.setToolTipText("Ouvrir le stockage interne et parcourir les dossiers");
-            storage.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(15,16,15,16)));
-            long total=HOME.toFile().getTotalSpace(),free=HOME.toFile().getUsableSpace(),used=Math.max(0,total-free);
-            JLabel storageTitle=new JLabel("Stockage interne");storageTitle.setForeground(TEXT);
-            JLabel storageValue=new JLabel(formatSize(used)+" utilisés  /  "+formatSize(total));
-            storageValue.setForeground(TEXT);
-            JProgressBar progress=new JProgressBar(0,100);progress.setValue(total<=0?0:(int)Math.min(100,used*100.0/total));
-            progress.setForeground(CYAN);progress.setBackground(PANEL2);progress.setStringPainted(true);progress.setString(progress.getValue()+" %");
-            JPanel storageText=new JPanel(new BorderLayout());storageText.setOpaque(false);storageText.add(storageTitle,BorderLayout.NORTH);storageText.add(storageValue,BorderLayout.SOUTH);
-            storage.add(storageText,BorderLayout.WEST);storage.add(progress,BorderLayout.CENTER);
-            MouseAdapter openInternalStorage=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){navigate(HOME);}};
-            storage.addMouseListener(openInternalStorage);storageText.addMouseListener(openInternalStorage);
-            storageTitle.addMouseListener(openInternalStorage);storageValue.addMouseListener(openInternalStorage);
-            progress.addMouseListener(openInternalStorage);
-            JButton browseInternal=button("Ouvrir le stockage interne");
-            browseInternal.addActionListener(e->{try{Files.createDirectories(HOME);navigate(HOME);}catch(Exception ex){error(ex);}});
-            storage.add(browseInternal,BorderLayout.SOUTH);
-            JPanel lower=new JPanel(new GridLayout(1,2,10,0));lower.setOpaque(false);
-            JPanel tools=new JPanel();tools.setLayout(new BoxLayout(tools,BoxLayout.Y_AXIS));tools.setBackground(PANEL2);tools.setBorder(new EmptyBorder(12,12,12,12));
-            JLabel toolsTitle=new JLabel("Accès rapide");toolsTitle.setForeground(CYAN);tools.add(toolsTitle);
-            addQuickLink(tools,"⌂  Dossier personnel",HOME);
-            addQuickLink(tools,"▣  Téléchargements",HOME.resolve("Downloads"));
-            addQuickLink(tools,"▤  Documents",HOME.resolve("Documents"));
-            addQuickLink(tools,"▧  Images",HOME.resolve("Pictures"));
-            addQuickLink(tools,"♫  Musique",HOME.resolve("Music"));
-            addQuickLink(tools,"▷  Vidéos",HOME.resolve("Videos"));
-            JButton trashLink=button("Corbeille");
-            trashLink.setHorizontalAlignment(SwingConstants.LEFT);
-            trashLink.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
-            ImageIcon trashIcon=loadDockEntryIcon("Corbeille","garbage");
-            if(trashIcon!=null)trashLink.setIcon(trashIcon);
-            trashLink.addActionListener(e->openTrash());
-            tools.add(trashLink);
-            JPanel bookmarks=new JPanel();bookmarks.setLayout(new BoxLayout(bookmarks,BoxLayout.Y_AXIS));bookmarks.setBackground(PANEL2);bookmarks.setBorder(new EmptyBorder(12,12,12,12));
-            JLabel bookmarksTitle=new JLabel("Favoris et emplacements");bookmarksTitle.setForeground(CYAN);bookmarks.add(bookmarksTitle);
-            addQuickLink(bookmarks,"Téléchargements",HOME.resolve("Downloads"));
-            addQuickLink(bookmarks,"Documents",HOME.resolve("Documents"));
-            addQuickLink(bookmarks,"Images",HOME.resolve("Pictures"));
-            addQuickLink(bookmarks,"Applications .MDC",APPS);
-            for(Path volume:mountedExternalRoots())addQuickLink(bookmarks,"Stockage externe : "+volume.getFileName(),volume);
+            page.add(categories);
+            page.add(Box.createVerticalStrut(14));
+
+            JPanel storageSection=new JPanel();
+            storageSection.setLayout(new BoxLayout(storageSection,BoxLayout.Y_AXIS));
+            storageSection.setOpaque(false);
+            storageSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+            storageSection.add(buildStorageCard(HOME,"Stockage interne",true));
+            for(Path volume:mountedExternalRoots())
+                storageSection.add(buildStorageCard(volume,"Stockage externe — "+volume.getFileName(),false));
+            page.add(storageSection);
+            page.add(Box.createVerticalStrut(14));
+
+            JPanel lower=new JPanel(new GridLayout(1,2,10,0));
+            lower.setOpaque(false);
+            lower.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JPanel toolsBody=new JPanel();
+            toolsBody.setLayout(new BoxLayout(toolsBody,BoxLayout.Y_AXIS));
+            toolsBody.setBackground(PANEL2);
+            toolsBody.setBorder(new EmptyBorder(8,10,10,10));
+            JButton network=button("⌁  Réseau et connexions");
+            network.setHorizontalAlignment(SwingConstants.LEFT);
+            network.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            network.addActionListener(e->openSettings());
+            toolsBody.add(network);
+            JButton recycle=button("♲  Corbeille");
+            recycle.setHorizontalAlignment(SwingConstants.LEFT);
+            recycle.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            recycle.addActionListener(e->openTrash());
+            toolsBody.add(recycle);
+            JPanel tools=collapsibleSection("Tools",toolsBody,true);
+
+            JPanel bookmarksBody=new JPanel();
+            bookmarksBody.setLayout(new BoxLayout(bookmarksBody,BoxLayout.Y_AXIS));
+            bookmarksBody.setBackground(PANEL2);
+            bookmarksBody.setBorder(new EmptyBorder(8,10,10,10));
+            addQuickLink(bookmarksBody,"Téléchargements",HOME.resolve("Downloads"));
+            addQuickLink(bookmarksBody,"Documents",HOME.resolve("Documents"));
+            addQuickLink(bookmarksBody,"Images",HOME.resolve("Pictures"));
+            addQuickLink(bookmarksBody,"Musique",HOME.resolve("Music"));
+            addQuickLink(bookmarksBody,"Vidéos",HOME.resolve("Videos"));
+            for(Path volume:mountedExternalRoots())
+                addQuickLink(bookmarksBody,"Stockage externe — "+volume.getFileName(),volume);
+            JPanel bookmarks=collapsibleSection("Bookmarks",bookmarksBody,true);
             lower.add(tools);lower.add(bookmarks);
-            page.add(categories,BorderLayout.NORTH);
-            JPanel body=new JPanel(new BorderLayout(0,10));body.setOpaque(false);body.add(storage,BorderLayout.NORTH);body.add(lower,BorderLayout.CENTER);
-            page.add(body,BorderLayout.CENTER);
+            page.add(lower);
             return page;
         }
+
+        private JPanel collapsibleSection(String title,JComponent content,boolean expanded){
+            JPanel section=new JPanel(new BorderLayout(0,4));
+            section.setBackground(PANEL2);
+            section.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,55),1,true),new EmptyBorder(7,8,7,8)));
+            JButton heading=new JButton((expanded?"▾  ":"▸  ")+title);
+            heading.setHorizontalAlignment(SwingConstants.LEFT);
+            heading.setForeground(CYAN);heading.setBackground(PANEL2);heading.setFocusPainted(false);
+            heading.setBorder(new EmptyBorder(5,4,5,4));
+            content.setVisible(expanded);
+            heading.addActionListener(e->{boolean visible=!content.isVisible();content.setVisible(visible);
+                heading.setText((visible?"▾  ":"▸  ")+title);section.revalidate();section.repaint();});
+            section.add(heading,BorderLayout.NORTH);
+            section.add(content,BorderLayout.CENTER);
+            return section;
+        }
+
+        private JPanel buildStorageCard(Path root,String title,boolean internal){
+            JPanel card=new JPanel(new BorderLayout(12,6));
+            card.setBackground(PANEL);
+            card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            card.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(12,14,12,14)));
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE,94));
+            card.setAlignmentX(Component.LEFT_ALIGNMENT);
+            long total=0,free=0;
+            try{FileStore store=Files.getFileStore(root);total=store.getTotalSpace();free=store.getUsableSpace();}
+            catch(IOException ignored){}
+            long used=Math.max(0,total-free);
+            JLabel icon=new JLabel(internal?"▣":"▤");
+            icon.setForeground(CYAN);icon.setFont(icon.getFont().deriveFont(Font.BOLD,25f));
+            JLabel name=new JLabel(title);name.setForeground(TEXT);name.setFont(name.getFont().deriveFont(Font.BOLD,13f));
+            JLabel amount=new JLabel(formatSize(used)+" / "+formatSize(total));
+            amount.setForeground(TEXT);
+            JPanel labels=new JPanel(new BorderLayout(0,5));labels.setOpaque(false);
+            labels.add(name,BorderLayout.NORTH);labels.add(amount,BorderLayout.SOUTH);
+            JProgressBar bar=new JProgressBar(0,100);
+            int percent=total<=0?0:(int)Math.min(100,used*100.0/total);
+            bar.setValue(percent);bar.setForeground(CYAN);bar.setBackground(PANEL2);
+            bar.setStringPainted(true);bar.setString(percent+" %");
+            card.add(icon,BorderLayout.WEST);card.add(labels,BorderLayout.CENTER);card.add(bar,BorderLayout.SOUTH);
+            MouseAdapter openVolume=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){navigate(root);}};
+            for(Component component:List.of(card,icon,labels,name,amount,bar))component.addMouseListener(openVolume);
+            card.setToolTipText("Ouvrir "+root);
+            return card;
+        }
+
         private void addQuickLink(JPanel panel,String label,Path target){
             JButton link=button(label);link.setHorizontalAlignment(SwingConstants.LEFT);link.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
             link.addActionListener(e->{try{if(target.startsWith(HOME)||target.startsWith(APPS))Files.createDirectories(target);}catch(Exception ignored){}navigate(target);});
