@@ -1909,7 +1909,15 @@ public final class GeniOSDesktop {
 
     private final class ExplorerPanel extends JPanel {
         private Path current;
+        private final Deque<Path> backHistory = new ArrayDeque<>();
+        private final Deque<Path> forwardHistory = new ArrayDeque<>();
+        private boolean historyNavigation = false;
+        private boolean showHiddenEntries = false;
+        private String sortMode = "Nom";
+        private Point selectionDragStart;
+        private boolean marqueeSelecting = false;
         private final JTextField location = new JTextField();
+        private final JPanel breadcrumbBar = new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));
         private final JTextField search = new JTextField();
         private final DefaultListModel<Path> model = new DefaultListModel<>();
         private final JList<Path> list = new JList<>(model);
@@ -1919,22 +1927,32 @@ public final class GeniOSDesktop {
         private final JScrollPane listScroll = new JScrollPane(list);
         private String searchQuery = "";
         private final JLabel status = new JLabel("Prêt");
-        private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste"});
+        private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste","Détails"});
         private final JComboBox<String> category = new JComboBox<>(new String[]{"Tous les fichiers","Dossiers","Documents","Images","Audio","Vidéos","Applications .MDC","Autres"});
         private final List<Path> allEntries = new ArrayList<>();
+        private final List<JButton> folderActionButtons = new ArrayList<>();
+        private JButton homeRefreshButton;
         ExplorerPanel(Path start) {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
             JPanel nav = new JPanel(new FlowLayout(FlowLayout.LEFT,4,0)); nav.setOpaque(false);
-            JButton back=button("←"), up=button("↑"), home=button("⌂ Interne"), external=button("▣ Externe"), refresh=button("↻");
-            nav.add(back);nav.add(up);nav.add(home);nav.add(external);nav.add(refresh);
+            JButton back=button("←"), forward=button("→"), up=button("↑"), home=button("⌂ Interne"), external=button("▣ Externe"), refresh=button("↻");
+            back.setToolTipText("Précédent");forward.setToolTipText("Suivant");up.setToolTipText("Dossier parent");refresh.setToolTipText("Actualiser");
+            nav.add(back);nav.add(forward);nav.add(up);nav.add(home);nav.add(external);nav.add(refresh);
             location.setText(start.toString()); location.setBackground(PANEL); location.setForeground(TEXT); location.setCaretColor(CYAN);
             search.setToolTipText("Rechercher dans ce dossier");
             search.setBackground(PANEL);search.setForeground(TEXT);search.setCaretColor(CYAN);
-            JPanel address=new JPanel(new BorderLayout(5,0));address.setOpaque(false);
+            JPanel address=new JPanel(new BorderLayout(5,3));address.setOpaque(false);
+            breadcrumbBar.setOpaque(false);
+            address.add(breadcrumbBar,BorderLayout.NORTH);
             address.add(location,BorderLayout.CENTER);address.add(search,BorderLayout.EAST);
             JPanel tools=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));tools.setOpaque(false);
             category.setToolTipText("Filtrer les fichiers par type");tools.add(category);tools.add(view);
+            JButton searchButton=button("⌕");searchButton.setToolTipText("Rechercher dans le dossier");
+            searchButton.addActionListener(e->{search.requestFocusInWindow();search.selectAll();});
+            JButton moreButton=button("⋮");moreButton.setToolTipText("Plus d’options");
+            moreButton.addActionListener(e->showExplorerMenu(moreButton));
+            tools.add(searchButton);tools.add(moreButton);
             top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(tools,BorderLayout.EAST);
             add(top,BorderLayout.NORTH);
             list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
@@ -1942,6 +1960,7 @@ public final class GeniOSDesktop {
             // scrollbar and keyboard when the folder contains more than 16 items.
             list.setLayoutOrientation(JList.HORIZONTAL_WRAP);list.setVisibleRowCount(4);
             list.setFixedCellWidth(132);list.setFixedCellHeight(106);
+            list.setDragEnabled(true);
             list.setFocusable(true);
             listScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
             listScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -2020,11 +2039,27 @@ public final class GeniOSDesktop {
             explorerSplit.setBorder(null);
             explorerSplit.setOpaque(false);
             add(explorerSplit,BorderLayout.CENTER);
-            JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
+            JPanel bottom = new JPanel(new BorderLayout(8,0));bottom.setOpaque(false);
+            JPanel fileActions=new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));fileActions.setOpaque(false);
             JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), cut=button("Couper"), paste=button("Coller"), open=button("Ouvrir"), properties=button("Propriétés"), selectAll=button("Tout sélectionner");
-            for(JButton b:List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll))bottom.add(b);
-            bottom.add(status); add(bottom,BorderLayout.SOUTH);
-            back.addActionListener(e->navigate(current==null?HOME:current.getParent()));up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
+            folderActionButtons.addAll(List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll));
+            for(JButton b:folderActionButtons)fileActions.add(b);
+            homeRefreshButton=button("↻");
+            homeRefreshButton.setFont(homeRefreshButton.getFont().deriveFont(Font.BOLD,20f));
+            homeRefreshButton.setToolTipText("Actualiser l’accueil et les stockages");
+            homeRefreshButton.addActionListener(e->refreshHomeDashboard());
+            JPanel rightActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,4,0));rightActions.setOpaque(false);
+            JButton addButton=button("+");
+            addButton.setFont(addButton.getFont().deriveFont(Font.BOLD,20f));
+            addButton.setToolTipText("Créer un dossier ou un fichier");
+            addButton.addActionListener(e->showCreateMenu(addButton));
+            folderActionButtons.add(addButton);
+            rightActions.add(addButton);rightActions.add(homeRefreshButton);
+            bottom.add(fileActions,BorderLayout.WEST);bottom.add(status,BorderLayout.CENTER);bottom.add(rightActions,BorderLayout.EAST);
+            add(bottom,BorderLayout.SOUTH);
+            back.addActionListener(e->navigateHistory(false));
+            forward.addActionListener(e->navigateHistory(true));
+            up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
             home.addActionListener(e->navigate(HOME));
             external.addActionListener(e->showExternalVolumes(external,this::navigate));
             refresh.addActionListener(e->refresh());
@@ -2042,8 +2077,26 @@ public final class GeniOSDesktop {
             selectAll.addActionListener(e->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
             list.addMouseListener(new MouseAdapter(){
                 public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();}
-                public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}
-                public void mouseReleased(MouseEvent e){if(SwingUtilities.isRightMouseButton(e) && !e.isPopupTrigger()){} }
+                public void mousePressed(MouseEvent e){
+                    if(SwingUtilities.isRightMouseButton(e)){context(e.getX(),e.getY());return;}
+                    if(SwingUtilities.isLeftMouseButton(e)){
+                        int row=list.locationToIndex(e.getPoint());
+                        boolean onItem=row>=0&&list.getCellBounds(row,row)!=null&&list.getCellBounds(row,row).contains(e.getPoint());
+                        if(!onItem){selectionDragStart=e.getPoint();marqueeSelecting=true;list.clearSelection();}
+                        else marqueeSelecting=false;
+                    }
+                }
+                public void mouseDragged(MouseEvent e){
+                    if(!marqueeSelecting||selectionDragStart==null)return;
+                    Rectangle area=new Rectangle(selectionDragStart);
+                    area.add(e.getPoint());
+                    list.clearSelection();
+                    for(int i=0;i<model.size();i++){
+                        Rectangle cell=list.getCellBounds(i,i);
+                        if(cell!=null&&area.intersects(cell))list.addSelectionInterval(i,i);
+                    }
+                }
+                public void mouseReleased(MouseEvent e){marqueeSelecting=false;selectionDragStart=null;}
             });
             list.setTransferHandler(new TransferHandler(){
                 @Override public boolean canImport(TransferSupport support){
@@ -2076,7 +2129,7 @@ public final class GeniOSDesktop {
                             if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
                             if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))
                                 throw new IOException("Un élément existe déjà : "+target.getFileName());
-                            if(move)Files.move(source,target);else copyTree(source,target);
+                            if(move)movePath(source,target);else copyTree(source,target);
                         }
                         refresh();
                         return true;
@@ -2097,26 +2150,18 @@ public final class GeniOSDesktop {
                     };
                 }
             });
-            list.addMouseMotionListener(new MouseMotionAdapter(){
-                @Override public void mouseDragged(MouseEvent e){
-                    if((e.getModifiersEx()&InputEvent.BUTTON1_DOWN_MASK)!=0)
-                        list.getTransferHandler().exportAsDrag(list,e,TransferHandler.COPY_OR_MOVE);
-                }
-            });
+            // Native Swing drag support is enabled on the JList; empty-space drags
+            // are reserved for rectangular multi-selection above.
             view.addActionListener(e->{
-                boolean icons=view.getSelectedIndex()==0;
+                int mode=view.getSelectedIndex();
+                boolean icons=mode==0, details=mode==2;
                 list.setLayoutOrientation(icons?JList.HORIZONTAL_WRAP:JList.VERTICAL);
-                list.setVisibleRowCount(icons?0:-1);
                 list.setVisibleRowCount(icons?4:-1);
-                list.setFixedCellWidth(icons?132:-1);list.setFixedCellHeight(icons?106:34);
-                list.setCellRenderer(icons?iconRenderer():listRenderer());
+                list.setFixedCellWidth(icons?132:-1);
+                list.setFixedCellHeight(icons?106:details?42:34);
+                list.setCellRenderer(icons?iconRenderer():details?detailsRenderer():listRenderer());
             });
             category.addActionListener(e->applyCategory());
-            JButton addButton=button("+");
-            addButton.setFont(addButton.getFont().deriveFont(Font.BOLD,20f));
-            addButton.setToolTipText("Créer un élément");
-            addButton.addActionListener(e->showCreateMenu(addButton));
-            bottom.add(addButton);
             bindListShortcut("ctrl shift N","new-folder",()->createEntry(true));
             bindListShortcut("ctrl C","copy-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;});
             bindListShortcut("ctrl X","cut-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;});
@@ -2126,6 +2171,7 @@ public final class GeniOSDesktop {
             bindListShortcut("DELETE","delete",this::deleteSelected);
             bindListShortcut("shift DELETE","permanent-delete",this::deletePermanentlySelected);
             bindListShortcut("F5","refresh",this::refresh);
+            bindListShortcut("ctrl shift H","toggle-hidden",()->{showHiddenEntries=!showHiddenEntries;refresh();});
             bindListShortcut("ctrl N","new-window",()->openExplorer(current));
             bindListShortcut("ctrl alt N","new-file",()->createEntry(false));
             bindListShortcut("ctrl F","find",()->{search.requestFocusInWindow();search.selectAll();});
@@ -2142,68 +2188,144 @@ public final class GeniOSDesktop {
             navigate(start);
         }
         private JPanel buildHomeDashboard(){
-            JPanel page=new JPanel(new BorderLayout(10,12));page.setOpaque(false);
-            JPanel categories=new JPanel(new GridLayout(1,5,8,8));categories.setOpaque(false);
-            String[] names={"Images","Musique","Vidéos","Documents","Applications .MDC"};
-            String[] dirs={"Pictures","Music","Videos","Documents","Applications"};
-            String[] glyphs={"▧","♫","▷","▤","◇"};
+            JPanel page=new JPanel();
+            page.setLayout(new BoxLayout(page,BoxLayout.Y_AXIS));
+            page.setOpaque(false);
+            page.setBorder(new EmptyBorder(4,4,12,4));
+
+            // Four user media categories only: Android/APK applications are deliberately excluded.
+            JPanel categories=new JPanel(new GridLayout(1,4,9,9));
+            categories.setOpaque(false);
+            categories.setAlignmentX(Component.LEFT_ALIGNMENT);
+            String[] names={"Images","Musique","Vidéos","Documents"};
+            String[] dirs={"Pictures","Music","Videos","Documents"};
+            String[] glyphs={"▧","♫","▷","▤"};
             for(int i=0;i<names.length;i++){
-                final String label=names[i];final String dir=dirs[i];
-                JButton card=new JButton("<html><div style='font-size:28px;color:#38bdf8'>"+glyphs[i]+"</div><div>"+label+"</div><div style='font-size:11px;color:#a5b4fc'>"+countCategory(label)+" éléments</div></html>");
-                card.setPreferredSize(new Dimension(125,104));card.setVerticalTextPosition(SwingConstants.BOTTOM);
+                final String label=names[i], dir=dirs[i];
+                JButton card=new JButton("<html><div style='font-size:27px;color:#38bdf8'>"+glyphs[i]
+                        +"</div><div>"+label+"</div><div style='font-size:11px;color:#a5b4fc'>"
+                        +countCategory(label)+" éléments</div></html>");
+                card.setPreferredSize(new Dimension(125,98));
                 card.setBackground(PANEL2);card.setForeground(TEXT);card.setFocusPainted(false);
                 card.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(8,5,8,5)));
-                card.addActionListener(e->{Path target=label.equals("Applications .MDC")?APPS:HOME.resolve(dir);try{Files.createDirectories(target);}catch(IOException ignored){}navigate(target);});
+                card.addActionListener(e->{Path target=HOME.resolve(dir);try{Files.createDirectories(target);}catch(IOException ignored){}navigate(target);});
                 categories.add(card);
             }
-            JPanel storage=new JPanel(new BorderLayout(12,6));storage.setBackground(PANEL);
-            storage.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            storage.setToolTipText("Ouvrir le stockage interne et parcourir les dossiers");
-            storage.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(15,16,15,16)));
-            long total=HOME.toFile().getTotalSpace(),free=HOME.toFile().getUsableSpace(),used=Math.max(0,total-free);
-            JLabel storageTitle=new JLabel("Stockage interne");storageTitle.setForeground(TEXT);
-            JLabel storageValue=new JLabel(formatSize(used)+" utilisés  /  "+formatSize(total));
-            storageValue.setForeground(TEXT);
-            JProgressBar progress=new JProgressBar(0,100);progress.setValue(total<=0?0:(int)Math.min(100,used*100.0/total));
-            progress.setForeground(CYAN);progress.setBackground(PANEL2);progress.setStringPainted(true);progress.setString(progress.getValue()+" %");
-            JPanel storageText=new JPanel(new BorderLayout());storageText.setOpaque(false);storageText.add(storageTitle,BorderLayout.NORTH);storageText.add(storageValue,BorderLayout.SOUTH);
-            storage.add(storageText,BorderLayout.WEST);storage.add(progress,BorderLayout.CENTER);
-            MouseAdapter openInternalStorage=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){navigate(HOME);}};
-            storage.addMouseListener(openInternalStorage);storageText.addMouseListener(openInternalStorage);
-            storageTitle.addMouseListener(openInternalStorage);storageValue.addMouseListener(openInternalStorage);
-            progress.addMouseListener(openInternalStorage);
-            JButton browseInternal=button("Ouvrir le stockage interne");
-            browseInternal.addActionListener(e->{try{Files.createDirectories(HOME);navigate(HOME);}catch(Exception ex){error(ex);}});
-            storage.add(browseInternal,BorderLayout.SOUTH);
-            JPanel lower=new JPanel(new GridLayout(1,2,10,0));lower.setOpaque(false);
-            JPanel tools=new JPanel();tools.setLayout(new BoxLayout(tools,BoxLayout.Y_AXIS));tools.setBackground(PANEL2);tools.setBorder(new EmptyBorder(12,12,12,12));
-            JLabel toolsTitle=new JLabel("Accès rapide");toolsTitle.setForeground(CYAN);tools.add(toolsTitle);
-            addQuickLink(tools,"⌂  Dossier personnel",HOME);
-            addQuickLink(tools,"▣  Téléchargements",HOME.resolve("Downloads"));
-            addQuickLink(tools,"▤  Documents",HOME.resolve("Documents"));
-            addQuickLink(tools,"▧  Images",HOME.resolve("Pictures"));
-            addQuickLink(tools,"♫  Musique",HOME.resolve("Music"));
-            addQuickLink(tools,"▷  Vidéos",HOME.resolve("Videos"));
-            JButton trashLink=button("Corbeille");
-            trashLink.setHorizontalAlignment(SwingConstants.LEFT);
-            trashLink.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
-            ImageIcon trashIcon=loadDockEntryIcon("Corbeille","garbage");
-            if(trashIcon!=null)trashLink.setIcon(trashIcon);
-            trashLink.addActionListener(e->openTrash());
-            tools.add(trashLink);
-            JPanel bookmarks=new JPanel();bookmarks.setLayout(new BoxLayout(bookmarks,BoxLayout.Y_AXIS));bookmarks.setBackground(PANEL2);bookmarks.setBorder(new EmptyBorder(12,12,12,12));
-            JLabel bookmarksTitle=new JLabel("Favoris et emplacements");bookmarksTitle.setForeground(CYAN);bookmarks.add(bookmarksTitle);
-            addQuickLink(bookmarks,"Téléchargements",HOME.resolve("Downloads"));
-            addQuickLink(bookmarks,"Documents",HOME.resolve("Documents"));
-            addQuickLink(bookmarks,"Images",HOME.resolve("Pictures"));
-            addQuickLink(bookmarks,"Applications .MDC",APPS);
-            for(Path volume:mountedExternalRoots())addQuickLink(bookmarks,"Stockage externe : "+volume.getFileName(),volume);
+            page.add(categories);
+            page.add(Box.createVerticalStrut(14));
+
+            JPanel storageSection=new JPanel();
+            storageSection.setLayout(new BoxLayout(storageSection,BoxLayout.Y_AXIS));
+            storageSection.setOpaque(false);
+            storageSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+            storageSection.add(buildStorageCard(HOME,"Stockage interne",true));
+            for(Path volume:mountedExternalRoots())
+                storageSection.add(buildStorageCard(volume,"Stockage externe — "+volume.getFileName(),false));
+            page.add(storageSection);
+            page.add(Box.createVerticalStrut(14));
+
+            JPanel lower=new JPanel(new GridLayout(1,2,10,0));
+            lower.setOpaque(false);
+            lower.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JPanel toolsBody=new JPanel();
+            toolsBody.setLayout(new BoxLayout(toolsBody,BoxLayout.Y_AXIS));
+            toolsBody.setBackground(PANEL2);
+            toolsBody.setBorder(new EmptyBorder(8,10,10,10));
+            JButton network=button("⌁  Réseau et connexions");
+            network.setHorizontalAlignment(SwingConstants.LEFT);
+            network.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            network.addActionListener(e->openSettings());
+            toolsBody.add(network);
+            JButton sendFiles=button("⇧  Send Files");
+            sendFiles.setHorizontalAlignment(SwingConstants.LEFT);
+            sendFiles.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            sendFiles.addActionListener(e->openSendFiles());
+            toolsBody.add(sendFiles);
+            JButton recycle=button("♲  Corbeille");
+            recycle.setHorizontalAlignment(SwingConstants.LEFT);
+            recycle.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            recycle.addActionListener(e->openTrash());
+            toolsBody.add(recycle);
+            JPanel tools=collapsibleSection("Tools",toolsBody,true);
+
+            JPanel bookmarksBody=new JPanel();
+            bookmarksBody.setLayout(new BoxLayout(bookmarksBody,BoxLayout.Y_AXIS));
+            bookmarksBody.setBackground(PANEL2);
+            bookmarksBody.setBorder(new EmptyBorder(8,10,10,10));
+            addQuickLink(bookmarksBody,"Téléchargements",HOME.resolve("Downloads"));
+            addQuickLink(bookmarksBody,"Documents",HOME.resolve("Documents"));
+            addQuickLink(bookmarksBody,"Images",HOME.resolve("Pictures"));
+            addQuickLink(bookmarksBody,"Musique",HOME.resolve("Music"));
+            addQuickLink(bookmarksBody,"Vidéos",HOME.resolve("Videos"));
+            List<Path> savedBookmarks=loadBookmarks();
+            if(savedBookmarks.isEmpty()){
+                for(Path target:List.of(HOME.resolve("Downloads"),HOME.resolve("Documents"),HOME.resolve("Pictures"),HOME.resolve("Music"),HOME.resolve("Videos")))
+                    addQuickLink(bookmarksBody,target.getFileName().toString(),target);
+            }else{
+                for(Path target:savedBookmarks)addQuickLink(bookmarksBody,target.getFileName().toString(),target);
+            }
+            for(Path volume:mountedExternalRoots())
+                addQuickLink(bookmarksBody,"Stockage externe — "+volume.getFileName(),volume);
+            JPanel bookmarks=collapsibleSection("Bookmarks",bookmarksBody,true);
             lower.add(tools);lower.add(bookmarks);
-            page.add(categories,BorderLayout.NORTH);
-            JPanel body=new JPanel(new BorderLayout(0,10));body.setOpaque(false);body.add(storage,BorderLayout.NORTH);body.add(lower,BorderLayout.CENTER);
-            page.add(body,BorderLayout.CENTER);
+            page.add(lower);
             return page;
         }
+
+        private JPanel collapsibleSection(String title,JComponent content,boolean expanded){
+            JPanel section=new JPanel(new BorderLayout(0,4));
+            section.setBackground(PANEL2);
+            section.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,55),1,true),new EmptyBorder(7,8,7,8)));
+            JButton heading=new JButton((expanded?"▾  ":"▸  ")+title);
+            heading.setHorizontalAlignment(SwingConstants.LEFT);
+            heading.setForeground(CYAN);heading.setBackground(PANEL2);heading.setFocusPainted(false);
+            heading.setBorder(new EmptyBorder(5,4,5,4));
+            content.setVisible(expanded);
+            heading.addActionListener(e->{boolean visible=!content.isVisible();content.setVisible(visible);
+                heading.setText((visible?"▾  ":"▸  ")+title);section.revalidate();section.repaint();});
+            section.add(heading,BorderLayout.NORTH);
+            section.add(content,BorderLayout.CENTER);
+            return section;
+        }
+
+        private JPanel buildStorageCard(Path root,String title,boolean internal){
+            JPanel card=new JPanel(new BorderLayout(12,6));
+            card.setBackground(PANEL);
+            card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            card.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,65),1,true),new EmptyBorder(12,14,12,14)));
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE,94));
+            card.setAlignmentX(Component.LEFT_ALIGNMENT);
+            long total=0,free=0;
+            try{FileStore store=Files.getFileStore(root);total=store.getTotalSpace();free=store.getUsableSpace();}
+            catch(IOException ignored){}
+            long used=Math.max(0,total-free);
+            JLabel icon=new JLabel(internal?"▣":"▤");
+            icon.setForeground(CYAN);icon.setFont(icon.getFont().deriveFont(Font.BOLD,25f));
+            JLabel name=new JLabel(title);name.setForeground(TEXT);name.setFont(name.getFont().deriveFont(Font.BOLD,13f));
+            JLabel amount=new JLabel(formatSize(used)+" / "+formatSize(total));
+            amount.setForeground(TEXT);
+            JPanel labels=new JPanel(new BorderLayout(0,5));labels.setOpaque(false);
+            labels.add(name,BorderLayout.NORTH);labels.add(amount,BorderLayout.SOUTH);
+            JProgressBar bar=new JProgressBar(0,100);
+            int percent=total<=0?0:(int)Math.min(100,used*100.0/total);
+            bar.setValue(percent);bar.setForeground(CYAN);bar.setBackground(PANEL2);
+            bar.setStringPainted(true);bar.setString(percent+" %");
+            card.add(icon,BorderLayout.WEST);card.add(labels,BorderLayout.CENTER);card.add(bar,BorderLayout.SOUTH);
+            MouseAdapter openVolume=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){navigate(root);}};
+            for(Component component:List.of(card,icon,labels,name,amount,bar))component.addMouseListener(openVolume);
+            card.setToolTipText("Ouvrir "+root);
+            return card;
+        }
+
+        private void refreshHomeDashboard(){
+            try{Files.createDirectories(HOME.resolve("Downloads"));}catch(Exception ignored){}
+            if(centerCards.getComponentCount()>0)centerCards.remove(0);
+            centerCards.add(buildHomeDashboard(),"home");
+            centerCards.revalidate();centerCards.repaint();
+            if(current!=null&&current.equals(HOME))centerLayout.show(centerCards,"home");
+            status.setText("Accueil actualisé — stockages et compteurs mis à jour");
+        }
+
         private void addQuickLink(JPanel panel,String label,Path target){
             JButton link=button(label);link.setHorizontalAlignment(SwingConstants.LEFT);link.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
             link.addActionListener(e->{try{if(target.startsWith(HOME)||target.startsWith(APPS))Files.createDirectories(target);}catch(Exception ignored){}navigate(target);});
@@ -2212,18 +2334,29 @@ public final class GeniOSDesktop {
         private long countCategory(String label){
             String pattern=switch(label){case "Images"->"(?i).*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$";case "Musique"->"(?i).*\\.(mp3|wav|flac|ogg|m4a|aac)$";case "Vidéos"->"(?i).*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$";case "Documents"->"(?i).*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$";default->"(?i).*\\.mdc$";};
             Path base=label.equals("Applications .MDC")?APPS:HOME; if(!Files.isDirectory(base))return 0;
-            try(java.util.stream.Stream<Path> stream=Files.walk(base,4)){return stream.filter(Files::isRegularFile).filter(p->p.getFileName().toString().matches(pattern)).limit(10001).count();}
+            try(java.util.stream.Stream<Path> stream=Files.walk(base,4)){return stream.filter(GeniOSDesktop.this::isUserVisibleEntry).filter(Files::isRegularFile).filter(p->p.getFileName().toString().matches(pattern)).limit(10001).count();}
             catch(Exception ex){return 0;}
         }
         private ListCellRenderer<? super Path> iconRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
                 super.getListCellRendererComponent(l,v,i,s,f);Path p=(Path)v;
-                setText("<html><div style='text-align:center;width:112px'>"+p.getFileName()+"</div></html>");
+                String badge=folderBadge(p);
+                setText("<html><div style='text-align:center;width:112px'>"+(badge.isEmpty()?"":badge+"<br>")
+                        +p.getFileName()+"</div></html>");
                 setIcon(loadFileIcon(p,44));
                 setHorizontalAlignment(SwingConstants.CENTER);setVerticalAlignment(SwingConstants.CENTER);
                 setBackground(s?new Color(2,132,199,120):PANEL);setForeground(TEXT);
                 setBorder(new CompoundBorder(new LineBorder(s?CYAN:new Color(56,189,248,35),1,true),new EmptyBorder(8,5,8,5)));return this;
             }};
+        }
+        private String folderBadge(Path path){
+            if(!Files.isDirectory(path))return "";
+            String name=path.getFileName().toString().toLowerCase(Locale.ROOT);
+            if(name.equals("android"))return "⚙";
+            if(name.equals("dcim")||name.equals("camera")||name.equals("pictures"))return "📷";
+            if(name.equals("download")||name.equals("downloads"))return "⬇";
+            if(name.equals("backups")||name.equals("backup"))return "▣";
+            return "";
         }
         private ListCellRenderer<? super Path> listRenderer(){
             return new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean s,boolean f){
@@ -2249,9 +2382,75 @@ public final class GeniOSDesktop {
             input.put(key,name);
             getActionMap().put(name,new AbstractAction(){public void actionPerformed(ActionEvent e){action.run();}});
         }
-        private void navigate(Path p){if(p==null)return;try{Path q=p.toRealPath();if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}current=q;location.setText(q.toString());refresh();centerLayout.show(centerCards,q.equals(HOME)?"home":"files");}catch(Exception ex){status.setText(ex.getMessage());}}
-        private void refresh(){allEntries.clear();try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){for(Path p:ds)if(isUserVisibleEntry(p))allEntries.add(p);allEntries.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)));applyCategory();}catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}}
-        private void applyCategory(){model.clear();String c=(String)category.getSelectedItem();for(Path p:allEntries){if(matchesCategory(p,c)&&(searchQuery.isEmpty()||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))model.addElement(p);}status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));}
+        private void navigate(Path p){
+            if(p==null)return;
+            try{
+                Path q=p.toRealPath();
+                if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}
+                if(current!=null&&!current.equals(q)&&!historyNavigation){backHistory.push(current);forwardHistory.clear();}
+                current=q;location.setText(q.toString());updateBreadcrumbs();refresh();
+                boolean homePage=q.equals(HOME);
+                for(JButton action:folderActionButtons)action.setVisible(!homePage);
+                homeRefreshButton.setVisible(homePage);
+                centerLayout.show(centerCards,homePage?"home":"files");
+            }catch(Exception ex){status.setText(ex.getMessage());}
+        }
+        private void navigateHistory(boolean forward){
+            Deque<Path> source=forward?forwardHistory:backHistory;
+            Deque<Path> destination=forward?backHistory:forwardHistory;
+            if(source.isEmpty())return;
+            Path target=source.pop();
+            if(current!=null)destination.push(current);
+            historyNavigation=true;
+            try{navigate(target);}finally{historyNavigation=false;}
+        }
+        private void updateBreadcrumbs(){
+            breadcrumbBar.removeAll();
+            Path base=HOME;
+            if(current.startsWith(APPS))base=APPS;
+            else if(!current.startsWith(HOME)){
+                for(Path volume:mountedExternalRoots())if(current.startsWith(volume)){base=volume;break;}
+            }
+            final Path breadcrumbRoot=base;
+            Path cursor=breadcrumbRoot;
+            JButton rootButton=button(breadcrumbRoot.equals(HOME)?"⌂ Interne":breadcrumbRoot.getFileName().toString());
+            rootButton.setMargin(new Insets(2,5,2,5));
+            rootButton.addActionListener(e->navigate(breadcrumbRoot));
+            breadcrumbBar.add(rootButton);
+            Path relative=breadcrumbRoot.relativize(current);
+            for(Path part:relative){
+                cursor=cursor.resolve(part);
+                Path destination=cursor;
+                JButton crumb=button(part.toString());
+                crumb.setMargin(new Insets(2,5,2,5));
+                crumb.addActionListener(e->navigate(destination));
+                breadcrumbBar.add(new JLabel("›"));breadcrumbBar.add(crumb);
+            }
+            breadcrumbBar.revalidate();breadcrumbBar.repaint();
+        }
+        private void refresh(){
+            allEntries.clear();
+            try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){
+                for(Path p:ds)if(!isSystemEntryName(p.getFileName().toString())
+                        &&(showHiddenEntries||isUserVisibleEntry(p)))allEntries.add(p);
+                applyCategory();
+            }catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}
+        }
+        private void applyCategory(){
+            model.clear();String c=(String)category.getSelectedItem();
+            List<Path> filtered=new ArrayList<>();
+            for(Path p:allEntries)if(matchesCategory(p,c)&&(searchQuery.isEmpty()
+                    ||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))filtered.add(p);
+            Comparator<Path> comparator=switch(sortMode){
+                case "Taille" -> Comparator.<Path>comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}});
+                case "Date" -> Comparator.<Path>comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed();
+                case "Type" -> Comparator.<Path,String>comparing(p->{String n=p.getFileName().toString();int dot=n.lastIndexOf('.');return Files.isDirectory(p)?"":dot<0?"":n.substring(dot+1).toLowerCase(Locale.ROOT);});
+                default -> Comparator.<Path,String>comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
+            };
+            filtered.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(comparator));
+            for(Path p:filtered)model.addElement(p);
+            status.setText(model.size()+" élément(s) — "+current+"  |  "+storageSummary(current));
+        }
         private boolean matchesCategory(Path p,String c){if(c==null||c.equals("Tous les fichiers"))return true;if(c.equals("Dossiers"))return Files.isDirectory(p);if(Files.isDirectory(p))return false;String n=p.getFileName().toString().toLowerCase(Locale.ROOT);if(c.equals("Documents"))return n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx)$");if(c.equals("Images"))return n.matches(".*\\.(png|jpg|jpeg|gif|bmp|webp|svg)$");if(c.equals("Audio"))return n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|aiff|au)$");if(c.equals("Vidéos"))return n.matches(".*\\.(mp4|mkv|webm|avi|mov|mpeg|mpg)$");if(c.equals("Applications .MDC"))return n.endsWith(".mdc");return !n.matches(".*\\.(pdf|txt|md|doc|docx|odt|rtf|csv|xls|xlsx|ppt|pptx|png|jpg|jpeg|gif|bmp|webp|svg|mp3|wav|flac|ogg|m4a|aac|aiff|au|mp4|mkv|webm|avi|mov|mpeg|mpg|mdc)$");}
         private Path selected(){return list.getSelectedValue();}
         private void createEntry(boolean dir){String name=JOptionPane.showInputDialog(this,dir?"Nom du dossier :":"Nom du fichier :");if(name==null||name.isBlank())return;try{Path target=current.resolve(name).normalize();if(!target.getParent().equals(current))throw new IOException("Nom invalide");if(dir)Files.createDirectory(target);else Files.createFile(target);refresh();}catch(Exception ex){error(ex);}}
@@ -2283,10 +2482,28 @@ public final class GeniOSDesktop {
                 BasicFileAttributes a=Files.readAttributes(p,BasicFileAttributes.class);
                 String type=Files.isDirectory(p)?"Dossier":"Fichier";
                 String size=Files.isDirectory(p)?"—":formatSize(a.size());
+                String permissions="Indisponibles";
+                try{permissions=Files.getPosixFilePermissions(p).toString();}
+                catch(UnsupportedOperationException ignored){}
                 String details="Nom : "+p.getFileName()+"\\nType : "+type+"\\nTaille : "+size
-                        +"\\nModifié : "+a.lastModifiedTime()+"\\nEmplacement : "+p;
+                        +"\\nModifié : "+a.lastModifiedTime()+"\\nPermissions : "+permissions
+                        +"\\nEmplacement : "+p;
                 JOptionPane.showMessageDialog(this,details,"Propriétés",JOptionPane.INFORMATION_MESSAGE);
             }catch(Exception ex){error(ex);}
+        }
+        private void movePath(Path source,Path target)throws IOException{
+            try{Files.move(source,target);}
+            catch(IOException moveError){
+                if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw moveError;
+                try{
+                    copyTree(source,target);
+                    deleteTree(source);
+                }catch(IOException copyError){
+                    try{deleteTree(target);}catch(IOException cleanup){copyError.addSuppressed(cleanup);}
+                    copyError.addSuppressed(moveError);
+                    throw copyError;
+                }
+            }
         }
         private void paste(){
             if(clipboardPaths.isEmpty())return;
@@ -2298,59 +2515,281 @@ public final class GeniOSDesktop {
                     if(!safePath(source))throw new IOException("Copie refusée : un élément pointe hors des dossiers autorisés.");
                     Path target=destination.resolve(source.getFileName()).normalize();
                     if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
-                    if(Files.isSymbolicLink(target))throw new IOException("Écrasement d'un lien symbolique interdit.");
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément existe déjà : "+target.getFileName());
                     if(source.equals(target))continue;
-                    if(clipboardCut)Files.move(source,target);else copyTree(source,target);
+                    if(clipboardCut)movePath(source,target);else copyTree(source,target);
                 }
                 clipboardPaths.clear();refresh();
             }catch(Exception ex){error(ex);}
         }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
+        private void showExplorerMenu(Component anchor){
+            JPopupMenu menu=new JPopupMenu();
+            JMenuItem refreshItem=new JMenuItem("Actualiser");refreshItem.addActionListener(e->refresh());menu.add(refreshItem);
+            JMenu sort=new JMenu("Trier par");
+            for(String key:List.of("Nom","Taille","Date","Type")){
+                JMenuItem item=new JMenuItem(key);item.addActionListener(e->{sortMode=key;applyCategory();});sort.add(item);
+            }
+            menu.add(sort);
+            JMenu display=new JMenu("Affichage");
+            for(String label:List.of("Icônes","Liste","Détails")){
+                JMenuItem item=new JMenuItem(label);item.addActionListener(e->view.setSelectedItem(label));display.add(item);
+            }
+            menu.add(display);
+            JCheckBoxMenuItem hidden=new JCheckBoxMenuItem("Afficher les fichiers cachés",showHiddenEntries);
+            hidden.addActionListener(e->{showHiddenEntries=hidden.isSelected();refresh();});menu.add(hidden);
+            JMenuItem addBookmark=new JMenuItem("Ajouter le dossier aux favoris");
+            addBookmark.addActionListener(e->addBookmark(current));menu.add(addBookmark);
+            menu.show(anchor,0,anchor.getHeight());
+        }
+
         private void context(int x,int y){
             int row=list.locationToIndex(new Point(x,y));
-            if(row>=0 && list.getCellBounds(row,row)!=null && list.getCellBounds(row,row).contains(x,y)
-                    && !list.isSelectedIndex(row)) list.setSelectedIndex(row);
+            boolean onItem=row>=0&&list.getCellBounds(row,row)!=null&&list.getCellBounds(row,row).contains(x,y);
+            if(onItem&&!list.isSelectedIndex(row))list.setSelectedIndex(row);
+            else if(!onItem)list.clearSelection();
+            boolean hasSelection=!list.isSelectionEmpty();
             JPopupMenu m=new JPopupMenu();
+
             JMenuItem newFolder=new JMenuItem("Nouveau dossier");
             newFolder.addActionListener(e->createEntry(true));
-            JMenuItem newFile=new JMenuItem("Nouveau fichier");
+            JMenuItem newFile=new JMenuItem("Nouveau fichier texte");
             newFile.addActionListener(e->createEntry(false));
             m.add(newFolder);m.add(newFile);m.addSeparator();
-            if(isInsideTrash(current)){
-                JMenuItem restore=new JMenuItem("Restaurer");
-                restore.setEnabled(!list.isSelectionEmpty());
-                restore.addActionListener(e->restoreSelected());
-                m.add(restore);
-                JMenuItem empty=new JMenuItem("Vider la corbeille");
-                empty.addActionListener(e->{emptyTrash();refresh();});
-                m.add(empty);
-                m.addSeparator();
+
+            JMenu sort=new JMenu("Trier par");
+            for(String key:List.of("Nom","Taille","Date","Type")){
+                JMenuItem item=new JMenuItem(key);
+                item.addActionListener(e->{sortMode=key;applyCategory();});
+                sort.add(item);
             }
-            for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés",
+            JMenu display=new JMenu("Affichage");
+            for(String label:List.of("Icônes","Liste","Détails")){
+                JMenuItem item=new JMenuItem(label);
+                item.addActionListener(e->{
+                    if("Détails".equals(label)){view.setSelectedItem("Détails");list.setLayoutOrientation(JList.VERTICAL);list.setVisibleRowCount(-1);list.setFixedCellWidth(-1);list.setFixedCellHeight(42);list.setCellRenderer(detailsRenderer());}
+                    else view.setSelectedItem(label);
+                });
+                display.add(item);
+            }
+            m.add(sort);m.add(display);
+            JCheckBoxMenuItem hidden=new JCheckBoxMenuItem("Afficher les fichiers cachés",showHiddenEntries);
+            hidden.addActionListener(e->{showHiddenEntries=hidden.isSelected();refresh();});
+            m.add(hidden);
+            JMenuItem refreshItem=new JMenuItem("Actualiser");
+            refreshItem.addActionListener(e->refresh());m.add(refreshItem);
+            JMenuItem parent=new JMenuItem("Dossier parent");
+            parent.addActionListener(e->navigate(current.getParent()));m.add(parent);
+            m.addSeparator();
+
+            JMenuItem open=new JMenuItem("Ouvrir");
+            open.setEnabled(hasSelection);open.addActionListener(e->openSelected());m.add(open);
+            JMenuItem openWith=new JMenuItem("Ouvrir avec…");
+            openWith.setEnabled(hasSelection&&list.getSelectedValuesList().size()==1&&!Files.isDirectory(selected()));
+            openWith.addActionListener(e->openWithSelected());m.add(openWith);
+            for(String action:List.of("Copier","Couper","Coller","Copier vers…","Déplacer vers…","Renommer",
+                    "Compresser en ZIP","Extraire ici","Partager / Envoyer vers","Ajouter aux favoris","Propriétés",
                     isInsideTrash(current)?"Supprimer définitivement":"Mettre à la corbeille")){
-                JMenuItem i=new JMenuItem(a);
-                if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Mettre à la corbeille")||a.equals("Supprimer définitivement")) i.setEnabled(!list.isSelectionEmpty());
-                if(a.equals("Coller"))i.setEnabled(!clipboardPaths.isEmpty());
-                i.addActionListener(e->{switch(a){
-                    case "Ouvrir":openSelected();break;
-                    case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;
-                    case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;
-                    case "Coller":paste();break;
-                    case "Renommer":renameSelected();break;
-                    case "Propriétés":showProperties();break;
-                    case "Supprimer":case "Mettre à la corbeille":deleteSelected();break;
-                    case "Supprimer définitivement":deletePermanentlySelected();break;
-                }});
-                m.add(i);
+                JMenuItem item=new JMenuItem(action);
+                boolean needsSelection=!Set.of("Coller").contains(action);
+                item.setEnabled((!needsSelection||hasSelection)
+                        &&(!"Coller".equals(action)||!clipboardPaths.isEmpty())
+                        &&(!"Extraire ici".equals(action)||hasSelection&&list.getSelectedValuesList().size()==1
+                            &&selected().getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip")));
+                item.addActionListener(e->{
+                    switch(action){
+                        case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;
+                        case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;
+                        case "Coller":paste();break;
+                        case "Copier vers…":chooseDestination(false);break;
+                        case "Déplacer vers…":chooseDestination(true);break;
+                        case "Renommer":renameSelected();break;
+                        case "Compresser en ZIP":compressSelected();break;
+                        case "Extraire ici":extractSelected();break;
+                        case "Partager / Envoyer vers":chooseDestination(false);break;
+                        case "Ajouter aux favoris":addBookmark(selected());break;
+                        case "Propriétés":showProperties();break;
+                        case "Supprimer définitivement":deletePermanentlySelected();break;
+                        case "Mettre à la corbeille":deleteSelected();break;
+                    }
+                });
+                m.add(item);
+            }
+            if(isInsideTrash(current)){
+                m.addSeparator();
+                JMenuItem restore=new JMenuItem("Restaurer");
+                restore.setEnabled(hasSelection);restore.addActionListener(e->restoreSelected());m.add(restore);
+                JMenuItem empty=new JMenuItem("Vider la corbeille");
+                empty.addActionListener(e->{emptyTrash();refresh();});m.add(empty);
             }
             m.show(list,x,y);
         }
+
+        private Path bookmarkFile(){
+            return HOME.resolve(".config/genios/explorer-bookmarks.txt");
+        }
+        private List<Path> loadBookmarks(){
+            List<Path> result=new ArrayList<>();
+            Path file=bookmarkFile();
+            if(!Files.isRegularFile(file))return result;
+            try{
+                for(String line:Files.readAllLines(file,StandardCharsets.UTF_8)){
+                    if(line.isBlank())continue;
+                    Path path=Paths.get(line).toAbsolutePath().normalize();
+                    if(safePath(path)&&Files.isDirectory(path)&&!result.contains(path))result.add(path);
+                }
+            }catch(Exception ignored){}
+            return result;
+        }
+        private void addBookmark(Path path){
+            if(path==null||!Files.isDirectory(path))return;
+            try{
+                Path file=bookmarkFile();Files.createDirectories(file.getParent());
+                List<String> lines=new ArrayList<>();
+                if(Files.isRegularFile(file))lines.addAll(Files.readAllLines(file,StandardCharsets.UTF_8));
+                String value=path.toAbsolutePath().normalize().toString();
+                if(!lines.contains(value))lines.add(value);
+                Files.write(file,lines,StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.TRUNCATE_EXISTING);
+                status.setText("Ajouté aux favoris : "+path.getFileName()+" (visible à la prochaine ouverture de l’accueil)");
+            }catch(Exception ex){error(ex);}
+        }
+
+        private ListCellRenderer<? super Path> detailsRenderer(){
+            return new DefaultListCellRenderer(){
+                @Override public Component getListCellRendererComponent(JList<?> owner,Object value,int index,boolean selected,boolean focus){
+                    super.getListCellRendererComponent(owner,value,index,selected,focus);
+                    Path path=(Path)value;
+                    String size=Files.isDirectory(path)?"Dossier":formatSize(fileSize(path));
+                    String modified="";
+                    try{modified=java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                            .withZone(java.time.ZoneId.systemDefault()).format(Files.getLastModifiedTime(path).toInstant());}
+                    catch(Exception ignored){}
+                    setText(path.getFileName()+"     "+size+"     "+modified);
+                    setIcon(loadFileIcon(path,22));
+                    setBackground(selected?new Color(2,132,199,120):PANEL);setForeground(TEXT);
+                    setBorder(new EmptyBorder(5,8,5,8));return this;
+                }
+            };
+        }
+        private long fileSize(Path path){try{return Files.isDirectory(path)?0L:Files.size(path);}catch(IOException ex){return 0L;}}
+        private void openSendFiles(){
+            JFileChooser sourceChooser=new JFileChooser(HOME.toFile());
+            sourceChooser.setDialogTitle("Sélectionner les fichiers à envoyer");
+            sourceChooser.setMultiSelectionEnabled(true);
+            sourceChooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+            if(sourceChooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            File[] selectedFiles=sourceChooser.getSelectedFiles();
+            if(selectedFiles.length==0&&sourceChooser.getSelectedFile()!=null)
+                selectedFiles=new File[]{sourceChooser.getSelectedFile()};
+            if(selectedFiles.length==0)return;
+            JFileChooser destinationChooser=new JFileChooser(HOME.toFile());
+            destinationChooser.setDialogTitle("Choisir le dossier de destination (clé USB, carte SD ou partage réseau monté)");
+            destinationChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            destinationChooser.setAcceptAllFileFilterUsed(false);
+            if(destinationChooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{
+                Path destination=destinationChooser.getSelectedFile().toPath().toRealPath();
+                if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                for(File file:selectedFiles){
+                    Path source=file.toPath().toRealPath();
+                    if(!safePath(source)||destination.startsWith(source))throw new IOException("Source ou destination non autorisée.");
+                    Path target=destination.resolve(source.getFileName());
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément existe déjà : "+target.getFileName());
+                    copyTree(source,target);
+                }
+                JOptionPane.showMessageDialog(this,selectedFiles.length+" élément(s) envoyé(s) vers "+destination,
+                        "Send Files",JOptionPane.INFORMATION_MESSAGE);
+                refresh();
+            }catch(Exception ex){error(ex);}
+        }
+
+        private void openWithSelected(){
+            Path source=selected();if(source==null)return;
+            JFileChooser chooser=new JFileChooser();
+            chooser.setDialogTitle("Choisir une application pour ouvrir "+source.getFileName());
+            chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+            if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{new ProcessBuilder(chooser.getSelectedFile().getAbsolutePath(),source.toString()).start();}
+            catch(Exception ex){error(ex);}
+        }
+        private void chooseDestination(boolean move){
+            List<Path> chosen=new ArrayList<>(list.getSelectedValuesList());if(chosen.isEmpty())return;
+            JFileChooser chooser=new JFileChooser(current.toFile());
+            chooser.setDialogTitle(move?"Déplacer vers…":"Copier vers…");
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            chooser.setAcceptAllFileFilterUsed(false);
+            if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{
+                Path destination=chooser.getSelectedFile().toPath().toRealPath();
+                if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                for(Path sourcePath:chosen){
+                    Path source=sourcePath.toRealPath();
+                    if(!safePath(source)||source.equals(destination)||destination.startsWith(source))
+                        throw new IOException("Déplacement/copie non autorisé.");
+                    Path target=destination.resolve(source.getFileName());
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément porte déjà ce nom : "+target.getFileName());
+                    if(move)movePath(source,target);else copyTree(source,target);
+                }
+                refresh();
+            }catch(Exception ex){error(ex);}
+        }
+        private void compressSelected(){
+            List<Path> chosen=new ArrayList<>(list.getSelectedValuesList());if(chosen.isEmpty())return;
+            String suggested=chosen.size()==1?chosen.get(0).getFileName().toString()+".zip":"Archive.zip";
+            String name=JOptionPane.showInputDialog(this,"Nom de l’archive ZIP :",suggested);
+            if(name==null||name.isBlank())return;
+            if(!name.toLowerCase(Locale.ROOT).endsWith(".zip"))name+=".zip";
+            Path archive=current.resolve(name).normalize();
+            if(!archive.getParent().equals(current)||Files.exists(archive)){error(new IOException("Nom invalide ou archive déjà existante."));return;}
+            try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))){
+                for(Path source:chosen){
+                    Path safe=source.toRealPath();if(!safePath(safe))throw new IOException("Source non autorisée.");
+                    if(Files.isDirectory(safe)){
+                        Files.walkFileTree(safe,new SimpleFileVisitor<>(){
+                            @Override public FileVisitResult preVisitDirectory(Path dir,BasicFileAttributes attrs)throws IOException{
+                                String entry=safe.getFileName()+"/"+safe.relativize(dir).toString().replace(java.io.File.separatorChar,'/');
+                                if(!entry.endsWith("/"))entry+="/";zip.putNextEntry(new java.util.zip.ZipEntry(entry));zip.closeEntry();return FileVisitResult.CONTINUE;
+                            }
+                            @Override public FileVisitResult visitFile(Path file,BasicFileAttributes attrs)throws IOException{
+                                String entry=safe.getFileName()+"/"+safe.relativize(file).toString().replace(java.io.File.separatorChar,'/');
+                                zip.putNextEntry(new java.util.zip.ZipEntry(entry));Files.copy(file,zip);zip.closeEntry();return FileVisitResult.CONTINUE;
+                            }
+                        });
+                    }else{zip.putNextEntry(new java.util.zip.ZipEntry(safe.getFileName().toString()));Files.copy(safe,zip);zip.closeEntry();}
+                }
+                refresh();
+            }catch(Exception ex){try{Files.deleteIfExists(archive);}catch(IOException ignored){}error(ex);}
+        }
+        private void extractSelected(){
+            Path archive=selected();if(archive==null)return;
+            Path destination=current.resolve(archive.getFileName().toString().replaceFirst("(?i)\\.zip$","")).normalize();
+            if(!destination.getParent().equals(current)||Files.exists(destination)){error(new IOException("Le dossier d’extraction existe déjà."));return;}
+            try{
+                Files.createDirectory(destination);
+                try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(Files.newInputStream(archive))){
+                    java.util.zip.ZipEntry entry;
+                    while((entry=zip.getNextEntry())!=null){
+                        Path output=destination.resolve(entry.getName()).normalize();
+                        if(!output.startsWith(destination))throw new IOException("Archive invalide : chemin interdit.");
+                        if(entry.isDirectory())Files.createDirectories(output);
+                        else{Files.createDirectories(output.getParent());try(OutputStream out=Files.newOutputStream(output)){zip.transferTo(out);}}
+                        zip.closeEntry();
+                    }
+                }
+                refresh();
+            }catch(Exception ex){try{deleteTree(destination);}catch(IOException ignored){}error(ex);}
+        }
+
     }
 
     private boolean isUserVisibleEntry(Path path){
         String name=path.getFileName()==null?"":path.getFileName().toString();
         if(name.startsWith("."))return false;
-        return !Set.of("lost+found","System Volume Information","$RECYCLE.BIN","Recovery","Windows","Program Files","ProgramData").contains(name);
+        return !isSystemEntryName(name);
+    }
+    private boolean isSystemEntryName(String name){
+        return Set.of("lost+found","System Volume Information","$RECYCLE.BIN","Recovery",
+                "Windows","Program Files","ProgramData","proc","sys","dev","boot","etc","usr","var","bin","sbin").contains(name);
     }
 
     private String storageSummary(Path path){
@@ -2362,15 +2801,25 @@ public final class GeniOSDesktop {
 
     private List<Path> mountedExternalRoots(){
         List<Path> roots=new ArrayList<>();
+        Set<String> seenStores=new HashSet<>();
         Path mounts=Paths.get("/proc/mounts");
         try{
+            FileStore internal=Files.getFileStore(HOME);
             for(String line:Files.readAllLines(mounts,StandardCharsets.UTF_8)){
                 String[] fields=line.split("\\s+");
                 if(fields.length<3)continue;
                 String point=fields[1].replace("\\040"," ").replace("\\011","\\t");
-                if(!(point.equals("/mnt/storage")||point.startsWith("/mnt/storage/")||point.equals("/media")||point.startsWith("/media/")))continue;
-                Path mount=Paths.get(point);
-                if(Files.isDirectory(mount)&&!roots.contains(mount))roots.add(mount);
+                boolean candidate=point.startsWith("/mnt/")||point.startsWith("/media/")
+                        ||point.startsWith("/run/media/");
+                if(!candidate)continue;
+                Path mount=Paths.get(point).normalize();
+                if(!Files.isDirectory(mount)||mount.getNameCount()<2)continue;
+                try{
+                    FileStore store=Files.getFileStore(mount);
+                    if(store.equals(internal))continue;
+                    String identity=store.name()+"|"+store.type()+"|"+store.getTotalSpace();
+                    if(seenStores.add(identity))roots.add(mount);
+                }catch(Exception ignored){}
             }
         }catch(Exception ignored){}
         roots.sort(Comparator.comparing(Path::toString));
@@ -3102,11 +3551,13 @@ public final class GeniOSDesktop {
     }
 
     private boolean safePath(Path p) {
+        if(p==null)return false;
         Path n=p.toAbsolutePath().normalize();
-        return n.startsWith(HOME.toAbsolutePath().normalize()) ||
-               n.startsWith(APPS.toAbsolutePath().normalize()) ||
-               n.startsWith(Paths.get("/mnt")) || n.startsWith(Paths.get("/media")) ||
-               n.startsWith(Paths.get("/run/media"));
+        if(n.startsWith(HOME.toAbsolutePath().normalize())
+                ||n.startsWith(APPS.toAbsolutePath().normalize()))return true;
+        for(Path volume:mountedExternalRoots())
+            if(n.startsWith(volume.toAbsolutePath().normalize()))return true;
+        return false;
     }
     private void openTerminal() {
         JInternalFrame w=createWindow("terminal","Terminal GeniOS",760,480);
