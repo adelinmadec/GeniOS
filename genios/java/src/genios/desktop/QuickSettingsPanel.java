@@ -289,9 +289,6 @@ final class QuickSettingsPanel {
     }
 
     private boolean isDoNotDisturbEnabled() {
-        String paused=output("dunstctl","is-paused").trim();
-        if("true".equalsIgnoreCase(paused)) return true;
-        if("false".equalsIgnoreCase(paused)) return false;
         try { return Files.isRegularFile(doNotDisturbPath())
                 && "true".equalsIgnoreCase(Files.readString(doNotDisturbPath()).trim()); }
         catch(Exception ignored) { return false; }
