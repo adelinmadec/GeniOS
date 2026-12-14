@@ -27,6 +27,10 @@ final class QuickSettingsPanel {
     private boolean opening;
     private final Map<String,JButton> toggles = new LinkedHashMap<>();
     private JLabel status;
+    private JLabel dateTime;
+    private JLabel batteryStatus;
+    private javax.swing.Timer clockRefresh;
+    private int currentPanelW = PANEL_W, currentPanelH = PANEL_H;
 
     private QuickSettingsPanel(JDesktopPane desktop, JFrame owner) {
         this.desktop = desktop;
@@ -125,8 +129,8 @@ final class QuickSettingsPanel {
         // Scale the notification control with the usable display size.
         int size=Math.max(40,Math.min(56,Math.round(Math.min(screenW,screenH)/17.0f)));
         int margin=Math.max(8,Math.round(screenW*0.018f));
-        launcher.setBounds(Math.max(8,screenW-size-margin),
-                Math.max(8,(screenH-size)/2),size,size);
+        // Keep the notification launcher on the left edge, as requested.
+        launcher.setBounds(margin, Math.max(8,(screenH-size)/2),size,size);
         launcher.setVisible(true);
         desktop.setLayer(launcher,JLayeredPane.DRAG_LAYER);
         launcher.revalidate();
@@ -170,15 +174,25 @@ final class QuickSettingsPanel {
         status = new JLabel("État des périphériques…");
         status.setForeground(MUTED); status.setFont(new Font("Dialog",Font.PLAIN,11));
         body.add(status);
-        body.add(Box.createVerticalStrut(16));
+        body.add(Box.createVerticalStrut(7));
+        dateTime = new JLabel();
+        dateTime.setForeground(TEXT);
+        dateTime.setFont(new Font("Dialog",Font.BOLD,13));
+        body.add(dateTime);
+        batteryStatus = new JLabel();
+        batteryStatus.setForeground(MUTED);
+        batteryStatus.setFont(new Font("Dialog",Font.PLAIN,11));
+        body.add(batteryStatus);
+        body.add(Box.createVerticalStrut(14));
 
-        JPanel grid = new JPanel(new GridLayout(2,2,9,9));
+        JPanel grid = new JPanel(new GridLayout(3,2,9,9));
         grid.setOpaque(false);
         addToggle(grid,"wifi","Wi-Fi","⌁");
         addToggle(grid,"hotspot","Point d’accès","◉");
         addToggle(grid,"bluetooth","Bluetooth","ᛒ");
         addToggle(grid,"airplane","Mode avion","✈");
         addToggle(grid,"gpu","Optimisation GPU","▦");
+        addToggle(grid,"dnd","Ne pas déranger","◌");
         body.add(grid);
         body.add(Box.createVerticalStrut(20));
         body.add(sliderRow("Luminosité", 70, value -> setBrightness(value)));
@@ -190,11 +204,18 @@ final class QuickSettingsPanel {
         hint.setForeground(MUTED); hint.setFont(new Font("Dialog",Font.PLAIN,10));
         body.add(hint);
 
-        panel.setContentPane(body);
-        panel.setSize(PANEL_W,PANEL_H);
+        currentPanelW = Math.min(PANEL_W, Math.max(260, desktop.getWidth()-launcher.getWidth()-24));
+        currentPanelH = Math.min(PANEL_H, Math.max(260, desktop.getHeight()-16));
+        panel.setContentPane(new JScrollPane(body,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER));
+        panel.getContentPane().setBackground(BG);
+        panel.setSize(currentPanelW,currentPanelH);
         desktop.add(panel,JLayeredPane.POPUP_LAYER);
         positionLauncher();
         refreshStates();
+        if(clockRefresh!=null) clockRefresh.stop();
+        clockRefresh=new javax.swing.Timer(30000,e->refreshStates());
+        clockRefresh.start();
     }
 
     private void addToggle(JPanel grid,String key,String label,String symbol) {
@@ -234,6 +255,7 @@ final class QuickSettingsPanel {
                 else runAsync("nmcli","connection","up","Hotspot");
             }
             case "gpu" -> cycleGpuMode();
+            case "dnd" -> toggleDoNotDisturb();
         }
         javax.swing.Timer refresh = new javax.swing.Timer(900,e -> refreshStates());
         refresh.setRepeats(false); refresh.start();
@@ -248,11 +270,73 @@ final class QuickSettingsPanel {
         setToggle("hotspot",hotspot);
         String mode=gpuMode();
         setToggle("gpu",!"off".equals(mode));
+        setToggle("dnd",isDoNotDisturbEnabled());
+        if(dateTime!=null) dateTime.setText(java.time.ZonedDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM  •  HH:mm",Locale.getDefault())));
+        if(batteryStatus!=null) batteryStatus.setText(readBatteryStatus());
         JButton gpuButton=toggles.get("gpu");
         if(gpuButton!=null)gpuButton.setText("<html><div style='font-size:19px'>▦</div><div style='font-size:12px'>GPU : "+modeLabel(mode)+"</div></html>");
         if (status != null) status.setText("Wi-Fi "+(isWifiOn()?"actif":"inactif")
                 +"  •  Bluetooth "+(isBluetoothOn()?"actif":"inactif")
-                +"  •  GPU "+modeLabel(mode));
+                +"  •  GPU "+modeLabel(mode)
+                +"  •  NPD "+(isDoNotDisturbEnabled()?"actif":"inactif"));
+    }
+
+
+    private Path doNotDisturbPath() {
+        return Paths.get(System.getenv().getOrDefault("HOME","/opt/genios/Users"))
+                .resolve(".config/genios/do-not-disturb");
+    }
+
+    private boolean isDoNotDisturbEnabled() {
+        String paused=output("dunstctl","is-paused").trim();
+        if("true".equalsIgnoreCase(paused)) return true;
+        if("false".equalsIgnoreCase(paused)) return false;
+        try { return Files.isRegularFile(doNotDisturbPath())
+                && "true".equalsIgnoreCase(Files.readString(doNotDisturbPath()).trim()); }
+        catch(Exception ignored) { return false; }
+    }
+
+    private void toggleDoNotDisturb() {
+        boolean enable=!isDoNotDisturbEnabled();
+        try {
+            Path state=doNotDisturbPath();
+            Files.createDirectories(state.getParent());
+            Files.writeString(state,Boolean.toString(enable),StandardCharsets.UTF_8);
+        } catch(Exception ex) {
+            if(status!=null) status.setText("Impossible d’enregistrer le réglage : "+ex.getMessage());
+            return;
+        }
+        Thread worker=new Thread(() -> {
+            String message;
+            try {
+                Process p=new ProcessBuilder("dunstctl","set-paused",Boolean.toString(enable))
+                        .redirectErrorStream(true).start();
+                if(!p.waitFor(3,TimeUnit.SECONDS) || p.exitValue()!=0)
+                    message="État Ne pas déranger enregistré; daemon de notifications non disponible";
+                else message=enable?"Ne pas déranger activé":"Ne pas déranger désactivé";
+            } catch(Exception ex) {
+                message="État Ne pas déranger enregistré; dunstctl indisponible";
+            }
+            final String result=message;
+            SwingUtilities.invokeLater(() -> { if(status!=null)status.setText(result); refreshStates(); });
+        },"GeniOS-DND");
+        worker.setDaemon(true); worker.start();
+    }
+
+    private String readBatteryStatus() {
+        Path root=Paths.get("/sys/class/power_supply");
+        if(!Files.isDirectory(root)) return "Batterie : information indisponible";
+        try(java.util.stream.Stream<Path> entries=Files.list(root)) {
+            for(Path p:(Iterable<Path>)entries::iterator) {
+                String type=Files.isRegularFile(p.resolve("type"))?Files.readString(p.resolve("type")).trim():"";
+                if(!"Battery".equalsIgnoreCase(type)) continue;
+                String capacity=Files.isRegularFile(p.resolve("capacity"))?Files.readString(p.resolve("capacity")).trim():"?";
+                String state=Files.isRegularFile(p.resolve("status"))?Files.readString(p.resolve("status")).trim():"";
+                return "Batterie : "+capacity+"%"+(state.isEmpty()?"":"  •  "+state);
+            }
+        } catch(Exception ignored) { }
+        return "Batterie : appareil sans batterie détectée";
     }
 
     private void setToggle(String key,boolean active) {
@@ -365,14 +449,17 @@ final class QuickSettingsPanel {
         if (animation != null) animation.stop();
         opening=show;
         positionLauncher();
-        int targetX=Math.max(0,launcher.getX()-PANEL_W-8);
-        int targetY=Math.max(8,Math.min(desktop.getHeight()-PANEL_H-8,
-                launcher.getY()+launcher.getHeight()/2-PANEL_H/2));
-        final int startX=show?launcher.getX()+launcher.getWidth():targetX;
-        final int endX=show?targetX:launcher.getX()+launcher.getWidth();
-        final int startW=show?0:PANEL_W, endW=show?PANEL_W:0;
+        int width=Math.min(currentPanelW,Math.max(1,desktop.getWidth()-16));
+        int height=Math.min(currentPanelH,Math.max(1,desktop.getHeight()-16));
+        int targetX=Math.min(desktop.getWidth()-width-8,launcher.getX()+launcher.getWidth()+8);
+        int targetY=Math.max(8,Math.min(desktop.getHeight()-height-8,
+                launcher.getY()+launcher.getHeight()/2-height/2));
+        final int hiddenX=Math.max(0,launcher.getX()-width-8);
+        final int startX=show?hiddenX:targetX;
+        final int endX=show?targetX:hiddenX;
+        final int startW=show?0:width, endW=show?width:0;
         final int startY=targetY;
-        if(show) { panel.setBounds(startX,startY,1,PANEL_H); panel.setVisible(true); panel.moveToFront(); }
+        if(show) { panel.setBounds(startX,startY,1,height); panel.setVisible(true); panel.moveToFront(); }
         final long started=System.nanoTime();
         animation=new javax.swing.Timer(15,null);
         animation.addActionListener(e -> {
@@ -380,11 +467,14 @@ final class QuickSettingsPanel {
             float eased=1f-(float)Math.pow(1f-t,3);
             int x=Math.round(startX+(endX-startX)*eased);
             int w=Math.max(1,Math.round(startW+(endW-startW)*eased));
-            panel.setBounds(x,startY,w,PANEL_H);
+            panel.setBounds(x,startY,w,height);
             if(t>=1f) {
                 animation.stop();
-                if(!opening) { panel.setVisible(false); desktop.remove(panel); panel=null; }
-                else { panel.setBounds(targetX,targetY,PANEL_W,PANEL_H); refreshStates(); }
+                if(!opening) {
+                    panel.setVisible(false); desktop.remove(panel); panel=null;
+                    if(clockRefresh!=null) { clockRefresh.stop(); clockRefresh=null; }
+                }
+                else { panel.setBounds(targetX,targetY,width,height); refreshStates(); }
             }
         });
         animation.start();
