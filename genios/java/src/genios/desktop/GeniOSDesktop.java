@@ -2395,13 +2395,19 @@ public final class GeniOSDesktop {
         }
         private void updateBreadcrumbs(){
             breadcrumbBar.removeAll();
-            Path root=current.getRoot(),cursor=root;
-            if(root!=null){
-                JButton rootButton=button(" / ");
-                rootButton.addActionListener(e->navigate(root));breadcrumbBar.add(rootButton);
+            Path base=HOME;
+            if(current.startsWith(APPS))base=APPS;
+            else if(!current.startsWith(HOME)){
+                for(Path volume:mountedExternalRoots())if(current.startsWith(volume)){base=volume;break;}
             }
-            for(Path part:current){
-                cursor=cursor==null?part:cursor.resolve(part);
+            Path cursor=base;
+            JButton rootButton=button(base.equals(HOME)?"⌂ Interne":base.getFileName().toString());
+            rootButton.setMargin(new Insets(2,5,2,5));
+            rootButton.addActionListener(e->navigate(base));
+            breadcrumbBar.add(rootButton);
+            Path relative=base.relativize(current);
+            for(Path part:relative){
+                cursor=cursor.resolve(part);
                 Path destination=cursor;
                 JButton crumb=button(part.toString());
                 crumb.setMargin(new Insets(2,5,2,5));
