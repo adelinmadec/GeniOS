@@ -3540,11 +3540,13 @@ public final class GeniOSDesktop {
     }
 
     private boolean safePath(Path p) {
+        if(p==null)return false;
         Path n=p.toAbsolutePath().normalize();
-        return n.startsWith(HOME.toAbsolutePath().normalize()) ||
-               n.startsWith(APPS.toAbsolutePath().normalize()) ||
-               n.startsWith(Paths.get("/mnt")) || n.startsWith(Paths.get("/media")) ||
-               n.startsWith(Paths.get("/run/media"));
+        if(n.startsWith(HOME.toAbsolutePath().normalize())
+                ||n.startsWith(APPS.toAbsolutePath().normalize()))return true;
+        for(Path volume:mountedExternalRoots())
+            if(n.startsWith(volume.toAbsolutePath().normalize()))return true;
+        return false;
     }
     private void openTerminal() {
         JInternalFrame w=createWindow("terminal","Terminal GeniOS",760,480);
