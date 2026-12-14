@@ -2431,43 +2431,181 @@ public final class GeniOSDesktop {
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
         private void context(int x,int y){
             int row=list.locationToIndex(new Point(x,y));
-            if(row>=0 && list.getCellBounds(row,row)!=null && list.getCellBounds(row,row).contains(x,y)
-                    && !list.isSelectedIndex(row)) list.setSelectedIndex(row);
+            boolean onItem=row>=0&&list.getCellBounds(row,row)!=null&&list.getCellBounds(row,row).contains(x,y);
+            if(onItem&&!list.isSelectedIndex(row))list.setSelectedIndex(row);
+            else if(!onItem)list.clearSelection();
+            boolean hasSelection=!list.isSelectionEmpty();
             JPopupMenu m=new JPopupMenu();
+
             JMenuItem newFolder=new JMenuItem("Nouveau dossier");
             newFolder.addActionListener(e->createEntry(true));
-            JMenuItem newFile=new JMenuItem("Nouveau fichier");
+            JMenuItem newFile=new JMenuItem("Nouveau fichier texte");
             newFile.addActionListener(e->createEntry(false));
             m.add(newFolder);m.add(newFile);m.addSeparator();
-            if(isInsideTrash(current)){
-                JMenuItem restore=new JMenuItem("Restaurer");
-                restore.setEnabled(!list.isSelectionEmpty());
-                restore.addActionListener(e->restoreSelected());
-                m.add(restore);
-                JMenuItem empty=new JMenuItem("Vider la corbeille");
-                empty.addActionListener(e->{emptyTrash();refresh();});
-                m.add(empty);
-                m.addSeparator();
+
+            JMenu sort=new JMenu("Trier par");
+            for(String key:List.of("Nom","Taille","Date","Type")){
+                JMenuItem item=new JMenuItem(key);
+                item.addActionListener(e->{sortMode=key;applyCategory();});
+                sort.add(item);
             }
-            for(String a:List.of("Ouvrir","Copier","Couper","Coller","Renommer","Propriétés",
+            JMenu display=new JMenu("Affichage");
+            for(String label:List.of("Icônes","Liste","Détails")){
+                JMenuItem item=new JMenuItem(label);
+                item.addActionListener(e->{
+                    if("Détails".equals(label)){view.setSelectedItem("Détails");list.setLayoutOrientation(JList.VERTICAL);list.setVisibleRowCount(-1);list.setFixedCellWidth(-1);list.setFixedCellHeight(42);list.setCellRenderer(detailsRenderer());}
+                    else view.setSelectedItem(label);
+                });
+                display.add(item);
+            }
+            m.add(sort);m.add(display);
+            JCheckBoxMenuItem hidden=new JCheckBoxMenuItem("Afficher les fichiers cachés",showHiddenEntries);
+            hidden.addActionListener(e->{showHiddenEntries=hidden.isSelected();refresh();});
+            m.add(hidden);
+            JMenuItem refreshItem=new JMenuItem("Actualiser");
+            refreshItem.addActionListener(e->refresh());m.add(refreshItem);
+            JMenuItem parent=new JMenuItem("Dossier parent");
+            parent.addActionListener(e->navigate(current.getParent()));m.add(parent);
+            m.addSeparator();
+
+            JMenuItem open=new JMenuItem("Ouvrir");
+            open.setEnabled(hasSelection);open.addActionListener(e->openSelected());m.add(open);
+            JMenuItem openWith=new JMenuItem("Ouvrir avec…");
+            openWith.setEnabled(hasSelection&&list.getSelectedValuesList().size()==1&&!Files.isDirectory(selected()));
+            openWith.addActionListener(e->openWithSelected());m.add(openWith);
+            for(String action:List.of("Copier","Couper","Coller","Copier vers…","Déplacer vers…","Renommer",
+                    "Compresser en ZIP","Extraire ici","Partager / Envoyer vers","Ajouter aux favoris","Propriétés",
                     isInsideTrash(current)?"Supprimer définitivement":"Mettre à la corbeille")){
-                JMenuItem i=new JMenuItem(a);
-                if(a.equals("Ouvrir")||a.equals("Copier")||a.equals("Couper")||a.equals("Renommer")||a.equals("Propriétés")||a.equals("Mettre à la corbeille")||a.equals("Supprimer définitivement")) i.setEnabled(!list.isSelectionEmpty());
-                if(a.equals("Coller"))i.setEnabled(!clipboardPaths.isEmpty());
-                i.addActionListener(e->{switch(a){
-                    case "Ouvrir":openSelected();break;
-                    case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;
-                    case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;
-                    case "Coller":paste();break;
-                    case "Renommer":renameSelected();break;
-                    case "Propriétés":showProperties();break;
-                    case "Supprimer":case "Mettre à la corbeille":deleteSelected();break;
-                    case "Supprimer définitivement":deletePermanentlySelected();break;
-                }});
-                m.add(i);
+                JMenuItem item=new JMenuItem(action);
+                boolean needsSelection=!Set.of("Coller").contains(action);
+                item.setEnabled((!needsSelection||hasSelection)
+                        &&(!"Coller".equals(action)||!clipboardPaths.isEmpty())
+                        &&(!"Extraire ici".equals(action)||hasSelection&&list.getSelectedValuesList().size()==1
+                            &&selected().getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip")));
+                item.addActionListener(e->{
+                    switch(action){
+                        case "Copier":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;break;
+                        case "Couper":clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;break;
+                        case "Coller":paste();break;
+                        case "Copier vers…":chooseDestination(false);break;
+                        case "Déplacer vers…":chooseDestination(true);break;
+                        case "Renommer":renameSelected();break;
+                        case "Compresser en ZIP":compressSelected();break;
+                        case "Extraire ici":extractSelected();break;
+                        case "Partager / Envoyer vers":openWithSelected();break;
+                        case "Ajouter aux favoris":addBookmark(selected());break;
+                        case "Propriétés":showProperties();break;
+                        case "Supprimer définitivement":deletePermanentlySelected();break;
+                        case "Mettre à la corbeille":deleteSelected();break;
+                    }
+                });
+                m.add(item);
+            }
+            if(isInsideTrash(current)){
+                m.addSeparator();
+                JMenuItem restore=new JMenuItem("Restaurer");
+                restore.setEnabled(hasSelection);restore.addActionListener(e->restoreSelected());m.add(restore);
+                JMenuItem empty=new JMenuItem("Vider la corbeille");
+                empty.addActionListener(e->{emptyTrash();refresh();});m.add(empty);
             }
             m.show(list,x,y);
         }
+
+        private ListCellRenderer<? super Path> detailsRenderer(){
+            return new DefaultListCellRenderer(){
+                @Override public Component getListCellRendererComponent(JList<?> owner,Object value,int index,boolean selected,boolean focus){
+                    super.getListCellRendererComponent(owner,value,index,selected,focus);
+                    Path path=(Path)value;
+                    String size=Files.isDirectory(path)?"Dossier":formatSize(fileSize(path));
+                    String modified="";
+                    try{modified=java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                            .withZone(java.time.ZoneId.systemDefault()).format(Files.getLastModifiedTime(path).toInstant());}
+                    catch(Exception ignored){}
+                    setText(path.getFileName()+"     "+size+"     "+modified);
+                    setIcon(loadFileIcon(path,22));
+                    setBackground(selected?new Color(2,132,199,120):PANEL);setForeground(TEXT);
+                    setBorder(new EmptyBorder(5,8,5,8));return this;
+                }
+            };
+        }
+        private long fileSize(Path path){try{return Files.isDirectory(path)?0L:Files.size(path);}catch(IOException ex){return 0L;}}
+        private void openWithSelected(){
+            Path source=selected();if(source==null)return;
+            JFileChooser chooser=new JFileChooser();
+            chooser.setDialogTitle("Choisir une application pour ouvrir "+source.getFileName());
+            chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+            if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{new ProcessBuilder(chooser.getSelectedFile().getAbsolutePath(),source.toString()).start();}
+            catch(Exception ex){error(ex);}
+        }
+        private void chooseDestination(boolean move){
+            List<Path> chosen=new ArrayList<>(list.getSelectedValuesList());if(chosen.isEmpty())return;
+            JFileChooser chooser=new JFileChooser(current.toFile());
+            chooser.setDialogTitle(move?"Déplacer vers…":"Copier vers…");
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            chooser.setAcceptAllFileFilterUsed(false);
+            if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+            try{
+                Path destination=chooser.getSelectedFile().toPath().toRealPath();
+                if(!safePath(destination))throw new IOException("Destination non autorisée.");
+                for(Path sourcePath:chosen){
+                    Path source=sourcePath.toRealPath();
+                    if(!safePath(source)||source.equals(destination)||destination.startsWith(source))
+                        throw new IOException("Déplacement/copie non autorisé.");
+                    Path target=destination.resolve(source.getFileName());
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément porte déjà ce nom : "+target.getFileName());
+                    if(move)Files.move(source,target);else copyTree(source,target);
+                }
+                refresh();
+            }catch(Exception ex){error(ex);}
+        }
+        private void compressSelected(){
+            List<Path> chosen=new ArrayList<>(list.getSelectedValuesList());if(chosen.isEmpty())return;
+            String suggested=chosen.size()==1?chosen.get(0).getFileName().toString()+".zip":"Archive.zip";
+            String name=JOptionPane.showInputDialog(this,"Nom de l’archive ZIP :",suggested);
+            if(name==null||name.isBlank())return;
+            if(!name.toLowerCase(Locale.ROOT).endsWith(".zip"))name+=".zip";
+            Path archive=current.resolve(name).normalize();
+            if(!archive.getParent().equals(current)||Files.exists(archive)){error(new IOException("Nom invalide ou archive déjà existante."));return;}
+            try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))){
+                for(Path source:chosen){
+                    Path safe=source.toRealPath();if(!safePath(safe))throw new IOException("Source non autorisée.");
+                    if(Files.isDirectory(safe)){
+                        Files.walkFileTree(safe,new SimpleFileVisitor<>(){
+                            @Override public FileVisitResult preVisitDirectory(Path dir,BasicFileAttributes attrs)throws IOException{
+                                String entry=safe.getFileName()+"/"+safe.relativize(dir).toString().replace(java.io.File.separatorChar,'/');
+                                if(!entry.endsWith("/"))entry+="/";zip.putNextEntry(new java.util.zip.ZipEntry(entry));zip.closeEntry();return FileVisitResult.CONTINUE;
+                            }
+                            @Override public FileVisitResult visitFile(Path file,BasicFileAttributes attrs)throws IOException{
+                                String entry=safe.getFileName()+"/"+safe.relativize(file).toString().replace(java.io.File.separatorChar,'/');
+                                zip.putNextEntry(new java.util.zip.ZipEntry(entry));Files.copy(file,zip);zip.closeEntry();return FileVisitResult.CONTINUE;
+                            }
+                        });
+                    }else{zip.putNextEntry(new java.util.zip.ZipEntry(safe.getFileName().toString()));Files.copy(safe,zip);zip.closeEntry();}
+                }
+                refresh();
+            }catch(Exception ex){try{Files.deleteIfExists(archive);}catch(IOException ignored){}error(ex);}
+        }
+        private void extractSelected(){
+            Path archive=selected();if(archive==null)return;
+            Path destination=current.resolve(archive.getFileName().toString().replaceFirst("(?i)\\.zip$","")).normalize();
+            if(!destination.getParent().equals(current)||Files.exists(destination)){error(new IOException("Le dossier d’extraction existe déjà."));return;}
+            try{
+                Files.createDirectory(destination);
+                try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(Files.newInputStream(archive))){
+                    java.util.zip.ZipEntry entry;
+                    while((entry=zip.getNextEntry())!=null){
+                        Path output=destination.resolve(entry.getName()).normalize();
+                        if(!output.startsWith(destination))throw new IOException("Archive invalide : chemin interdit.");
+                        if(entry.isDirectory())Files.createDirectories(output);
+                        else{Files.createDirectories(output.getParent());try(OutputStream out=Files.newOutputStream(output)){zip.transferTo(out);}}
+                        zip.closeEntry();
+                    }
+                }
+                refresh();
+            }catch(Exception ex){try{deleteTree(destination);}catch(IOException ignored){}error(ex);}
+        }
+
     }
 
     private boolean isUserVisibleEntry(Path path){
