@@ -1537,13 +1537,13 @@ public final class GeniOSDesktop {
             try(java.util.stream.Stream<Path> stream=Files.list(desktopFolder)) {
                 Comparator<Path> comparator;
                 switch(sortKey) {
-                    case "size": comparator=Comparator.comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}}); break;
-                    case "type": comparator=Comparator.comparing(p->{
+                    case "size": comparator=Comparator.<Path>comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}}); break;
+                    case "type": comparator=Comparator.<Path,String>comparing(p->{
                         String n=p.getFileName().toString(); int dot=n.lastIndexOf('.');
                         return (Files.isDirectory(p)?"0":dot<0?"":n.substring(dot+1)).toLowerCase(Locale.ROOT);
                     }); break;
-                    case "date": comparator=Comparator.comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed(); break;
-                    default: comparator=Comparator.comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
+                    case "date": comparator=Comparator.<Path>comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed(); break;
+                    default: comparator=Comparator.<Path,String>comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
                 }
                 items=stream.sorted(comparator.thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)))
                         .collect(Collectors.toList());
