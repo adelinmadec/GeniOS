@@ -90,6 +90,8 @@ public final class GeniOSDesktop {
     private List<Path> clipboardPaths;
     private boolean clipboardCut;
     private long windowSequence = 0;
+    private int desktopIconSize = 48;
+    private String desktopSort = "name";
     private static volatile boolean desktopReady;
     private static volatile boolean uiSoundsEnabled = true;
     private static volatile long lastScrollSoundNanos = 0L;
@@ -1476,17 +1478,19 @@ public final class GeniOSDesktop {
         boolean directory=Files.isDirectory(file);
         String label=file.getFileName().toString();
         JButton tile=new JButton("<html><div style='text-align:center;width:88px'>"+label+"</div></html>");
-        tile.setIcon(loadFileIcon(file,48));
+        tile.putClientProperty("genios.desktop.fileIcon",Boolean.TRUE);
+        tile.setIcon(loadFileIcon(file,desktopIconSize));
         tile.setHorizontalTextPosition(SwingConstants.CENTER);
         tile.setVerticalTextPosition(SwingConstants.BOTTOM);
         tile.setForeground(TEXT); tile.setBackground(new Color(9,17,34,210));
         tile.setOpaque(false); tile.setContentAreaFilled(false); tile.setBorderPainted(false);
         tile.setFocusPainted(false); tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        int maxX=desktop.getWidth()>120?desktop.getWidth()-104:Integer.MAX_VALUE;
-        int maxY=desktop.getHeight()>108?desktop.getHeight()-92:Integer.MAX_VALUE;
+        int tileW=Math.max(88,desktopIconSize+40), tileH=desktopIconSize+42;
+        int maxX=desktop.getWidth()>tileW?desktop.getWidth()-tileW-4:Integer.MAX_VALUE;
+        int maxY=desktop.getHeight()>tileH?desktop.getHeight()-tileH-4:Integer.MAX_VALUE;
         int x=Math.max(8,Math.min(position.x,maxX));
         int y=Math.max(8,Math.min(position.y,maxY));
-        tile.setBounds(x,y,100,88);
+        tile.setBounds(x,y,tileW,tileH);
         tile.setToolTipText(file.toString());
         tile.addActionListener(e->{if(Files.isDirectory(file))openExplorer(file);else openFile(file);});
         tile.addMouseListener(new MouseAdapter(){
@@ -1519,6 +1523,67 @@ public final class GeniOSDesktop {
         } catch (Exception error) { error(error); }
     }
 
+
+    private void refreshDesktopIcons(String sortKey) {
+        Path desktopFolder=HOME.resolve("Desktop");
+        try {
+            Files.createDirectories(desktopFolder);
+            for(Component component:desktop.getComponents()) {
+                if(component instanceof JComponent jc
+                        && Boolean.TRUE.equals(jc.getClientProperty("genios.desktop.fileIcon")))
+                    desktop.remove(component);
+            }
+            List<Path> items;
+            try(java.util.stream.Stream<Path> stream=Files.list(desktopFolder)) {
+                Comparator<Path> comparator;
+                switch(sortKey) {
+                    case "size": comparator=Comparator.<Path>comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}}); break;
+                    case "type": comparator=Comparator.<Path,String>comparing(p->{
+                        String n=p.getFileName().toString(); int dot=n.lastIndexOf('.');
+                        return (Files.isDirectory(p)?"0":dot<0?"":n.substring(dot+1)).toLowerCase(Locale.ROOT);
+                    }); break;
+                    case "date": comparator=Comparator.<Path>comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed(); break;
+                    default: comparator=Comparator.<Path,String>comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
+                }
+                items=stream.sorted(comparator.thenComparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT)))
+                        .collect(Collectors.toList());
+            }
+            int index=0;
+            for(Path item:items) {
+                int col=index%4,row=index/4;
+                addDesktopFileIcon(item,new Point(20+col*112,18+row*(desktopIconSize+48)));
+                index++;
+            }
+            desktop.revalidate(); desktop.repaint();
+        } catch(IOException ex) { error(ex); }
+    }
+
+    private void styleContextMenu(JPopupMenu menu) {
+        Color menuBackground=new Color(239,246,252);
+        Color menuForeground=new Color(8,18,32);
+        menu.setBackground(menuBackground);
+        menu.setForeground(menuForeground);
+        menu.setBorder(new CompoundBorder(new LineBorder(new Color(56,189,248,190),1,true),
+                new EmptyBorder(4,4,4,4)));
+        for(Component component:menu.getComponents()) {
+            if(component instanceof JMenuItem item) {
+                item.setOpaque(true);
+                item.setBackground(menuBackground);
+                item.setForeground(menuForeground);
+                item.setFont(new Font("Dialog",Font.PLAIN,12));
+                if(item instanceof JMenu submenu) {
+                    for(Component child:submenu.getMenuComponents()) {
+                        if(child instanceof JMenuItem nested) {
+                            nested.setOpaque(true);
+                            nested.setBackground(menuBackground);
+                            nested.setForeground(menuForeground);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private void installDesktopContextMenu() {
         desktop.addMouseListener(new MouseAdapter() {
             private void showContext(MouseEvent e) {
@@ -1528,15 +1593,38 @@ public final class GeniOSDesktop {
                 explorer.addActionListener(event -> openExplorer(HOME));
                 JMenuItem settings = new JMenuItem("Paramètres");
                 settings.addActionListener(event -> openSettings());
-                JMenuItem wallpaper = new JMenuItem("Changer le fond d’écran");
+                JMenuItem wallpaper = new JMenuItem("Personnaliser le fond d’écran");
                 wallpaper.addActionListener(event -> chooseWallpaper());
-                JMenuItem newFolder = new JMenuItem("Nouveau dossier");
+                JMenu display = new JMenu("Affichage");
+                ButtonGroup iconSizes = new ButtonGroup();
+                for (int size : new int[]{32,48,64}) {
+                    JRadioButtonMenuItem item = new JRadioButtonMenuItem(
+                            size==32?"Petites icônes":size==48?"Icônes moyennes":"Grandes icônes",
+                            desktopIconSize==size);
+                    iconSizes.add(item); display.add(item);
+                    item.addActionListener(event -> { desktopIconSize=size; refreshDesktopIcons(desktopSort); });
+                }
+                JMenu sort = new JMenu("Trier par");
+                for (String[] option : new String[][]{{"Nom","name"},{"Taille","size"},{"Type","type"},{"Date de modification","date"}}) {
+                    JMenuItem item = new JMenuItem(option[0]);
+                    item.addActionListener(event -> { desktopSort=option[1]; refreshDesktopIcons(desktopSort); });
+                    sort.add(item);
+                }
+                JMenu create = new JMenu("Nouveau");
+                JMenuItem newFolder = new JMenuItem("Dossier");
                 newFolder.addActionListener(event -> createHomeEntry(true, e.getPoint()));
-                JMenuItem newFile = new JMenuItem("Nouveau fichier");
+                JMenuItem newFile = new JMenuItem("Fichier texte");
                 newFile.addActionListener(event -> createHomeEntry(false, e.getPoint()));
+                create.add(newFolder); create.add(newFile);
                 JMenuItem paste = new JMenuItem("Coller");
                 paste.setEnabled(!clipboardPaths.isEmpty());
                 paste.addActionListener(event -> pasteIntoHome());
+                JMenuItem refresh = new JMenuItem("Actualiser");
+                refresh.addActionListener(event -> refreshDesktopIcons(desktopSort));
+                JMenuItem terminal = new JMenuItem("Ouvrir dans le Terminal");
+                terminal.addActionListener(event -> openTerminal());
+                JMenuItem displaySettings = new JMenuItem("Paramètres d’affichage");
+                displaySettings.addActionListener(event -> openSettings());
                 JMenuItem delete = new JMenuItem("Supprimer le raccourci sélectionné");
                 delete.setEnabled(desktop.getSelectedFrame()!=null);
                 delete.addActionListener(event -> {
@@ -1548,8 +1636,10 @@ public final class GeniOSDesktop {
                 JMenuItem showDesk = new JMenuItem("Afficher le bureau");
                 showDesk.addActionListener(event -> showDesktop());
                 context.add(explorer);
-                context.add(newFolder); context.add(newFile); context.add(paste); context.add(delete);
-                context.addSeparator(); context.add(settings); context.add(wallpaper);
+                context.add(display); context.add(sort); context.add(refresh);
+                context.add(create); context.add(paste); context.add(delete);
+                context.addSeparator(); context.add(terminal); context.add(displaySettings);
+                context.add(settings); context.add(wallpaper);
                 JMenuItem keyboardHelp = new JMenuItem("Raccourcis clavier");
                 keyboardHelp.addActionListener(event -> showKeyboardShortcuts());
                 JMenuItem about = new JMenuItem("À propos de GeniOS");
@@ -1559,6 +1649,7 @@ public final class GeniOSDesktop {
                 context.add(about);
                 context.addSeparator();
                 context.add(showDesk);
+                styleContextMenu(context);
                 context.show(desktop, e.getX(), e.getY());
             }
             @Override public void mouseReleased(MouseEvent e) { showContext(e); }
