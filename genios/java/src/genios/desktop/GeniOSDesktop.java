@@ -2442,10 +2442,10 @@ public final class GeniOSDesktop {
             for(Path p:allEntries)if(matchesCategory(p,c)&&(searchQuery.isEmpty()
                     ||p.getFileName().toString().toLowerCase(Locale.ROOT).contains(searchQuery)))filtered.add(p);
             Comparator<Path> comparator=switch(sortMode){
-                case "Taille" -> Comparator.comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}});
-                case "Date" -> Comparator.comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed();
-                case "Type" -> Comparator.comparing(p->{String n=p.getFileName().toString();int dot=n.lastIndexOf('.');return Files.isDirectory(p)?"":dot<0?"":n.substring(dot+1).toLowerCase(Locale.ROOT);});
-                default -> Comparator.comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
+                case "Taille" -> Comparator.<Path>comparingLong(p->{try{return Files.isDirectory(p)?0L:Files.size(p);}catch(IOException ex){return 0L;}});
+                case "Date" -> Comparator.<Path>comparingLong(p->{try{return Files.getLastModifiedTime(p).toMillis();}catch(IOException ex){return 0L;}}).reversed();
+                case "Type" -> Comparator.<Path,String>comparing(p->{String n=p.getFileName().toString();int dot=n.lastIndexOf('.');return Files.isDirectory(p)?"":dot<0?"":n.substring(dot+1).toLowerCase(Locale.ROOT);});
+                default -> Comparator.<Path,String>comparing(p->p.getFileName().toString().toLowerCase(Locale.ROOT));
             };
             filtered.sort(Comparator.comparing((Path p)->!Files.isDirectory(p)).thenComparing(comparator));
             for(Path p:filtered)model.addElement(p);
@@ -2728,7 +2728,7 @@ public final class GeniOSDesktop {
                         throw new IOException("Déplacement/copie non autorisé.");
                     Path target=destination.resolve(source.getFileName());
                     if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément porte déjà ce nom : "+target.getFileName());
-                    if(move)Files.move(source,target);else copyTree(source,target);
+                    if(move)movePath(source,target);else copyTree(source,target);
                 }
                 refresh();
             }catch(Exception ex){error(ex);}
