@@ -565,11 +565,18 @@ public final class GeniOSDesktop {
         } catch (java.util.concurrent.RejectedExecutionException ignored) { }
     }
 
+    static void playUiInteractionSound(int effect) {
+        playUiSound(effect);
+    }
+
     private void installUiScrollSounds() {
         Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
             if (event instanceof MouseWheelEvent && ((MouseWheelEvent)event).getScrollAmount() > 0) {
                 playUiSound(2);
-            } else if (event instanceof MouseEvent && event.getID() == MouseEvent.MOUSE_PRESSED) {
+            } else if (event instanceof MouseEvent mouse && mouse.getID() == MouseEvent.MOUSE_PRESSED
+                    && mouse.getSource() instanceof Component component
+                    && (component instanceof AbstractButton || component instanceof JComboBox<?>
+                        || component instanceof JSlider)) {
                 playUiSound(0);
             }
         }, AWTEvent.MOUSE_WHEEL_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK);
