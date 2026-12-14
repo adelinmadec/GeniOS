@@ -1914,6 +1914,8 @@ public final class GeniOSDesktop {
         private boolean historyNavigation = false;
         private boolean showHiddenEntries = false;
         private String sortMode = "Nom";
+        private Point selectionDragStart;
+        private boolean marqueeSelecting = false;
         private final JTextField location = new JTextField();
         private final JPanel breadcrumbBar = new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));
         private final JTextField search = new JTextField();
@@ -1946,6 +1948,11 @@ public final class GeniOSDesktop {
             address.add(location,BorderLayout.CENTER);address.add(search,BorderLayout.EAST);
             JPanel tools=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));tools.setOpaque(false);
             category.setToolTipText("Filtrer les fichiers par type");tools.add(category);tools.add(view);
+            JButton searchButton=button("⌕");searchButton.setToolTipText("Rechercher dans le dossier");
+            searchButton.addActionListener(e->{search.requestFocusInWindow();search.selectAll();});
+            JButton moreButton=button("⋮");moreButton.setToolTipText("Plus d’options");
+            moreButton.addActionListener(e->showExplorerMenu(moreButton));
+            tools.add(searchButton);tools.add(moreButton);
             top.add(nav,BorderLayout.WEST);top.add(address,BorderLayout.CENTER);top.add(tools,BorderLayout.EAST);
             add(top,BorderLayout.NORTH);
             list.setBackground(PANEL);list.setForeground(TEXT);list.setSelectionBackground(new Color(2,132,199,130));list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
@@ -2070,8 +2077,26 @@ public final class GeniOSDesktop {
             selectAll.addActionListener(e->{if(model.size()>0)list.setSelectionInterval(0,model.size()-1);});
             list.addMouseListener(new MouseAdapter(){
                 public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)openSelected();}
-                public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e))context(e.getX(),e.getY());}
-                public void mouseReleased(MouseEvent e){if(SwingUtilities.isRightMouseButton(e) && !e.isPopupTrigger()){} }
+                public void mousePressed(MouseEvent e){
+                    if(SwingUtilities.isRightMouseButton(e)){context(e.getX(),e.getY());return;}
+                    if(SwingUtilities.isLeftMouseButton(e)){
+                        int row=list.locationToIndex(e.getPoint());
+                        boolean onItem=row>=0&&list.getCellBounds(row,row)!=null&&list.getCellBounds(row,row).contains(e.getPoint());
+                        if(!onItem){selectionDragStart=e.getPoint();marqueeSelecting=true;list.clearSelection();}
+                        else marqueeSelecting=false;
+                    }
+                }
+                public void mouseDragged(MouseEvent e){
+                    if(!marqueeSelecting||selectionDragStart==null)return;
+                    Rectangle area=new Rectangle(selectionDragStart);
+                    area.add(e.getPoint());
+                    list.clearSelection();
+                    for(int i=0;i<model.size();i++){
+                        Rectangle cell=list.getCellBounds(i,i);
+                        if(cell!=null&&area.intersects(cell))list.addSelectionInterval(i,i);
+                    }
+                }
+                public void mouseReleased(MouseEvent e){marqueeSelecting=false;selectionDragStart=null;}
             });
             list.setTransferHandler(new TransferHandler(){
                 @Override public boolean canImport(TransferSupport support){
@@ -2125,12 +2150,8 @@ public final class GeniOSDesktop {
                     };
                 }
             });
-            list.addMouseMotionListener(new MouseMotionAdapter(){
-                @Override public void mouseDragged(MouseEvent e){
-                    if((e.getModifiersEx()&InputEvent.BUTTON1_DOWN_MASK)!=0)
-                        list.getTransferHandler().exportAsDrag(list,e,TransferHandler.COPY_OR_MOVE);
-                }
-            });
+            // Native Swing drag support is enabled on the JList; empty-space drags
+            // are reserved for rectangular multi-selection above.
             view.addActionListener(e->{
                 int mode=view.getSelectedIndex();
                 boolean icons=mode==0, details=mode==2;
@@ -2470,6 +2491,26 @@ public final class GeniOSDesktop {
             }catch(Exception ex){error(ex);}
         }
         private void openSelected(){Path p=selected();if(p==null)return;if(Files.isDirectory(p)){navigate(p);return;}openFile(p);}
+        private void showExplorerMenu(Component anchor){
+            JPopupMenu menu=new JPopupMenu();
+            JMenuItem refreshItem=new JMenuItem("Actualiser");refreshItem.addActionListener(e->refresh());menu.add(refreshItem);
+            JMenu sort=new JMenu("Trier par");
+            for(String key:List.of("Nom","Taille","Date","Type")){
+                JMenuItem item=new JMenuItem(key);item.addActionListener(e->{sortMode=key;applyCategory();});sort.add(item);
+            }
+            menu.add(sort);
+            JMenu display=new JMenu("Affichage");
+            for(String label:List.of("Icônes","Liste","Détails")){
+                JMenuItem item=new JMenuItem(label);item.addActionListener(e->view.setSelectedItem(label));display.add(item);
+            }
+            menu.add(display);
+            JCheckBoxMenuItem hidden=new JCheckBoxMenuItem("Afficher les fichiers cachés",showHiddenEntries);
+            hidden.addActionListener(e->{showHiddenEntries=hidden.isSelected();refresh();});menu.add(hidden);
+            JMenuItem addBookmark=new JMenuItem("Ajouter le dossier aux favoris");
+            addBookmark.addActionListener(e->addBookmark(current));menu.add(addBookmark);
+            menu.show(anchor,0,anchor.getHeight());
+        }
+
         private void context(int x,int y){
             int row=list.locationToIndex(new Point(x,y));
             boolean onItem=row>=0&&list.getCellBounds(row,row)!=null&&list.getCellBounds(row,row).contains(x,y);
