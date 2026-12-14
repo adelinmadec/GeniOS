@@ -1928,6 +1928,8 @@ public final class GeniOSDesktop {
         private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste","Détails"});
         private final JComboBox<String> category = new JComboBox<>(new String[]{"Tous les fichiers","Dossiers","Documents","Images","Audio","Vidéos","Applications .MDC","Autres"});
         private final List<Path> allEntries = new ArrayList<>();
+        private final List<JButton> folderActionButtons = new ArrayList<>();
+        private JButton homeRefreshButton;
         ExplorerPanel(Path start) {
             super(new BorderLayout(6,6)); setBackground(BG); setBorder(new EmptyBorder(8,8,8,8));
             JPanel top = new JPanel(new BorderLayout(6,0)); top.setOpaque(false);
@@ -2030,10 +2032,24 @@ public final class GeniOSDesktop {
             explorerSplit.setBorder(null);
             explorerSplit.setOpaque(false);
             add(explorerSplit,BorderLayout.CENTER);
-            JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));bottom.setOpaque(false);
+            JPanel bottom = new JPanel(new BorderLayout(8,0));bottom.setOpaque(false);
+            JPanel fileActions=new JPanel(new FlowLayout(FlowLayout.LEFT,5,0));fileActions.setOpaque(false);
             JButton folder=button("+ Dossier"), file=button("+ Fichier"), rename=button("Renommer"), delete=button("Supprimer"), copy=button("Copier"), cut=button("Couper"), paste=button("Coller"), open=button("Ouvrir"), properties=button("Propriétés"), selectAll=button("Tout sélectionner");
-            for(JButton b:List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll))bottom.add(b);
-            bottom.add(status); add(bottom,BorderLayout.SOUTH);
+            folderActionButtons.addAll(List.of(folder,file,rename,delete,copy,cut,paste,open,properties,selectAll));
+            for(JButton b:folderActionButtons)fileActions.add(b);
+            homeRefreshButton=button("↻");
+            homeRefreshButton.setFont(homeRefreshButton.getFont().deriveFont(Font.BOLD,20f));
+            homeRefreshButton.setToolTipText("Actualiser l’accueil et les stockages");
+            homeRefreshButton.addActionListener(e->refreshHomeDashboard());
+            JPanel rightActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,4,0));rightActions.setOpaque(false);
+            JButton addButton=button("+");
+            addButton.setFont(addButton.getFont().deriveFont(Font.BOLD,20f));
+            addButton.setToolTipText("Créer un dossier ou un fichier");
+            addButton.addActionListener(e->showCreateMenu(addButton));
+            folderActionButtons.add(addButton);
+            rightActions.add(addButton);rightActions.add(homeRefreshButton);
+            bottom.add(fileActions,BorderLayout.WEST);bottom.add(status,BorderLayout.CENTER);bottom.add(rightActions,BorderLayout.EAST);
+            add(bottom,BorderLayout.SOUTH);
             back.addActionListener(e->navigateHistory(false));
             forward.addActionListener(e->navigateHistory(true));
             up.addActionListener(e->navigate(current==null?HOME:current.getParent()));
@@ -2125,11 +2141,6 @@ public final class GeniOSDesktop {
                 list.setCellRenderer(icons?iconRenderer():details?detailsRenderer():listRenderer());
             });
             category.addActionListener(e->applyCategory());
-            JButton addButton=button("+");
-            addButton.setFont(addButton.getFont().deriveFont(Font.BOLD,20f));
-            addButton.setToolTipText("Créer un élément");
-            addButton.addActionListener(e->showCreateMenu(addButton));
-            bottom.add(addButton);
             bindListShortcut("ctrl shift N","new-folder",()->createEntry(true));
             bindListShortcut("ctrl C","copy-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=false;});
             bindListShortcut("ctrl X","cut-files",()->{clipboardPaths=new ArrayList<>(list.getSelectedValuesList());clipboardCut=true;});
@@ -2280,6 +2291,15 @@ public final class GeniOSDesktop {
             return card;
         }
 
+        private void refreshHomeDashboard(){
+            try{Files.createDirectories(HOME.resolve("Downloads"));}catch(Exception ignored){}
+            if(centerCards.getComponentCount()>0)centerCards.remove(0);
+            centerCards.add(buildHomeDashboard(),"home");
+            centerCards.revalidate();centerCards.repaint();
+            if(current!=null&&current.equals(HOME))centerLayout.show(centerCards,"home");
+            status.setText("Accueil actualisé — stockages et compteurs mis à jour");
+        }
+
         private void addQuickLink(JPanel panel,String label,Path target){
             JButton link=button(label);link.setHorizontalAlignment(SwingConstants.LEFT);link.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
             link.addActionListener(e->{try{if(target.startsWith(HOME)||target.startsWith(APPS))Files.createDirectories(target);}catch(Exception ignored){}navigate(target);});
@@ -2332,7 +2352,10 @@ public final class GeniOSDesktop {
                 if(!safePath(q)||!Files.isDirectory(q)){status.setText("Dossier inaccessible");return;}
                 if(current!=null&&!current.equals(q)&&!historyNavigation){backHistory.push(current);forwardHistory.clear();}
                 current=q;location.setText(q.toString());updateBreadcrumbs();refresh();
-                centerLayout.show(centerCards,q.equals(HOME)?"home":"files");
+                boolean homePage=q.equals(HOME);
+                for(JButton action:folderActionButtons)action.setVisible(!homePage);
+                homeRefreshButton.setVisible(homePage);
+                centerLayout.show(centerCards,homePage?"home":"files");
             }catch(Exception ex){status.setText(ex.getMessage());}
         }
         private void navigateHistory(boolean forward){
