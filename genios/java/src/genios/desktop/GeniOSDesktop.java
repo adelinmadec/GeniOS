@@ -2129,7 +2129,7 @@ public final class GeniOSDesktop {
                             if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
                             if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))
                                 throw new IOException("Un élément existe déjà : "+target.getFileName());
-                            if(move)Files.move(source,target);else copyTree(source,target);
+                            if(move)movePath(source,target);else copyTree(source,target);
                         }
                         refresh();
                         return true;
@@ -2480,6 +2480,20 @@ public final class GeniOSDesktop {
                 JOptionPane.showMessageDialog(this,details,"Propriétés",JOptionPane.INFORMATION_MESSAGE);
             }catch(Exception ex){error(ex);}
         }
+        private void movePath(Path source,Path target)throws IOException{
+            try{Files.move(source,target);}
+            catch(IOException moveError){
+                if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw moveError;
+                try{
+                    copyTree(source,target);
+                    deleteTree(source);
+                }catch(IOException copyError){
+                    try{deleteTree(target);}catch(IOException cleanup){copyError.addSuppressed(cleanup);}
+                    copyError.addSuppressed(moveError);
+                    throw copyError;
+                }
+            }
+        }
         private void paste(){
             if(clipboardPaths.isEmpty())return;
             try{
@@ -2490,9 +2504,9 @@ public final class GeniOSDesktop {
                     if(!safePath(source))throw new IOException("Copie refusée : un élément pointe hors des dossiers autorisés.");
                     Path target=destination.resolve(source.getFileName()).normalize();
                     if(!target.getParent().equals(destination))throw new IOException("Destination invalide.");
-                    if(Files.isSymbolicLink(target))throw new IOException("Écrasement d'un lien symbolique interdit.");
+                    if(Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new IOException("Un élément existe déjà : "+target.getFileName());
                     if(source.equals(target))continue;
-                    if(clipboardCut)Files.move(source,target);else copyTree(source,target);
+                    if(clipboardCut)movePath(source,target);else copyTree(source,target);
                 }
                 clipboardPaths.clear();refresh();
             }catch(Exception ex){error(ex);}
