@@ -1925,7 +1925,7 @@ public final class GeniOSDesktop {
         private final JScrollPane listScroll = new JScrollPane(list);
         private String searchQuery = "";
         private final JLabel status = new JLabel("Prêt");
-        private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste"});
+        private final JComboBox<String> view = new JComboBox<>(new String[]{"Icônes","Liste","Détails"});
         private final JComboBox<String> category = new JComboBox<>(new String[]{"Tous les fichiers","Dossiers","Documents","Images","Audio","Vidéos","Applications .MDC","Autres"});
         private final List<Path> allEntries = new ArrayList<>();
         ExplorerPanel(Path start) {
@@ -2116,12 +2116,13 @@ public final class GeniOSDesktop {
                 }
             });
             view.addActionListener(e->{
-                boolean icons=view.getSelectedIndex()==0;
+                int mode=view.getSelectedIndex();
+                boolean icons=mode==0, details=mode==2;
                 list.setLayoutOrientation(icons?JList.HORIZONTAL_WRAP:JList.VERTICAL);
-                list.setVisibleRowCount(icons?0:-1);
                 list.setVisibleRowCount(icons?4:-1);
-                list.setFixedCellWidth(icons?132:-1);list.setFixedCellHeight(icons?106:34);
-                list.setCellRenderer(icons?iconRenderer():listRenderer());
+                list.setFixedCellWidth(icons?132:-1);
+                list.setFixedCellHeight(icons?106:details?42:34);
+                list.setCellRenderer(icons?iconRenderer():details?detailsRenderer():listRenderer());
             });
             category.addActionListener(e->applyCategory());
             JButton addButton=button("+");
@@ -2219,6 +2220,13 @@ public final class GeniOSDesktop {
             addQuickLink(bookmarksBody,"Images",HOME.resolve("Pictures"));
             addQuickLink(bookmarksBody,"Musique",HOME.resolve("Music"));
             addQuickLink(bookmarksBody,"Vidéos",HOME.resolve("Videos"));
+            List<Path> savedBookmarks=loadBookmarks();
+            if(savedBookmarks.isEmpty()){
+                for(Path target:List.of(HOME.resolve("Downloads"),HOME.resolve("Documents"),HOME.resolve("Pictures"),HOME.resolve("Music"),HOME.resolve("Videos")))
+                    addQuickLink(bookmarksBody,target.getFileName().toString(),target);
+            }else{
+                for(Path target:savedBookmarks)addQuickLink(bookmarksBody,target.getFileName().toString(),target);
+            }
             for(Path volume:mountedExternalRoots())
                 addQuickLink(bookmarksBody,"Stockage externe — "+volume.getFileName(),volume);
             JPanel bookmarks=collapsibleSection("Bookmarks",bookmarksBody,true);
@@ -2356,7 +2364,8 @@ public final class GeniOSDesktop {
         private void refresh(){
             allEntries.clear();
             try(DirectoryStream<Path> ds=Files.newDirectoryStream(current)){
-                for(Path p:ds)if(showHiddenEntries||isUserVisibleEntry(p))allEntries.add(p);
+                for(Path p:ds)if(!isSystemEntryName(p.getFileName().toString())
+                        &&(showHiddenEntries||isUserVisibleEntry(p)))allEntries.add(p);
                 applyCategory();
             }catch(Exception ex){status.setText("Erreur : "+ex.getMessage());}
         }
@@ -2406,8 +2415,12 @@ public final class GeniOSDesktop {
                 BasicFileAttributes a=Files.readAttributes(p,BasicFileAttributes.class);
                 String type=Files.isDirectory(p)?"Dossier":"Fichier";
                 String size=Files.isDirectory(p)?"—":formatSize(a.size());
+                String permissions="Indisponibles";
+                try{permissions=Files.getPosixFilePermissions(p).toString();}
+                catch(UnsupportedOperationException ignored){}
                 String details="Nom : "+p.getFileName()+"\\nType : "+type+"\\nTaille : "+size
-                        +"\\nModifié : "+a.lastModifiedTime()+"\\nEmplacement : "+p;
+                        +"\\nModifié : "+a.lastModifiedTime()+"\\nPermissions : "+permissions
+                        +"\\nEmplacement : "+p;
                 JOptionPane.showMessageDialog(this,details,"Propriétés",JOptionPane.INFORMATION_MESSAGE);
             }catch(Exception ex){error(ex);}
         }
@@ -2511,6 +2524,35 @@ public final class GeniOSDesktop {
             m.show(list,x,y);
         }
 
+        private Path bookmarkFile(){
+            return HOME.resolve(".config/genios/explorer-bookmarks.txt");
+        }
+        private List<Path> loadBookmarks(){
+            List<Path> result=new ArrayList<>();
+            Path file=bookmarkFile();
+            if(!Files.isRegularFile(file))return result;
+            try{
+                for(String line:Files.readAllLines(file,StandardCharsets.UTF_8)){
+                    if(line.isBlank())continue;
+                    Path path=Paths.get(line).toAbsolutePath().normalize();
+                    if(safePath(path)&&Files.isDirectory(path)&&!result.contains(path))result.add(path);
+                }
+            }catch(Exception ignored){}
+            return result;
+        }
+        private void addBookmark(Path path){
+            if(path==null||!Files.isDirectory(path))return;
+            try{
+                Path file=bookmarkFile();Files.createDirectories(file.getParent());
+                List<String> lines=new ArrayList<>();
+                if(Files.isRegularFile(file))lines.addAll(Files.readAllLines(file,StandardCharsets.UTF_8));
+                String value=path.toAbsolutePath().normalize().toString();
+                if(!lines.contains(value))lines.add(value);
+                Files.write(file,lines,StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.TRUNCATE_EXISTING);
+                status.setText("Ajouté aux favoris : "+path.getFileName()+" (visible à la prochaine ouverture de l’accueil)");
+            }catch(Exception ex){error(ex);}
+        }
+
         private ListCellRenderer<? super Path> detailsRenderer(){
             return new DefaultListCellRenderer(){
                 @Override public Component getListCellRendererComponent(JList<?> owner,Object value,int index,boolean selected,boolean focus){
@@ -2611,7 +2653,11 @@ public final class GeniOSDesktop {
     private boolean isUserVisibleEntry(Path path){
         String name=path.getFileName()==null?"":path.getFileName().toString();
         if(name.startsWith("."))return false;
-        return !Set.of("lost+found","System Volume Information","$RECYCLE.BIN","Recovery","Windows","Program Files","ProgramData").contains(name);
+        return !isSystemEntryName(name);
+    }
+    private boolean isSystemEntryName(String name){
+        return Set.of("lost+found","System Volume Information","$RECYCLE.BIN","Recovery",
+                "Windows","Program Files","ProgramData","proc","sys","dev","boot","etc","usr","var","bin","sbin").contains(name);
     }
 
     private String storageSummary(Path path){
@@ -2623,15 +2669,25 @@ public final class GeniOSDesktop {
 
     private List<Path> mountedExternalRoots(){
         List<Path> roots=new ArrayList<>();
+        Set<String> seenStores=new HashSet<>();
         Path mounts=Paths.get("/proc/mounts");
         try{
+            FileStore internal=Files.getFileStore(HOME);
             for(String line:Files.readAllLines(mounts,StandardCharsets.UTF_8)){
                 String[] fields=line.split("\\s+");
                 if(fields.length<3)continue;
                 String point=fields[1].replace("\\040"," ").replace("\\011","\\t");
-                if(!(point.equals("/mnt/storage")||point.startsWith("/mnt/storage/")||point.equals("/media")||point.startsWith("/media/")))continue;
-                Path mount=Paths.get(point);
-                if(Files.isDirectory(mount)&&!roots.contains(mount))roots.add(mount);
+                boolean candidate=point.startsWith("/mnt/")||point.startsWith("/media/")
+                        ||point.startsWith("/run/media/");
+                if(!candidate)continue;
+                Path mount=Paths.get(point).normalize();
+                if(!Files.isDirectory(mount)||mount.getNameCount()<2)continue;
+                try{
+                    FileStore store=Files.getFileStore(mount);
+                    if(store.equals(internal))continue;
+                    String identity=store.name()+"|"+store.type()+"|"+store.getTotalSpace();
+                    if(seenStores.add(identity))roots.add(mount);
+                }catch(Exception ignored){}
             }
         }catch(Exception ignored){}
         roots.sort(Comparator.comparing(Path::toString));
