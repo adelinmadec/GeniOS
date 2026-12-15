@@ -33,10 +33,20 @@ class NebulaUiTests(unittest.TestCase):
         self.assertIn('"type"', JAVA)
         self.assertIn('"date"', JAVA)
 
-    def test_notifications_are_left_aligned_and_use_the_supplied_artwork(self):
+    def test_notifications_are_right_aligned_and_rise_from_bottom(self):
         self.assertIn('root.resolve("notification.png")', QUICK)
-        self.assertIn("launcher.setBounds(margin", QUICK)
-        self.assertNotIn("screenW-size-margin", QUICK)
+        self.assertIn("launcher.setBounds(Math.max(8,screenW-size-margin)", QUICK)
+        self.assertIn("int targetX=Math.max(8,desktop.getWidth()-width-8)", QUICK)
+        self.assertIn("final int hiddenY=Math.max(targetY,desktop.getHeight())", QUICK)
+        self.assertIn("panel.setBounds(targetX,y,width,h)", QUICK)
+
+    def test_interface_sounds_are_subtle_throttled_and_configurable(self):
+        self.assertIn("loadUiSoundSetting()", JAVA)
+        self.assertIn("setUiSoundsEnabled(boolean enabled)", JAVA)
+        self.assertIn("ui-sounds.txt", JAVA)
+        self.assertIn("lastScrollSoundNanos", JAVA)
+        self.assertIn("playUiInteractionSound", QUICK)
+        self.assertIn("component instanceof AbstractButton", JAVA)
 
     def test_quick_settings_expose_system_controls_and_status(self):
         for label in ("Wi-Fi", "Bluetooth", "Mode avion", "Luminosité",
