@@ -63,6 +63,9 @@
 #include <QRegularExpression>
 #include <QDebug>
 #include <QResizeEvent>
+#include <QSignalBlocker>
+#include <QCursor>
+#include <QFileInfo>
 #include <functional>
 
 static const QString ICONS="/usr/share/genios/icons";
@@ -70,6 +73,13 @@ static const QString WALLPAPERS="/usr/share/genios/wallpapers";
 static const QString ROOT="/opt/genios";
 static const QString HOME=ROOT+"/Users";
 static const QString APPS=ROOT+"/Applications";
+static double gUiScale=1.0;
+static bool gAutoUiScale=true;
+static double automaticUiScale(const QSize &size){
+    if(size.isEmpty())return 1.0;
+    const double fit=qMin(size.width()/1280.0,size.height()/720.0);
+    return qBound(0.50,qMin(1.0,fit),1.0);
+}
 static QString settingPath(const QString &name){return ROOT+"/Settings/"+name;}
 static QString readSetting(const QString &name,const QString &fallback={}) {
     QFile f(settingPath(name)); if(!f.open(QIODevice::ReadOnly|QIODevice::Text)) return fallback;
@@ -92,7 +102,7 @@ static QString iconPath(const QString &key) {
         {"music","music.png"},{"videos","video.png"},{"settings","settings.png"},
         {"terminal","terminal.png"},{"calculator","calcul.png"},{"camera","camera.png"},
         {"wifi","wifi.png"},{"bluetooth","bluetooh.png"},{"power","power-on.png"},
-        {"notifications","notification0.png"},{"mdc","mdc.png"},{"computer","computer.png"},
+        {"notifications","notification.png"},{"mdc","mdc.png"},{"computer","computer.png"},
         {"android","android.png"},{"apk","apk.png"},{"installer","installer.png"},{"trash","garbage.png"}
     };
     const QString file=map.value(key);
@@ -157,6 +167,8 @@ public:
         auto *root=new QWidget;auto *outer=new QVBoxLayout(root);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
         desktop=new WallpaperSurface;desktop->setObjectName("desktopArea");desktop->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
         desktop->setStyleSheet("#desktopArea{background:#050a16;}");
+        desktop->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(desktop,&QWidget::customContextMenuRequested,this,[this](const QPoint &p){showDesktopContextMenu(desktop->mapToGlobal(p));});
         outer->addWidget(desktop,1);
         auto *bar=new QFrame;bar->setFixedHeight(48);bar->setStyleSheet("QFrame{background:rgba(3,8,18,248);border-top:1px solid #173d58;}");
         auto *barRow=new QHBoxLayout(bar);barRow->setContentsMargins(12,0,12,0);barRow->setSpacing(8);
@@ -180,9 +192,12 @@ public:
         bind(QKeySequence("Ctrl+Shift+Escape"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
         bind(QKeySequence("Ctrl+Alt+Delete"),[this]{launchTool("xfce4-taskmanager","Gestionnaire des tâches");});
         bind(QKeySequence("Ctrl+Alt+T"),[]{QProcess::startDetached("xterm");});
+        bind(QKeySequence("Ctrl++"),[this]{changeScale(0.05);});
+        bind(QKeySequence("Ctrl+="),[this]{changeScale(0.05);});
+        bind(QKeySequence("Ctrl+-"),[this]{changeScale(-0.05);});
+        bind(QKeySequence("Ctrl+0"),[this]{setDisplayScale(1.0,false);});
         bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Win+E : Explorateur\nWin+I : Paramètres\nWin+D : Bureau\nWin+R : Exécuter\nWin+L : Verrouiller\nWin+X : Menu rapide\nAlt+F4 : Fermer / Alimentation\nCtrl+Shift+Échap : Gestionnaire des tâches\nCtrl+Alt+T : Terminal\nF1 : Aide");});
-        setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(this,&QWidget::customContextMenuRequested,this,[this](const QPoint&p){QMenu m(this);m.addAction("Ouvrir l’explorateur",this,[this]{showExplorer(HOME);});m.addAction("Nouveau dossier",this,[this]{createFolder();});m.addAction("Changer le fond d’écran",this,&NebulaDesktop::chooseWallpaper);m.addAction("Paramètres",this,&NebulaDesktop::showSettings);m.exec(mapToGlobal(p));});
+        setContextMenuPolicy(Qt::NoContextMenu);
     }
 protected:
     void paintEvent(QPaintEvent *e) override {QMainWindow::paintEvent(e);}
@@ -203,6 +218,9 @@ private:
         }
         if(m.testFlag(Qt::ControlModifier)&&m.testFlag(Qt::ShiftModifier)&&key==Qt::Key_Escape){launchTool("xfce4-taskmanager","Gestionnaire des tâches");return true;}
         if(m.testFlag(Qt::ControlModifier)&&m.testFlag(Qt::AltModifier)&&key==Qt::Key_T){QProcess::startDetached("xterm");return true;}
+        if(m.testFlag(Qt::ControlModifier)&&(key==Qt::Key_Plus||key==Qt::Key_Equal||key==Qt::Key_Up)){changeScale(0.05);return true;}
+        if(m.testFlag(Qt::ControlModifier)&&(key==Qt::Key_Minus||key==Qt::Key_Down)){changeScale(-0.05);return true;}
+        if(m.testFlag(Qt::ControlModifier)&&key==Qt::Key_0){setDisplayScale(1.0,false);return true;}
         return QMainWindow::eventFilter(watched,event);
     }
     void closeEvent(QCloseEvent *e) override {e->ignore();showPowerDialog();}
@@ -308,14 +326,96 @@ private:
     }
     void updateDesktopBackground(){ static_cast<WallpaperSurface*>(desktop)->setImage(wallpaper); }
 
+    void setDisplayScale(double value,bool automatic=false){
+        gAutoUiScale=automatic;
+        if(automatic){QScreen *screen=QGuiApplication::primaryScreen();gUiScale=automaticUiScale(screen?screen->geometry().size():size());}
+        else gUiScale=qBound(0.50,value,1.25);
+        writeSetting("display-auto.txt",gAutoUiScale?"1":"0");
+        writeSetting("display-scale.txt",QString::number(gUiScale,'f',2));
+        QFont base=QApplication::font();base.setPointSize(qBound(8,qRound(10*gUiScale),24));QApplication::setFont(base);
+        for(QWidget *w:QApplication::topLevelWidgets()){w->setFont(base);w->updateGeometry();w->update();}
+        if(dockDialog)dockDialog->updateGeometry();
+        update();
+    }
+    void changeScale(double delta){setDisplayScale(gUiScale+delta,false);}
+    void updateAutomaticScale(){
+        if(!gAutoUiScale)return;
+        QScreen *screen=QGuiApplication::primaryScreen();
+        const double next=automaticUiScale(screen?screen->geometry().size():size());
+        if(qAbs(next-gUiScale)>0.015)setDisplayScale(next,true);
+    }
+    void showDisplaySettings(QWidget *parent){
+        QDialog d(parent?parent:this);d.setWindowTitle("Affichage — GeniOS Nebula");d.resize(480,360);
+        auto *layout=new QVBoxLayout(&d);
+        auto *resolution=new QLabel;resolution->setWordWrap(true);
+        QScreen *screen=QGuiApplication::primaryScreen();
+        auto updatePreview=[&]{QSize z=screen?screen->geometry().size():size();resolution->setText(QString("Écran détecté : %1 × %2 px\\nÉchelle appliquée : %3 %\\nMode : %4").arg(z.width()).arg(z.height()).arg(qRound(gUiScale*100)).arg(gAutoUiScale?"Automatique":"Manuel"));};
+        auto *autoFit=new QCheckBox("Ajuster automatiquement à l’écran");autoFit->setChecked(gAutoUiScale);
+        auto *slider=new QSlider(Qt::Horizontal);slider->setRange(50,125);slider->setSingleStep(1);slider->setValue(qRound(gUiScale*100));
+        auto *percent=new QLabel(QString::number(qRound(gUiScale*100))+" %");percent->setAlignment(Qt::AlignCenter);
+        auto *presets=new QHBoxLayout;
+        for(int value:{50,67,75,80,90,100,110,125}){auto *b=new QPushButton(QString::number(value)+" %");presets->addWidget(b);connect(b,&QPushButton::clicked,&d,[&,value]{autoFit->setChecked(false);slider->setValue(value);setDisplayScale(value/100.0,false);percent->setText(QString::number(value)+" %");updatePreview();});}
+        layout->addWidget(resolution);layout->addWidget(autoFit);layout->addWidget(percent);layout->addWidget(slider);layout->addLayout(presets);
+        auto *row=new QHBoxLayout;auto *reset=new QPushButton("Réinitialiser / Auto");auto *close=new QPushButton("Fermer");row->addWidget(reset);row->addStretch();row->addWidget(close);layout->addLayout(row);
+        connect(slider,&QSlider::valueChanged,&d,[&](int v){percent->setText(QString::number(v)+" %");if(!autoFit->isChecked())setDisplayScale(v/100.0,false);updatePreview();});
+        connect(autoFit,&QCheckBox::toggled,&d,[&](bool on){if(on)setDisplayScale(1.0,true);else setDisplayScale(slider->value()/100.0,false);slider->setValue(qRound(gUiScale*100));updatePreview();});
+        connect(reset,&QPushButton::clicked,&d,[&]{autoFit->setChecked(true);setDisplayScale(1.0,true);slider->setValue(qRound(gUiScale*100));updatePreview();});
+        connect(close,&QPushButton::clicked,&d,&QDialog::accept);
+        updatePreview();d.exec();
+    }
+    void runHardwareCommand(const QString &program,const QStringList &args,const QString &feature){
+        if(!QProcess::startDetached(program,args))QMessageBox::information(this,feature,"Fonction indisponible dans cette session : "+program+". Vérifiez le pilote ou installez l’outil correspondant.");
+    }
+    void showNotificationCenter(){
+        QDialog d(this);d.setWindowTitle("Centre de contrôle — GeniOS");d.resize(430,600);
+        auto *layout=new QVBoxLayout(&d);
+        auto *heading=new QLabel("Contrôles rapides");heading->setStyleSheet("font-size:22px;font-weight:700;color:#67d8ff;");layout->addWidget(heading);
+        auto *date=new QLabel(QDateTime::currentDateTime().toString("dddd d MMMM yyyy  •  HH:mm"));date->setWordWrap(true);layout->addWidget(date);
+        auto *wifiRow=new QHBoxLayout;auto *wifi=new QPushButton("Wi-Fi : activer / désactiver");auto *net=new QPushButton("Réseaux…");wifiRow->addWidget(wifi);wifiRow->addWidget(net);layout->addLayout(wifiRow);
+        connect(wifi,&QPushButton::clicked,&d,[&]{QProcess p;p.start("nmcli",{"radio","wifi"});p.waitForFinished(1500);QString state=QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();QString target=state=="enabled"?"off":"on";runHardwareCommand("nmcli",{"radio","wifi",target},"Wi-Fi");});
+        connect(net,&QPushButton::clicked,&d,[&]{launchTool("nm-connection-editor","Réseau et Wi-Fi");});
+        auto *btRow=new QHBoxLayout;auto *bt=new QPushButton("Bluetooth : activer / désactiver");auto *btManager=new QPushButton("Appareils…");btRow->addWidget(bt);btRow->addWidget(btManager);layout->addLayout(btRow);
+        connect(bt,&QPushButton::clicked,&d,[&]{QProcess p;p.start("rfkill",{"list","bluetooth"});p.waitForFinished(1500);QString state=QString::fromLocal8Bit(p.readAllStandardOutput());bool blocked=state.contains("Soft blocked: yes");runHardwareCommand("rfkill",{blocked?"unblock":"block","bluetooth"},"Bluetooth");});
+        connect(btManager,&QPushButton::clicked,&d,[&]{launchTool("blueman-manager","Bluetooth");});
+        auto *brightnessTitle=new QLabel("Luminosité");layout->addWidget(brightnessTitle);
+        auto *brightness=new QSlider(Qt::Horizontal);brightness->setRange(1,100);brightness->setValue(80);brightness->setTracking(false);layout->addWidget(brightness);
+        connect(brightness,&QSlider::sliderReleased,&d,[&]{QProcess p;p.start("brightnessctl",{"set",QString::number(brightness->value())+"%"});if(!p.waitForStarted(700))QMessageBox::information(&d,"Luminosité","brightnessctl n’est pas disponible. Dans VirtualBox, la luminosité peut ne pas être exposée.");});
+        auto *volumeTitle=new QLabel("Volume");layout->addWidget(volumeTitle);
+        auto *volume=new QSlider(Qt::Horizontal);volume->setRange(0,100);volume->setValue(readSetting("volume.txt","50").toInt());volume->setTracking(false);layout->addWidget(volume);
+        connect(volume,&QSlider::sliderReleased,&d,[&]{QString v=QString::number(volume->value())+"%";if(QProcess::execute("pactl",{"set-sink-volume","@DEFAULT_SINK@",v})!=0)QMessageBox::information(&d,"Volume","Le serveur audio ou pactl n’est pas disponible.");else writeSetting("volume.txt",QString::number(volume->value()));});
+        auto *modes=new QHBoxLayout;auto *airplane=new QPushButton("Mode avion");auto *dnd=new QCheckBox("Ne pas déranger");dnd->setChecked(readSetting("do-not-disturb.txt","0")=="1");modes->addWidget(airplane);modes->addWidget(dnd);layout->addLayout(modes);
+        connect(airplane,&QPushButton::clicked,&d,[&]{runHardwareCommand("nmcli",{"radio","all","off"},"Mode avion");});
+        connect(dnd,&QCheckBox::toggled,&d,[&](bool on){writeSetting("do-not-disturb.txt",on?"1":"0");});
+        QString battery="Alimentation : état non communiqué par la machine virtuelle";
+        QDir power("/sys/class/power_supply");for(const QString &entry:power.entryList(QDir::Dirs|QDir::NoDotAndDotDot)){QFile cap(power.filePath(entry+"/capacity"));if(cap.open(QIODevice::ReadOnly)){battery="Batterie : "+QString::fromLatin1(cap.readAll()).trimmed()+" %";break;}}
+        auto *batteryLabel=new QLabel(battery);batteryLabel->setWordWrap(true);layout->addWidget(batteryLabel);
+        auto *scale=new QPushButton("Échelle d’affichage : "+QString::number(qRound(gUiScale*100))+" %");layout->addWidget(scale);
+        connect(scale,&QPushButton::clicked,&d,[&]{d.accept();showDisplaySettings(this);});
+        layout->addStretch();auto *close=new QPushButton("Fermer");layout->addWidget(close);connect(close,&QPushButton::clicked,&d,&QDialog::accept);
+        d.exec();
+    }
+    void showDesktopContextMenu(const QPoint &globalPos){
+        QMenu menu(this);menu.setStyleSheet("QMenu{background:#f4f7fb;color:#000;border:1px solid #718096;padding:5px;} QMenu::item{color:#000;padding:7px 28px 7px 18px;} QMenu::item:selected{background:#cfe8ff;color:#000;} QMenu::separator{height:1px;background:#aab4c0;margin:4px 8px;}");
+        QMenu *view=menu.addMenu("Affichage");view->addAction("Grandes icônes");view->addAction("Icônes moyennes");view->addAction("Petites icônes");
+        QMenu *sort=menu.addMenu("Trier par");for(const QString &v:{"Nom","Taille","Type","Date de modification"})sort->addAction(v);
+        menu.addAction("Actualiser",this,[this]{desktop->update();});
+        QMenu *create=menu.addMenu("Nouveau");create->addAction("Dossier",this,[this]{createFolder();});create->addAction("Fichier texte",this,[this]{bool ok=false;QString n=QInputDialog::getText(this,"Nouveau fichier","Nom :",QLineEdit::Normal,"Nouveau fichier.txt",&ok);if(ok&&!n.trimmed().isEmpty()){QFile f(HOME+"/Desktop/"+n);QDir().mkpath(HOME+"/Desktop");f.open(QIODevice::WriteOnly);}});
+        menu.addAction("Ouvrir dans le Terminal",this,[]{QProcess::startDetached("xterm",{"-e","sh","-lc","cd \""+HOME+"/Desktop\"; exec bash"});});
+        menu.addAction("Paramètres d’affichage",this,[this]{showDisplaySettings(this);});
+        menu.addAction("Personnaliser",this,[this]{chooseWallpaper();});
+        const QMimeData *mime=QApplication::clipboard()->mimeData();if(mime&&(mime->hasUrls()||mime->hasText()))menu.addAction("Coller",this,[this,mime]{if(mime->hasUrls())for(const QUrl &u:mime->urls())if(u.isLocalFile()){QString dst=HOME+"/Desktop/"+QFileInfo(u.toLocalFile()).fileName();copyPath(u.toLocalFile(),dst);}});
+        menu.addSeparator();menu.addAction("Propriétés",this,[this]{QStorageInfo st(HOME);QMessageBox::information(this,"Propriétés du bureau",QString("Dossier utilisateur : %1\\nEspace libre : %2").arg(HOME,humanSize(st.bytesAvailable())));});
+        menu.addAction("Raccourcis clavier",this,[this]{QMessageBox::information(this,"Raccourcis","Super+E : Fichiers\\nSuper+I : Paramètres\\nSuper+Espace : Applications\\nCtrl++ / Ctrl+- : Échelle\\nCtrl+0 : Réinitialiser");});
+        QSize avail=screen()->availableGeometry().size();QPoint pos=globalPos;QSize ms=menu.sizeHint();QRect bounds=screen()->availableGeometry();pos.setX(qBound(bounds.left(),pos.x(),bounds.right()-ms.width()));pos.setY(qBound(bounds.top(),pos.y(),bounds.bottom()-ms.height()));menu.exec(pos);
+    }
     void buildNotificationButton(){
-        notify=new QToolButton(this);notify->setIcon(appIcon("notifications"));notify->setIconSize(QSize(30,30));
+        notify=new QToolButton(this);QIcon notification=QIcon(ICONS+"/notification.png");if(notification.isNull())notification=QIcon(ICONS+"/notification0.png");notify->setIcon(notification);notify->setIconSize(QSize(34,34));
         notify->setToolTip("Notifications");notify->setFixedSize(52,64);notify->setStyleSheet("QToolButton{background:rgba(4,12,26,220);border:1px solid #28739b;border-right:0;border-radius:16px 0 0 16px;padding:6px;}");
-        connect(notify,&QToolButton::clicked,this,[this]{QDialog d(this);d.setWindowTitle("Notifications");d.resize(340,240);auto*l=new QVBoxLayout(&d);auto*t=new QLabel("Centre de notifications");t->setStyleSheet("font-size:20px;font-weight:600;");l->addWidget(t);auto*msg=new QLabel("Aucune nouvelle notification.");msg->setWordWrap(true);l->addWidget(msg);l->addStretch();auto*b=new QPushButton("Fermer");l->addWidget(b);connect(b,&QPushButton::clicked,&d,&QDialog::accept);d.exec();});
+        connect(notify,&QToolButton::clicked,this,[this]{showNotificationCenter();});
         repositionNotification();
     }
-    void repositionNotification(){if(!notify)return;QRect r=centralWidget()->rect();notify->move(r.width()-notify->width(),(r.height()-notify->height())/2);notify->raise();}
-    void resizeEvent(QResizeEvent *e) override {QMainWindow::resizeEvent(e);repositionNotification();}
+    void repositionNotification(){if(!notify)return;QRect r=centralWidget()->rect();notify->move(0,qMax(8,(r.height()-notify->height())/2));notify->raise();}
+    void resizeEvent(QResizeEvent *e) override {QMainWindow::resizeEvent(e);repositionNotification();if(gAutoUiScale)QTimer::singleShot(0,this,[this]{updateAutomaticScale();});}
     void showLauncher(){
         if(dockDialog){dockDialog->close();dockDialog->deleteLater();dockDialog=nullptr;return;}
         auto*d=new QDialog(this,Qt::Popup|Qt::FramelessWindowHint);dockDialog=d;d->setAttribute(Qt::WA_DeleteOnClose);
@@ -339,9 +439,7 @@ private:
             {"Calculatrice","calculator",[]{if(!QProcess::startDetached("gnome-calculator"))QProcess::startDetached("xcalc");}},
             {"Caméra","camera",[]{if(!QProcess::startDetached("cheese"))QMessageBox::information(nullptr,"Caméra","Le composant caméra n’est pas disponible.");}},
             {"Éditeur de texte","documents",[]{if(!QProcess::startDetached("mousepad"))QMessageBox::information(nullptr,"Éditeur de texte","L’éditeur de texte n’est pas disponible.");}},
-            {"Wi-Fi","wifi",[this]{launchTool("nm-connection-editor","Réseau et Wi-Fi");}},
-            {"Bluetooth","bluetooth",[this]{launchTool("blueman-manager","Bluetooth");}}
-        };
+                    };
         QDir apps(APPS);for(const QString &f:apps.entryList({"*.MDC","*.mdc"},QDir::Files,QDir::Name)){
             const QString appName=QFileInfo(f).completeBaseName();
             entries.append({appName,"mdc",[this,f]{launchMdc(APPS+"/"+f);}});
@@ -356,7 +454,7 @@ private:
     }
     int barHeight()const{return 48;}
     QToolButton *makeDockButton(const QString &title,const QString &key){
-        auto*b=new QToolButton;b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);b->setText(title);b->setIcon(appIcon(key));b->setIconSize(QSize(46,46));b->setFixedSize(82,100);b->setToolTip(title);b->setStyleSheet("QToolButton{background:rgba(8,19,39,220);border:1px solid #24506c;border-radius:16px;padding:5px;font-size:10px;} QToolButton:hover{border:2px solid #38bdf8;background:#142c49;}");return b;
+        auto*b=new QToolButton;b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);b->setText(title);b->setIcon(appIcon(key));b->setIconSize(QSize(42,42));b->setFixedSize(112,104);b->setToolTip(title);b->setWordWrap(true);b->setStyleSheet("QToolButton{background:rgba(8,19,39,220);border:1px solid #24506c;border-radius:16px;padding:4px;font-size:10px;white-space:normal;} QToolButton:hover{border:2px solid #38bdf8;background:#142c49;}");return b;
     }
     QPushButton *actionButton(const QString &text){auto*b=new QPushButton(text);b->setMinimumHeight(42);return b;}
     void launchTool(const QString &program,const QString &title){
@@ -512,7 +610,8 @@ private:
         auto*body=new QHBoxLayout;auto*categories=new QListWidget;categories->setFixedWidth(230);auto*right=new QWidget;auto*grid=new QGridLayout(right);grid->setAlignment(Qt::AlignTop);auto*scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(right);body->addWidget(categories);body->addWidget(scroll,1);outer->addLayout(body,1);
         struct Cat{QString name,desc;QStringList actions;};
         const QList<Cat> cats={
-            {"Système","Informations système, stockage et affichage.",{"À propos","Stockage","Écran","Gestionnaire des tâches"}},
+            {"Système","Informations système, stockage et maintenance.",{"À propos","Stockage","Gestionnaire des tâches"}},
+            {"Affichage","Résolution, mise à l’échelle et adaptation de l’interface.",{"Échelle d’affichage","Écran"}},
             {"Bluetooth et appareils","Périphériques, clavier, souris, USB.",{"Bluetooth","Imprimantes","Souris et pavé tactile","Clavier","Manette et contrôleurs"}},
             {"Réseau et Internet","Wi-Fi, Ethernet, VPN et partage.",{"Wi-Fi et Ethernet","VPN","État du réseau"}},
             {"Personnalisation","Fond d’écran, thème, icônes et barre des tâches.",{"Arrière-plan","Thème","Taille du texte","Langue de l’interface"}},
@@ -537,11 +636,13 @@ private:
     }
     void applySettingAction(const QString &name,QWidget *parent){
         if(name=="Arrière-plan"){chooseWallpaper();return;}
+        if(name=="Échelle d’affichage"){showDisplaySettings(parent);return;}
         if(name=="Applications MDC"||name=="Applications installées"){showMdcManager();return;}
         if(name=="Applications au démarrage"){QProcess::startDetached("xterm",{"-e","/usr/local/bin/genios_mdc.py","list"});return;}
         if(name=="À propos"){QMessageBox::information(parent,"À propos","GeniOS Nebula — Qt 6\n"+QSysInfo::prettyProductName()+"\nNoyau : "+QSysInfo::kernelVersion()+"\nArchitecture : "+QSysInfo::currentCpuArchitecture());return;}
         if(name=="Stockage"){QString info;for(const auto&s:QStorageInfo::mountedVolumes())if(s.isValid()&&s.isReady())info+=s.rootPath()+"\n"+humanSize(s.bytesAvailable())+" libres / "+humanSize(s.bytesTotal())+"\n\n";QMessageBox::information(parent,"Stockage",info.isEmpty()?"Aucun volume disponible.":info);return;}
-        if(name=="Écran"){QMessageBox::information(parent,"Écran","Résolution actuelle : "+QString::number(width())+" × "+QString::number(height())+"\nLe bureau utilise automatiquement toute la surface disponible.");return;}
+        if(name=="Écran"){QScreen *screen=QGuiApplication::primaryScreen();QSize size=screen?screen->geometry().size():this->size();QMessageBox::information(parent,"Écran","Résolution détectée : "+QString::number(size.width())+" × "+QString::number(size.height())+"\nÉchelle : "+QString::number(qRound(gUiScale*100))+" %\nMode : "+(gAutoUiScale?"Automatique":"Manuel"));return;}
+        if(name=="Échelle d’affichage"){showDisplaySettings(parent);return;}
         if(name=="Thème"){QStringList options={"Nebula sombre","Contraste élevé"};bool ok=false;QString choice=QInputDialog::getItem(parent,"Thème","Choisir :",options,0,false,&ok);if(ok){writeSetting("theme.txt",choice);QApplication::setPalette(choice=="Contraste élevé"?QPalette(Qt::black):QPalette());}return;}
         if(name=="Taille du texte"){bool ok=false;int size=QInputDialog::getInt(parent,"Taille du texte","Taille (10–24) :",readSetting("font-size.txt","10").toInt(),10,24,1,&ok);if(ok){writeSetting("font-size.txt",QString::number(size));QFont f=QApplication::font();f.setPointSize(size);QApplication::setFont(f);}return;}
         if(name=="Langue de l’interface"||name=="Langue et région"){bool ok=false;QString lang=QInputDialog::getItem(parent,"Langue","Langue :",{"fr","en","es"},0,false,&ok);if(ok){writeSetting("language.txt",lang);QMessageBox::information(parent,"Langue","Langue enregistrée. Elle sera appliquée au prochain démarrage.");}return;}
@@ -564,8 +665,11 @@ private:
 };
 int main(int argc,char**argv){
     QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");
-    QFont font=app.font();font.setPointSize(qBound(10,readSetting("font-size.txt","10").toInt(),24));app.setFont(font);
+    gAutoUiScale=readSetting("display-auto.txt","1")!="0";
+    gUiScale=qBound(0.50,readSetting("display-scale.txt","1.0").toDouble(),1.25);
+    QFont font=app.font();font.setPointSize(qBound(8,qRound(readSetting("font-size.txt","10").toInt()*gUiScale),24));app.setFont(font);
     NebulaDesktop desktop;desktop.showFullScreen();
+    QTimer::singleShot(0,&desktop,[&desktop]{if(gAutoUiScale)gUiScale=automaticUiScale(desktop.screen()->geometry().size());QFont f=QApplication::font();f.setPointSize(qBound(8,qRound(10*gUiScale),24));QApplication::setFont(f);});
     qInfo().noquote()<<"[GENIOS_DESKTOP_CPP] Qt interface visible";
     return app.exec();
 }
