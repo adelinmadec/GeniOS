@@ -406,7 +406,7 @@ private:
         const QMimeData *mime=QApplication::clipboard()->mimeData();if(mime&&(mime->hasUrls()||mime->hasText()))menu.addAction("Coller",this,[this,mime]{if(mime->hasUrls())for(const QUrl &u:mime->urls())if(u.isLocalFile()){QString dst=HOME+"/Desktop/"+QFileInfo(u.toLocalFile()).fileName();copyPath(u.toLocalFile(),dst);}});
         menu.addSeparator();menu.addAction("Propriétés",this,[this]{QStorageInfo st(HOME);QMessageBox::information(this,"Propriétés du bureau",QString("Dossier utilisateur : %1\\nEspace libre : %2").arg(HOME,humanSize(st.bytesAvailable())));});
         menu.addAction("Raccourcis clavier",this,[this]{QMessageBox::information(this,"Raccourcis","Super+E : Fichiers\\nSuper+I : Paramètres\\nSuper+Espace : Applications\\nCtrl++ / Ctrl+- : Échelle\\nCtrl+0 : Réinitialiser");});
-        QSize avail=screen()->availableGeometry().size();QPoint pos=globalPos;QSize ms=menu.sizeHint();QRect bounds=screen()->availableGeometry();pos.setX(qBound(bounds.left(),pos.x(),bounds.right()-ms.width()));pos.setY(qBound(bounds.top(),pos.y(),bounds.bottom()-ms.height()));menu.exec(pos);
+        QPoint pos=globalPos;QSize ms=menu.sizeHint();QRect bounds=screen()->availableGeometry();pos.setX(qBound(bounds.left(),pos.x(),bounds.right()-ms.width()));pos.setY(qBound(bounds.top(),pos.y(),bounds.bottom()-ms.height()));menu.exec(pos);
     }
     void buildNotificationButton(){
         notify=new QToolButton(this);QIcon notification=QIcon(ICONS+"/notification.png");if(notification.isNull())notification=QIcon(ICONS+"/notification0.png");notify->setIcon(notification);notify->setIconSize(QSize(34,34));
@@ -454,7 +454,7 @@ private:
     }
     int barHeight()const{return 48;}
     QToolButton *makeDockButton(const QString &title,const QString &key){
-        auto*b=new QToolButton;b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);b->setText(title);b->setIcon(appIcon(key));b->setIconSize(QSize(42,42));b->setFixedSize(112,104);b->setToolTip(title);b->setWordWrap(true);b->setStyleSheet("QToolButton{background:rgba(8,19,39,220);border:1px solid #24506c;border-radius:16px;padding:4px;font-size:10px;white-space:normal;} QToolButton:hover{border:2px solid #38bdf8;background:#142c49;}");return b;
+        auto*b=new QToolButton;b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);b->setText(title);b->setIcon(appIcon(key));b->setIconSize(QSize(42,42));b->setFixedSize(112,104);b->setToolTip(title);b->setStyleSheet("QToolButton{background:rgba(8,19,39,220);border:1px solid #24506c;border-radius:16px;padding:4px;font-size:10px;white-space:normal;} QToolButton:hover{border:2px solid #38bdf8;background:#142c49;}");return b;
     }
     QPushButton *actionButton(const QString &text){auto*b=new QPushButton(text);b->setMinimumHeight(42);return b;}
     void launchTool(const QString &program,const QString &title){
