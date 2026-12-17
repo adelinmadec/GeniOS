@@ -20,6 +20,16 @@ jobs:
       - name: Install build tools and kernel
         timeout-minutes: 40
         run: |
+          # GitHub-hosted runners may ship a Microsoft package feed that returns
+          # HTTP 403 in some regions. GeniOS does not use it, so disable only
+          # this optional feed before refreshing Ubuntu package indexes.
+          shopt -s nullglob
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if grep -q "packages.microsoft.com" "$source"; then
+              echo "Désactivation du dépôt Microsoft indisponible : $source"
+              sudo mv "$source" "$source.genios-disabled"
+            fi
+          done
           echo "Mise à jour des index APT (limite : 12 minutes)..."
           sudo timeout --signal=TERM --kill-after=30s 12m apt-get \
             -o Acquire::Retries=3 \
