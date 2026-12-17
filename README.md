@@ -66,6 +66,17 @@ Les applications sont installées dans `/opt/genios/Applications`. Les ressource
 
 La CI vérifie la compilation Java, le lancement Swing sous Xvfb, le chargement réel d'un écran FXML sous JavaFX, le moteur WebKit pour les applications Web, les tests du gestionnaire .MDC, l'intégrité de l'ISO et le démarrage QEMU. Ces tests automatisés ne remplacent pas encore un essai visuel sur un PC physique ancien.
 
+## Affichage dans VirtualBox
+
+Pour que GeniOS suive automatiquement la taille de la fenêtre VirtualBox :
+
+1. Installer les **VirtualBox Guest Additions** dans l'environnement invité lorsque le matériel virtuel le permet.
+2. Dans VirtualBox, activer **Affichage → Redimensionner automatiquement l'écran invité (Auto-resize Guest Display)**.
+3. Utiliser le mode graphique et une mémoire vidéo suffisante (128 Mo si disponible), puis redimensionner la fenêtre ou passer en plein écran.
+4. Dans GeniOS, ouvrir **Paramètres → Affichage** pour choisir l'ajustement automatique ou une échelle manuelle.
+
+Le bureau Qt 6 est une interface native : les réglages sont appliqués par les mécanismes Qt et les dimensions des composants, pas par `localStorage` ni par une transformation CSS `#screen-root`. La compatibilité réelle de chaque résolution doit être confirmée par un essai visuel dans VirtualBox ; la compilation seule ne garantit pas l'absence de débordement.
+
 ## Raccourcis clavier du bureau
 
 Les raccourcis sont accessibles depuis **F1** ou par clic droit sur le bureau → **Raccourcis clavier**.
