@@ -386,6 +386,7 @@ jobs:
           # Install the graphical desktop host and its boot/session launcher.
           mkdir -p work/rootfs/usr/local/bin
           cp genios/desktop/genios-nebula.py work/rootfs/usr/local/bin/genios-nebula.py
+          install -D -m 755 genios/browser/genios-browser.py work/rootfs/usr/local/bin/genios-browser.py
           cp genios/desktop/genios-graphical-session.sh work/rootfs/usr/local/bin/genios-graphical-session.sh
           chmod 755 work/rootfs/usr/local/bin/genios-nebula.py work/rootfs/usr/local/bin/genios-graphical-session.sh
 
@@ -422,6 +423,13 @@ jobs:
             fi
           done
           echo "Toutes les icônes PNG organisées ont été installées : $(find "$ICON_DEST" -maxdepth 1 -type f -name '*.png' | wc -l)"
+          # Browser artwork is optional until the user-supplied browser.png is present.
+          if [ -s "$ICON_SOURCE/browser.png" ]; then
+            install -m 644 "$ICON_SOURCE/browser.png" "$ICON_DEST/browser.png"
+            echo "Icône du navigateur intégrée : browser.png"
+          else
+            echo "AVERTISSEMENT : Assets/Icons/browser.png absent ; icône ordinateur temporaire."
+          fi
           # The notification artwork supplied by the user is named notification0.png.
           # Publish the conventional notification.png alias consumed by the desktop.
           cp -f "$ICON_DEST/notification0.png" "$ICON_DEST/notification.png"
@@ -744,6 +752,19 @@ jobs:
           grep -q '/usr/bin/genios-desktop-cpp' genios/desktop/genios-graphical-session.sh
           ! grep -q 'genios-nebula.py' genios/desktop/genios-graphical-session.sh
           python3 -m py_compile genios/desktop/genios-nebula.py
+          python3 -m py_compile genios/browser/genios-browser.py
+
+          # Launch the real GeniOS browser window and load a local test page under Xvfb.
+          set +e
+          timeout 15s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 python3 genios/browser/genios-browser.py --smoke-test > work/genios-browser-smoke.log 2>&1
+          BROWSER_STATUS=$?
+          set -e
+          if [ "$BROWSER_STATUS" != "0" ] || ! grep -q "GENIOS_BROWSER_SMOKE_OK" work/genios-browser-smoke.log; then
+            cat work/genios-browser-smoke.log
+            echo "Échec du navigateur GeniOS GTK/WebKit (code $BROWSER_STATUS)"
+            exit 1
+          fi
+          echo "Navigateur GeniOS : démarrage et chargement d’une page locale OK"
 
           # Exercise the actual APK-compatible GTK/WebKit desktop under Xvfb.
           # Previous CI only tested Java Swing and therefore missed failures in
