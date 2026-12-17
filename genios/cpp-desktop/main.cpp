@@ -207,6 +207,7 @@ private:
     QStringList fileClipboard; bool fileClipboardCut=false;
     void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::WidgetWithChildrenShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
     bool eventFilter(QObject *watched,QEvent *event) override {
+        if(readSetting("ui-sounds.txt","1")=="1"&&readSetting("do-not-disturb.txt","0")!="1"&&(event->type()==QEvent::MouseButtonRelease||event->type()==QEvent::Wheel)){QString sound="/usr/share/sounds/freedesktop/stereo/button-pressed.oga";if(QFileInfo::exists(sound))QProcess::startDetached("paplay",{sound});}
         if(event->type()!=QEvent::KeyPress)return QMainWindow::eventFilter(watched,event);
         auto *k=static_cast<QKeyEvent*>(event);auto m=k->modifiers();int key=k->key();
         if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
@@ -462,8 +463,10 @@ private:
         if(!QProcess::startDetached(program)){QMessageBox::information(this,title,"L’outil « "+program+" » n’est pas installé dans cette image.");}
     }
     void launchMdc(const QString &path){
-        if(!QProcess::startDetached("/usr/bin/python3",{"/usr/local/bin/genios_mdc.py","run",path}))
-            QMessageBox::warning(this,"Application MDC","Impossible de lancer le moteur GeniOS MDC.");
+        QString program="/usr/bin/python3";QStringList args;
+        if(readSetting("game-mode.txt","0")=="1"){if(!QFileInfo::exists("/usr/bin/gamemoderun")){QMessageBox::warning(this,"Mode jeu","GameMode absent. Désactivez le mode jeu dans les paramètres.");return;}program="/usr/bin/gamemoderun";args<<"/usr/bin/python3";}
+        args<<"/usr/local/bin/genios_mdc.py"<<"run"<<path;
+        if(!QProcess::startDetached(program,args))QMessageBox::warning(this,"Application MDC","Impossible de lancer le moteur GeniOS MDC.");
     }
     void showMdcManager(){
         QDialog d(this);d.setWindowTitle("Applications GeniOS / MDC");d.resize(760,520);auto*l=new QVBoxLayout(&d);
@@ -612,7 +615,7 @@ private:
         struct Cat{QString name,desc;QStringList actions;};
         const QList<Cat> cats={
             {"Système","Informations système, stockage et maintenance.",{"À propos","Stockage","Gestionnaire des tâches"}},
-            {"Affichage","Résolution, mise à l’échelle et adaptation de l’interface.",{"Échelle d’affichage","Écran"}},
+            {"Affichage","Résolution, mise à l’échelle, luminosité et adaptation de l’interface.",{"Échelle d’affichage","Écran","Luminosité"}},
             {"Bluetooth et appareils","Périphériques, clavier, souris, USB.",{"Bluetooth","Imprimantes","Souris et pavé tactile","Clavier","Manette et contrôleurs"}},
             {"Réseau et Internet","Wi-Fi, Ethernet, VPN et partage.",{"Wi-Fi et Ethernet","VPN","État du réseau"}},
             {"Personnalisation","Fond d’écran, thème, icônes et barre des tâches.",{"Arrière-plan","Thème","Taille du texte","Langue de l’interface"}},
@@ -620,6 +623,7 @@ private:
             {"Heure et langue","Date, heure et langue.",{"Date et heure","Langue et région"}},
             {"Jeux","Manettes et performances graphiques.",{"Manette et contrôleurs","Mode jeu","Performances graphiques"}},
             {"Accessibilité","Taille du texte et contraste.",{"Taille du texte","Contraste"}},
+            {"Notifications et sons","Contrôles de notifications et sons de l’interface.",{"Ne pas déranger","Sons de l’interface"}},
             {"Confidentialité et sécurité","Sécurité et pare-feu.",{"Pare-feu","Journaux système"}},
             {"Mise à jour et maintenance","Maintenance locale et diagnostics.",{"Mises à jour","Sauvegarde","Diagnostics"}},
             {"Son","Volume et périphériques audio.",{"Volume","Sortie audio","Entrée audio"}}
@@ -635,31 +639,86 @@ private:
         connect(search,&QLineEdit::textChanged,&d,[&](const QString&q){for(int i=0;i<categories->count();++i)categories->item(i)->setHidden(!q.isEmpty()&&!categories->item(i)->text().contains(q,Qt::CaseInsensitive));});
         categories->setCurrentRow(0);d.exec();
     }
+    QString settingCommandOutput(const QString &program,const QStringList &args={},int timeout=4000){
+        QProcess p;p.start(program,args);if(!p.waitForStarted(1000)||!p.waitForFinished(timeout))return {};
+        if(p.exitStatus()!=QProcess::NormalExit||p.exitCode()!=0)return {};
+        return QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
+    }
+    void showStartupSettings(QWidget *parent){
+        QString path=ROOT+"/Settings/startup.cfg";QDialog d(parent);d.setWindowTitle("Applications au démarrage");d.resize(600,420);
+        auto *l=new QVBoxLayout(&d);l->addWidget(new QLabel("Une application MDC par ligne. Les lignes commençant par # sont ignorées."));
+        auto *edit=new QPlainTextEdit;QFile in(path);if(in.open(QIODevice::ReadOnly|QIODevice::Text)){edit->setPlainText(QString::fromUtf8(in.readAll()));in.close();}l->addWidget(edit,1);
+        auto *row=new QHBoxLayout;auto *save=new QPushButton("Enregistrer");auto *close=new QPushButton("Fermer");row->addStretch();row->addWidget(save);row->addWidget(close);l->addLayout(row);
+        connect(save,&QPushButton::clicked,&d,[&,path]{QDir().mkpath(QFileInfo(path).absolutePath());QFile out(path);if(!out.open(QIODevice::WriteOnly|QIODevice::Text|QIODevice::Truncate)){QMessageBox::warning(&d,"Démarrage","Impossible d’enregistrer.");return;}out.write(edit->toPlainText().toUtf8());out.close();QMessageBox::information(&d,"Démarrage","Liste enregistrée.");});
+        connect(close,&QPushButton::clicked,&d,&QDialog::accept);d.exec();
+    }
+    void showDateTimeSettings(QWidget *parent){
+        QDialog d(parent);d.setWindowTitle("Date et heure");d.resize(520,220);auto *l=new QVBoxLayout(&d);
+        auto *now=new QLabel("Heure système : "+QDateTime::currentDateTime().toString("dddd d MMMM yyyy — HH:mm:ss"));l->addWidget(now);
+        auto *zone=new QComboBox;zone->setEditable(true);QString zones=settingCommandOutput("timedatectl",{"list-timezones"},8000);zone->addItems(zones.split('\n',Qt::SkipEmptyParts));
+        QString current=settingCommandOutput("timedatectl",{"show","-p","Timezone","--value"});int idx=zone->findText(current);if(idx>=0)zone->setCurrentIndex(idx);else zone->setCurrentText(current);
+        auto *ntp=new QCheckBox("Régler automatiquement l’heure (NTP)");ntp->setChecked(settingCommandOutput("timedatectl",{"show","-p","NTP","--value"})=="yes");
+        l->addWidget(new QLabel("Fuseau horaire"));l->addWidget(zone);l->addWidget(ntp);
+        auto *row=new QHBoxLayout;auto *apply=new QPushButton("Appliquer");auto *close=new QPushButton("Fermer");row->addStretch();row->addWidget(apply);row->addWidget(close);l->addLayout(row);
+        connect(apply,&QPushButton::clicked,&d,[&]{QString tz=zone->currentText().trimmed();if(!tz.isEmpty()&&QProcess::execute("pkexec",{"timedatectl","set-timezone",tz})!=0){QMessageBox::warning(&d,"Date et heure","Autorisation administrateur ou service systemd indisponible.");return;}if(QProcess::execute("pkexec",{"timedatectl","set-ntp",ntp->isChecked()?"true":"false"})!=0){QMessageBox::warning(&d,"Date et heure","Impossible de modifier NTP.");return;}now->setText("Heure système : "+QDateTime::currentDateTime().toString("dddd d MMMM yyyy — HH:mm:ss"));QMessageBox::information(&d,"Date et heure","Réglages appliqués.");});
+        connect(close,&QPushButton::clicked,&d,&QDialog::accept);d.exec();
+    }
+    void showResolutionSettings(QWidget *parent){
+        QDialog d(parent);d.setWindowTitle("Résolution de l’écran");d.resize(480,220);auto *l=new QVBoxLayout(&d);
+        QProcess p;p.start("xrandr",{"--query"});p.waitForFinished(3000);QString output=QString::fromLocal8Bit(p.readAllStandardOutput());
+        QRegularExpression outRe("^([^\\s]+) connected",QRegularExpression::MultilineOption);auto out=outRe.match(output);QString outputName=out.hasMatch()?out.captured(1):QString();
+        QRegularExpression modeRe("^\\s+(\\d+x\\d+)(?:\\s+[0-9.]+)?",QRegularExpression::MultilineOption);QStringList modes;auto it=modeRe.globalMatch(output);while(it.hasNext()){QString v=it.next().captured(1);if(!modes.contains(v))modes<<v;}
+        QSize size=QGuiApplication::primaryScreen()?QGuiApplication::primaryScreen()->geometry().size():QSize();l->addWidget(new QLabel(QString("Résolution actuelle : %1 × %2").arg(size.width()).arg(size.height())));
+        auto *combo=new QComboBox;modes.sort();combo->addItems(modes);l->addWidget(combo);auto *note=new QLabel(outputName.isEmpty()?"Le pilote ne fournit aucune résolution modifiable.":"Choisissez une résolution annoncée par le pilote.");note->setWordWrap(true);l->addWidget(note);
+        auto *row=new QHBoxLayout;auto *apply=new QPushButton("Appliquer");auto *close=new QPushButton("Fermer");row->addStretch();row->addWidget(apply);row->addWidget(close);l->addLayout(row);apply->setEnabled(!outputName.isEmpty()&&!modes.isEmpty());
+        connect(apply,&QPushButton::clicked,&d,[&]{QString mode=combo->currentText();if(QProcess::execute("xrandr",{"--output",outputName,"--mode",mode})!=0){QMessageBox::warning(&d,"Affichage","Le pilote a refusé cette résolution.");return;}writeSetting("display-resolution.txt",mode);updateAutomaticScale();QMessageBox::information(&d,"Affichage","Résolution appliquée.");});
+        connect(close,&QPushButton::clicked,&d,&QDialog::accept);d.exec();
+    }
+    void showDiagnostics(QWidget *parent){
+        QStringList lines;auto add=[&](const QString &title,const QString &cmd,const QStringList &args){QString v=settingCommandOutput(cmd,args,5000);lines<<("=== "+title+" ===")<<(v.isEmpty()?"Information indisponible":v)<<"";};
+        add("Système","uname",{"-a"});add("Stockage","lsblk",{"-o","NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT"});add("Réseau","nmcli",{"device","status"});add("USB","lsusb",{});add("Audio","pactl",{"info"});add("Espace disque","df",{"-h"});
+        QDialog d(parent);d.setWindowTitle("Diagnostics GeniOS");d.resize(740,560);auto *l=new QVBoxLayout(&d);auto *view=new QPlainTextEdit;view->setReadOnly(true);view->setPlainText(lines.join('\n'));l->addWidget(view,1);auto *close=new QPushButton("Fermer");l->addWidget(close);connect(close,&QPushButton::clicked,&d,&QDialog::accept);d.exec();
+    }
+    void applyTheme(const QString &choice){
+        QPalette p;
+        if(choice=="Contraste élevé"){p.setColor(QPalette::Window,QColor(0,0,0));p.setColor(QPalette::WindowText,Qt::white);p.setColor(QPalette::Base,QColor(0,0,0));p.setColor(QPalette::Text,Qt::white);p.setColor(QPalette::Button,QColor(20,20,20));p.setColor(QPalette::ButtonText,Qt::yellow);p.setColor(QPalette::Highlight,QColor(0,100,200));p.setColor(QPalette::HighlightedText,Qt::white);}
+        else if(choice=="Clair"){p.setColor(QPalette::Window,QColor(238,243,249));p.setColor(QPalette::WindowText,QColor(20,30,45));p.setColor(QPalette::Base,Qt::white);p.setColor(QPalette::Text,QColor(20,30,45));p.setColor(QPalette::Button,QColor(225,233,243));p.setColor(QPalette::ButtonText,QColor(20,30,45));p.setColor(QPalette::Highlight,QColor(35,130,210));p.setColor(QPalette::HighlightedText,Qt::white);}
+        else{p.setColor(QPalette::Window,QColor(7,14,29));p.setColor(QPalette::WindowText,QColor(225,239,255));p.setColor(QPalette::Base,QColor(10,20,38));p.setColor(QPalette::Text,QColor(225,239,255));p.setColor(QPalette::Button,QColor(16,34,58));p.setColor(QPalette::ButtonText,QColor(225,239,255));p.setColor(QPalette::Highlight,QColor(38,155,220));p.setColor(QPalette::HighlightedText,Qt::white);}
+        QApplication::setPalette(p);writeSetting("theme.txt",choice);
+    }
     void applySettingAction(const QString &name,QWidget *parent){
         if(name=="Arrière-plan"){chooseWallpaper();return;}
         if(name=="Échelle d’affichage"){showDisplaySettings(parent);return;}
         if(name=="Applications MDC"||name=="Applications installées"){showMdcManager();return;}
-        if(name=="Applications au démarrage"){QProcess::startDetached("xterm",{"-e","/usr/local/bin/genios_mdc.py","list"});return;}
+        if(name=="Applications au démarrage"){showStartupSettings(parent);return;}
         if(name=="À propos"){QMessageBox::information(parent,"À propos","GeniOS Nebula — Qt 6\n"+QSysInfo::prettyProductName()+"\nNoyau : "+QSysInfo::kernelVersion()+"\nArchitecture : "+QSysInfo::currentCpuArchitecture());return;}
         if(name=="Stockage"){QString info;for(const auto&s:QStorageInfo::mountedVolumes())if(s.isValid()&&s.isReady())info+=s.rootPath()+"\n"+humanSize(s.bytesAvailable())+" libres / "+humanSize(s.bytesTotal())+"\n\n";QMessageBox::information(parent,"Stockage",info.isEmpty()?"Aucun volume disponible.":info);return;}
-        if(name=="Écran"){QScreen *screen=QGuiApplication::primaryScreen();QSize size=screen?screen->geometry().size():this->size();QMessageBox::information(parent,"Écran","Résolution détectée : "+QString::number(size.width())+" × "+QString::number(size.height())+"\nÉchelle : "+QString::number(qRound(gUiScale*100))+" %\nMode : "+(gAutoUiScale?"Automatique":"Manuel"));return;}
+        if(name=="Écran"){showResolutionSettings(parent);return;}
         if(name=="Échelle d’affichage"){showDisplaySettings(parent);return;}
-        if(name=="Thème"){QStringList options={"Nebula sombre","Contraste élevé"};bool ok=false;QString choice=QInputDialog::getItem(parent,"Thème","Choisir :",options,0,false,&ok);if(ok){writeSetting("theme.txt",choice);QApplication::setPalette(choice=="Contraste élevé"?QPalette(Qt::black):QPalette());}return;}
-        if(name=="Taille du texte"){bool ok=false;int size=QInputDialog::getInt(parent,"Taille du texte","Taille (10–24) :",readSetting("font-size.txt","10").toInt(),10,24,1,&ok);if(ok){writeSetting("font-size.txt",QString::number(size));QFont f=QApplication::font();f.setPointSize(size);QApplication::setFont(f);}return;}
-        if(name=="Langue de l’interface"||name=="Langue et région"){bool ok=false;QString lang=QInputDialog::getItem(parent,"Langue","Langue :",{"fr","en","es"},0,false,&ok);if(ok){writeSetting("language.txt",lang);QMessageBox::information(parent,"Langue","Langue enregistrée. Elle sera appliquée au prochain démarrage.");}return;}
+        if(name=="Thème"){QStringList options={"Nebula sombre","Clair","Contraste élevé"};QString current=readSetting("theme.txt","Nebula sombre");bool ok=false;QString choice=QInputDialog::getItem(parent,"Thème","Choisir :",options,qMax(0,options.indexOf(current)),false,&ok);if(ok)applyTheme(choice);return;}
+        if(name=="Contraste"){applyTheme(readSetting("theme.txt","Nebula sombre")=="Contraste élevé"?"Nebula sombre":"Contraste élevé");return;}
+        if(name=="Taille du texte"){bool ok=false;int size=QInputDialog::getInt(parent,"Taille du texte","Taille (8–24) :",readSetting("font-size.txt","10").toInt(),8,24,1,&ok);if(ok){writeSetting("font-size.txt",QString::number(size));QFont f=QApplication::font();f.setPointSize(qBound(8,qRound(size*gUiScale),24));QApplication::setFont(f);for(QWidget *w:QApplication::topLevelWidgets())w->setFont(f);}return;}
+        if(name=="Langue de l’interface"||name=="Langue et région"){QStringList labels={"Français","English","Español"};QStringList values={"fr_FR.UTF-8","en_US.UTF-8","es_ES.UTF-8"};bool ok=false;int cur=values.indexOf(readSetting("language.txt","fr_FR.UTF-8"));if(cur<0)cur=0;QString choice=QInputDialog::getItem(parent,"Langue","Langue préférée pour les applications :",labels,cur,false,&ok);if(ok){QString locale=values[labels.indexOf(choice)];writeSetting("language.txt",locale);qputenv("LANG",locale.toUtf8());QMessageBox::information(parent,"Langue","Préférence enregistrée pour les applications lancées ensuite. L’interface GeniOS reste en français dans cette version.");}return;}
+        if(name=="Ne pas déranger"){bool on=readSetting("do-not-disturb.txt","0")=="1";auto choice=QMessageBox::question(parent,name,QString("Ne pas déranger est %1. Voulez-vous %2 ?").arg(on?"activé":"désactivé",on?"le désactiver":"l’activer"),QMessageBox::Yes|QMessageBox::No);writeSetting("do-not-disturb.txt",choice==QMessageBox::Yes?(on?"0":"1"):(on?"1":"0"));return;}
+        if(name=="Sons de l’interface"){bool on=readSetting("ui-sounds.txt","1")=="1";writeSetting("ui-sounds.txt",on?"0":"1");QMessageBox::information(parent,name,on?"Sons de l’interface désactivés.":"Sons de l’interface activés.");return;}
+        if(name=="Luminosité"){QProcess p;p.start("brightnessctl",{"get"});p.waitForFinished(1500);int cur=QString::fromLocal8Bit(p.readAllStandardOutput()).toInt();p.start("brightnessctl",{"max"});p.waitForFinished(1500);int mx=QString::fromLocal8Bit(p.readAllStandardOutput()).toInt();int initial=mx>0?qBound(1,cur*100/mx,100):80;bool ok=false;int value=QInputDialog::getInt(parent,"Luminosité","Luminosité (%) :",initial,1,100,1,&ok);if(ok&&QProcess::execute("brightnessctl",{"set",QString::number(value)+"%"})!=0)QMessageBox::warning(parent,"Luminosité","Le pilote ne permet pas ce réglage sur cet appareil.");return;}
         if(name=="Volume"){bool ok=false;int vol=QInputDialog::getInt(parent,"Volume","Volume (%) :",50,0,100,5,&ok);if(ok){QProcess::execute("pactl",{"set-sink-volume","@DEFAULT_SINK@",QString::number(vol)+"%"});writeSetting("volume.txt",QString::number(vol));}return;}
-        if(name=="Mode jeu"||name=="Performances graphiques"){QMessageBox::information(parent,name,"Le profil graphique GeniOS est géré par le moteur MDC. Les réglages existants sont conservés.");return;}
+        if(name=="Mode jeu"||name=="Performances graphiques"){bool enabled=readSetting("game-mode.txt","0")=="1";auto choice=QMessageBox::question(parent,name,QString("Mode jeu actuellement %1. Activer GameMode pour les applications MDC ?").arg(enabled?"activé":"désactivé"),QMessageBox::Yes|QMessageBox::No|QMessageBox::Cancel);if(choice!=QMessageBox::Cancel){bool next=choice==QMessageBox::Yes;if(next&&!QFileInfo::exists("/usr/bin/gamemoderun")){QMessageBox::warning(parent,name,"GameMode n’est pas installé.");return;}writeSetting("game-mode.txt",next?"1":"0");}return;}
         QString program;
         if(name=="Wi-Fi et Ethernet"||name=="VPN"||name=="État du réseau")program="nm-connection-editor";
         else if(name=="Bluetooth")program="blueman-manager";
         else if(name=="Imprimantes")program="system-config-printer";
-        else if(name=="Souris et pavé tactile"||name=="Clavier")program="xfce4-settings-manager";
+        else if(name=="Souris et pavé tactile")program="xfce4-mouse-settings";
+        else if(name=="Clavier")program="xfce4-keyboard-settings";
         else if(name=="Manette et contrôleurs")program="jstest-gtk";
         else if(name=="Sortie audio"||name=="Entrée audio")program="pavucontrol";
         else if(name=="Pare-feu")program="firewall-config";
         else if(name=="Gestionnaire des tâches")program="xfce4-taskmanager";
-        else if(name=="Date et heure")program="xfce4-datetime-plugin";
-        else if(name=="Diagnostics"||name=="Journaux système")program="xterm";
+        else if(name=="Date et heure"){showDateTimeSettings(parent);return;}
+        else if(name=="Diagnostics"){showDiagnostics(parent);return;}
+        else if(name=="Mises à jour"){if(!QProcess::startDetached("xterm",{"-e","sh","-lc","pkexec apt-get update && pkexec apt-get upgrade"}))QMessageBox::warning(parent,name,"Terminal ou gestionnaire de paquets indisponible.");return;}
+        else if(name=="Sauvegarde"){QString target=QFileDialog::getSaveFileName(parent,"Créer une sauvegarde",QDir::homePath()+"/GeniOS-backup.tar.gz","Archive gzip (*.tar.gz)");if(!target.isEmpty()&&!QProcess::startDetached("tar",{"-czf",target,"-C",HOME,"--ignore-failed-read","Documents","Desktop","Pictures","Music","Videos"}))QMessageBox::warning(parent,name,"Impossible de démarrer la sauvegarde.");return;}
+        else if(name=="Journaux système")program="xterm";
         if(!program.isEmpty()){if(!QProcess::startDetached(program))QMessageBox::information(parent,name,"L’outil système « "+program+" » n’est pas installé.");return;}
         QMessageBox::information(parent,name,"Aucun outil système correspondant n’est installé dans cette image.");
     }
@@ -668,7 +727,7 @@ int main(int argc,char**argv){
     QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");
     gAutoUiScale=readSetting("display-auto.txt","1")!="0";
     gUiScale=qBound(0.50,readSetting("display-scale.txt","1.0").toDouble(),1.25);
-    QFont font=app.font();font.setPointSize(qBound(8,qRound(readSetting("font-size.txt","10").toInt()*gUiScale),24));app.setFont(font);
+    QFont font=app.font();font.setPointSize(qBound(8,qRound(readSetting("font-size.txt","10").toInt()*gUiScale),24));app.setFont(font);QString savedTheme=readSetting("theme.txt","Nebula sombre");if(savedTheme=="Clair"||savedTheme=="Contraste élevé"){QPalette pal;if(savedTheme=="Contraste élevé"){pal.setColor(QPalette::Window,QColor(0,0,0));pal.setColor(QPalette::WindowText,Qt::white);pal.setColor(QPalette::Base,QColor(0,0,0));pal.setColor(QPalette::Text,Qt::white);pal.setColor(QPalette::Button,QColor(20,20,20));pal.setColor(QPalette::ButtonText,Qt::yellow);pal.setColor(QPalette::Highlight,QColor(0,100,200));pal.setColor(QPalette::HighlightedText,Qt::white);}else{pal.setColor(QPalette::Window,QColor(238,243,249));pal.setColor(QPalette::WindowText,QColor(20,30,45));pal.setColor(QPalette::Base,Qt::white);pal.setColor(QPalette::Text,QColor(20,30,45));pal.setColor(QPalette::Button,QColor(225,233,243));pal.setColor(QPalette::ButtonText,QColor(20,30,45));pal.setColor(QPalette::Highlight,QColor(35,130,210));pal.setColor(QPalette::HighlightedText,Qt::white);}app.setPalette(pal);}
     NebulaDesktop desktop;desktop.showFullScreen();
     QTimer::singleShot(0,&desktop,[&desktop]{if(gAutoUiScale)gUiScale=automaticUiScale(desktop.screen()->geometry().size());QFont f=QApplication::font();f.setPointSize(qBound(8,qRound(10*gUiScale),24));QApplication::setFont(f);});
     qInfo().noquote()<<"[GENIOS_DESKTOP_CPP] Qt interface visible";
