@@ -726,12 +726,13 @@ private:
     }
 };
 int main(int argc,char**argv){
+    qputenv("LANG",readSetting("language.txt","fr_FR.UTF-8").toUtf8());
     QApplication app(argc,argv);QApplication::setApplicationName("GeniOS Nebula");
     gAutoUiScale=readSetting("display-auto.txt","1")!="0";
     gUiScale=qBound(0.50,readSetting("display-scale.txt","1.0").toDouble(),1.25);
     QFont font=app.font();font.setPointSize(qBound(8,qRound(readSetting("font-size.txt","10").toInt()*gUiScale),24));app.setFont(font);QString savedTheme=readSetting("theme.txt","Nebula sombre");if(savedTheme=="Clair"||savedTheme=="Contraste élevé"){QPalette pal;if(savedTheme=="Contraste élevé"){pal.setColor(QPalette::Window,QColor(0,0,0));pal.setColor(QPalette::WindowText,Qt::white);pal.setColor(QPalette::Base,QColor(0,0,0));pal.setColor(QPalette::Text,Qt::white);pal.setColor(QPalette::Button,QColor(20,20,20));pal.setColor(QPalette::ButtonText,Qt::yellow);pal.setColor(QPalette::Highlight,QColor(0,100,200));pal.setColor(QPalette::HighlightedText,Qt::white);}else{pal.setColor(QPalette::Window,QColor(238,243,249));pal.setColor(QPalette::WindowText,QColor(20,30,45));pal.setColor(QPalette::Base,Qt::white);pal.setColor(QPalette::Text,QColor(20,30,45));pal.setColor(QPalette::Button,QColor(225,233,243));pal.setColor(QPalette::ButtonText,QColor(20,30,45));pal.setColor(QPalette::Highlight,QColor(35,130,210));pal.setColor(QPalette::HighlightedText,Qt::white);}app.setPalette(pal);}
     NebulaDesktop desktop;desktop.showFullScreen();
-    QTimer::singleShot(0,&desktop,[&desktop]{if(gAutoUiScale)gUiScale=automaticUiScale(desktop.screen()->geometry().size());QFont f=QApplication::font();f.setPointSize(qBound(8,qRound(10*gUiScale),24));QApplication::setFont(f);});
+    QTimer::singleShot(0,&desktop,[&desktop]{if(gAutoUiScale)gUiScale=automaticUiScale(desktop.screen()->geometry().size());QFont f=QApplication::font();f.setPointSize(qBound(8,qRound(readSetting("font-size.txt","10").toInt()*gUiScale),24));QApplication::setFont(f);});
     qInfo().noquote()<<"[GENIOS_DESKTOP_CPP] Qt interface visible";
     return app.exec();
 }
