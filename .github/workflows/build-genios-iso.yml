@@ -423,6 +423,10 @@ jobs:
             fi
           done
           echo "Toutes les icônes PNG organisées ont été installées : $(find "$ICON_DEST" -maxdepth 1 -type f -name '*.png' | wc -l)"
+          # The notification artwork supplied by the user is named notification0.png.
+          # Publish the conventional notification.png alias consumed by the desktop.
+          cp -f "$ICON_DEST/notification0.png" "$ICON_DEST/notification.png"
+
           # Every icon referenced by the native desktop must exist in the ISO.
           python3 - <<'PY'
           import re
@@ -439,9 +443,6 @@ jobs:
             command -v "$app" >/dev/null 2>&1 || { echo "Application requise absente : $app"; exit 1; }
           done
           echo "Applications natives requises présentes : terminal, calculatrice, caméra, éditeur, multimédia, archives, bureautique et PDF."
-          # The notification artwork supplied by the user is named notification0.png.
-          # Publish the conventional notification.png alias consumed by the desktop.
-          cp -f "$ICON_DEST/notification0.png" "$ICON_DEST/notification.png"
 
           # Some uploaded files have a .png suffix but contain WebP data.
           # Convert by inspecting the actual image signature, not its filename.
