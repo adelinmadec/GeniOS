@@ -411,7 +411,7 @@ jobs:
           ICON_SOURCE="Assets/Icons"
           ICON_DEST="work/rootfs/usr/share/genios/icons"
           mkdir -p "$ICON_DEST" work/rootfs/usr/share/genios/wallpapers
-          for icon in android.png apk.png appmanager.png bluetooh.png calcul.png camera.png \
+          for icon in android.png apk.png appmanager.png bluetooh.png browser.png calcul.png camera.png \
                       computer.png demi_cercle.png document.png download.png folder.png garbage.png \
                       installer.png logo.png mdc.png music.png notification0.png photo.png \
                       power-on.png settings.png terminal.png video.png wifi.png; do
@@ -423,13 +423,22 @@ jobs:
             fi
           done
           echo "Toutes les icônes PNG organisées ont été installées : $(find "$ICON_DEST" -maxdepth 1 -type f -name '*.png' | wc -l)"
-          # Browser artwork is optional until the user-supplied browser.png is present.
-          if [ -s "$ICON_SOURCE/browser.png" ]; then
-            install -m 644 "$ICON_SOURCE/browser.png" "$ICON_DEST/browser.png"
-            echo "Icône du navigateur intégrée : browser.png"
-          else
-            echo "AVERTISSEMENT : Assets/Icons/browser.png absent ; icône ordinateur temporaire."
-          fi
+          # Every icon referenced by the native desktop must exist in the ISO.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("genios/cpp-desktop/main.cpp").read_text(encoding="utf-8")
+          mapped = set(re.findall(r'\{"[^"]+","([^"]+\\.png)"\}', source))
+          installed = Path("work/rootfs/usr/share/genios/icons")
+          missing = sorted(name for name in mapped if not (installed / name).is_file())
+          if missing:
+              raise SystemExit("Icônes manquantes pour le bureau natif : " + ", ".join(missing))
+          print("Toutes les icônes référencées par le bureau natif sont installées :", len(mapped))
+          PY
+          for app in xterm gnome-calculator cheese mousepad mpv xarchiver libreoffice xfce4-taskmanager pdfinfo pdftoppm; do
+            command -v "$app" >/dev/null 2>&1 || { echo "Application requise absente : $app"; exit 1; }
+          done
+          echo "Applications natives requises présentes : terminal, calculatrice, caméra, éditeur, multimédia, archives, bureautique et PDF."
           # The notification artwork supplied by the user is named notification0.png.
           # Publish the conventional notification.png alias consumed by the desktop.
           cp -f "$ICON_DEST/notification0.png" "$ICON_DEST/notification.png"

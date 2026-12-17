@@ -108,7 +108,7 @@ static QString iconPath(const QString &key) {
     const QString file=map.value(key);
     return file.isEmpty()?QString():ICONS+"/"+file;
 }
-static QIcon appIcon(const QString &key) {const QString p=iconPath(key);if(QFileInfo::exists(p))return QIcon(p);if(key=="browser")return QIcon(ICONS+"/computer.png");return QIcon();}
+static QIcon appIcon(const QString &key) {const QString p=iconPath(key);return (!p.isEmpty()&&QFileInfo::isFile(p))?QIcon(p):QIcon();}
 
 class GeniOSFileIconProvider final : public QFileIconProvider {
 public:
