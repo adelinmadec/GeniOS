@@ -97,7 +97,7 @@ static QString humanSize(qint64 n) {
 }
 static QString iconPath(const QString &key) {
     static const QMap<QString,QString> map={
-        {"files","folder.png"},{"explorer","folder.png"},{"apps","appmanager.png"},
+        {"files","folder.png"},{"explorer","folder.png"},{"browser","browser.png"},{"apps","appmanager.png"},
         {"documents","document.png"},{"downloads","download.png"},{"images","photo.png"},
         {"music","music.png"},{"videos","video.png"},{"settings","settings.png"},
         {"terminal","terminal.png"},{"calculator","calcul.png"},{"camera","camera.png"},
@@ -108,7 +108,7 @@ static QString iconPath(const QString &key) {
     const QString file=map.value(key);
     return file.isEmpty()?QString():ICONS+"/"+file;
 }
-static QIcon appIcon(const QString &key) {const QString p=iconPath(key);return QFileInfo::exists(p)?QIcon(p):QIcon();}
+static QIcon appIcon(const QString &key) {const QString p=iconPath(key);if(QFileInfo::exists(p))return QIcon(p);if(key=="browser")return QIcon(ICONS+"/computer.png");return QIcon();}
 
 class GeniOSFileIconProvider final : public QFileIconProvider {
 public:
@@ -429,6 +429,7 @@ private:
         struct Entry{QString title,key;std::function<void()> action;};
         QList<Entry> entries={
             {"Fichiers","files",[this]{showExplorer(HOME);}},
+            {"Navigateur","browser",[]{if(!QProcess::startDetached("/usr/bin/python3",{"/usr/local/bin/genios-browser.py"}))QMessageBox::warning(nullptr,"Navigateur GeniOS","Impossible de démarrer le navigateur WebKit.");}},
             {"Applications MDC","apps",[this]{showMdcManager();}},
             {"Documents","documents",[this]{showExplorer(HOME+"/Documents");}},
             {"Téléchargements","downloads",[this]{showExplorer(HOME+"/Downloads");}},
