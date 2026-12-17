@@ -428,7 +428,7 @@ jobs:
           import re
           from pathlib import Path
           source = Path("genios/cpp-desktop/main.cpp").read_text(encoding="utf-8")
-          mapped = set(re.findall(r'\{"[^"]+","([^"]+\\.png)"\}', source))
+          mapped = set(re.findall(r'\{"[^"]+","([^"]+\.png)"\}', source))
           installed = Path("work/rootfs/usr/share/genios/icons")
           missing = sorted(name for name in mapped if not (installed / name).is_file())
           if missing:
