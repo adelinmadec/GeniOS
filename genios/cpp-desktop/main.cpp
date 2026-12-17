@@ -26,6 +26,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QMessageBox>
 #include <QDesktopServices>
@@ -207,7 +208,8 @@ private:
     QStringList fileClipboard; bool fileClipboardCut=false;
     void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::WidgetWithChildrenShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
     bool eventFilter(QObject *watched,QEvent *event) override {
-        if(readSetting("ui-sounds.txt","1")=="1"&&readSetting("do-not-disturb.txt","0")!="1"&&(event->type()==QEvent::MouseButtonRelease||event->type()==QEvent::Wheel)){QString sound="/usr/share/sounds/freedesktop/stereo/button-pressed.oga";if(QFileInfo::exists(sound))QProcess::startDetached("paplay",{sound});}
+        static QElapsedTimer uiSoundThrottle;
+        if(readSetting("ui-sounds.txt","1")=="1"&&readSetting("do-not-disturb.txt","0")!="1"&&(event->type()==QEvent::MouseButtonRelease||event->type()==QEvent::Wheel)&&(!uiSoundThrottle.isValid()||uiSoundThrottle.elapsed()>140)){uiSoundThrottle.restart();QString sound="/usr/share/sounds/freedesktop/stereo/button-pressed.oga";if(QFileInfo::exists(sound))QProcess::startDetached("paplay",{sound});}
         if(event->type()!=QEvent::KeyPress)return QMainWindow::eventFilter(watched,event);
         auto *k=static_cast<QKeyEvent*>(event);auto m=k->modifiers();int key=k->key();
         if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
