@@ -204,7 +204,7 @@ protected:
     void paintEvent(QPaintEvent *e) override {QMainWindow::paintEvent(e);}
 private:
     QWidget *desktop{}; QLabel *clock{}; HalfDomeButton *launcher{}; QToolButton *notify{};
-    QPixmap wallpaper; QDialog *dockDialog{}; QScrollArea *dockScroll{}; QWidget *dockContent{};
+    QPixmap wallpaper; QDialog *dockDialog{}; QScrollArea *dockScroll{}; QWidget *dockContent{}; QList<QToolButton*> dockButtons;
     QStringList fileClipboard; bool fileClipboardCut=false;
     void bind(const QKeySequence &key,std::function<void()> fn){auto*s=new QShortcut(key,this);s->setContext(Qt::WidgetWithChildrenShortcut);connect(s,&QShortcut::activated,this,[fn]{fn();});}
     bool eventFilter(QObject *watched,QEvent *event) override {
@@ -212,6 +212,22 @@ private:
         if(readSetting("ui-sounds.txt","1")=="1"&&readSetting("do-not-disturb.txt","0")!="1"&&(event->type()==QEvent::MouseButtonRelease||event->type()==QEvent::Wheel)&&(!uiSoundThrottle.isValid()||uiSoundThrottle.elapsed()>140)){uiSoundThrottle.restart();QString sound="/usr/share/sounds/freedesktop/stereo/button-pressed.oga";if(QFileInfo::exists(sound))QProcess::startDetached("paplay",{sound});}
         if(event->type()!=QEvent::KeyPress)return QMainWindow::eventFilter(watched,event);
         auto *k=static_cast<QKeyEvent*>(event);auto m=k->modifiers();int key=k->key();
+        if(dockDialog&&dockDialog->isVisible()){
+            if(key==Qt::Key_Escape){dockDialog->close();return true;}
+            if(key==Qt::Key_Left||key==Qt::Key_Right||key==Qt::Key_Up||key==Qt::Key_Down){
+                if(!dockButtons.isEmpty()){
+                    QWidget *focused=QApplication::focusWidget();int index=dockButtons.indexOf(qobject_cast<QToolButton*>(focused));
+                    if(key==Qt::Key_Up)index=0;
+                    else if(key==Qt::Key_Down)index=dockButtons.size()-1;
+                    else if(key==Qt::Key_Left)index=(index<=0?dockButtons.size()-1:index-1);
+                    else index=(index<0||index+1>=dockButtons.size()?0:index+1);
+                    dockButtons[index]->setFocus(Qt::TabFocusReason);return true;
+                }
+            }
+            if(key==Qt::Key_Return||key==Qt::Key_Enter||key==Qt::Key_Space){
+                if(auto *button=qobject_cast<QToolButton*>(QApplication::focusWidget())){button->click();return true;}
+            }
+        }
         if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
         if(m.testFlag(Qt::MetaModifier)){
             if(key==Qt::Key_E){showExplorer(HOME);return true;} if(key==Qt::Key_I){showSettings();return true;}
@@ -412,21 +428,22 @@ private:
         QPoint pos=globalPos;QSize ms=menu.sizeHint();QRect bounds=screen()->availableGeometry();pos.setX(qBound(bounds.left(),pos.x(),bounds.right()-ms.width()));pos.setY(qBound(bounds.top(),pos.y(),bounds.bottom()-ms.height()));menu.exec(pos);
     }
     void buildNotificationButton(){
-        notify=new QToolButton(this);QIcon notification=QIcon(ICONS+"/notification.png");if(notification.isNull())notification=QIcon(ICONS+"/notification0.png");notify->setIcon(notification);notify->setIconSize(QSize(34,34));
-        notify->setToolTip("Notifications");notify->setFixedSize(52,64);notify->setStyleSheet("QToolButton{background:rgba(4,12,26,220);border:1px solid #28739b;border-right:0;border-radius:16px 0 0 16px;padding:6px;}");
+        notify=new QToolButton(this);QIcon notification=QIcon(ICONS+"/notification0.png");if(notification.isNull())notification=QIcon(ICONS+"/notification.png");notify->setIcon(notification);notify->setIconSize(QSize(34,34));
+        notify->setToolTip("Notifications");notify->setFixedSize(52,64);notify->setStyleSheet("QToolButton{background:rgba(4,12,26,220);border:1px solid #28739b;border-left:0;border-radius:0 16px 16px 0;padding:6px;}");
         connect(notify,&QToolButton::clicked,this,[this]{showNotificationCenter();});
         repositionNotification();
     }
-    void repositionNotification(){if(!notify)return;QRect r=centralWidget()->rect();notify->move(0,qMax(8,(r.height()-notify->height())/2));notify->raise();}
+    void repositionNotification(){if(!notify||!centralWidget())return;QRect r=centralWidget()->rect();notify->move(qMax(0,r.width()-notify->width()),qMax(8,(r.height()-notify->height())/2));notify->raise();}
     void resizeEvent(QResizeEvent *e) override {QMainWindow::resizeEvent(e);repositionNotification();if(gAutoUiScale)QTimer::singleShot(0,this,[this]{updateAutomaticScale();});}
     void showLauncher(){
-        if(dockDialog){dockDialog->close();dockDialog->deleteLater();dockDialog=nullptr;return;}
+        if(dockDialog){dockDialog->close();dockDialog->deleteLater();dockDialog=nullptr;dockButtons.clear();return;}
+        dockButtons.clear();
         auto*d=new QDialog(this,Qt::Popup|Qt::FramelessWindowHint);dockDialog=d;d->setAttribute(Qt::WA_DeleteOnClose);
         d->setFixedSize(qMin(1000,width()-24),190);d->setStyleSheet("QDialog{background:transparent;}");
         auto *base=new DomeSurface(d);base->setObjectName("dockBase");base->setStyleSheet("#dockBase{background:transparent;border:0;}");
         auto *v=new QVBoxLayout(base);v->setContentsMargins(22,22,22,16);
         auto *row=new QHBoxLayout;row->setSpacing(12);
-        auto *settings=makeDockButton("Paramètres","settings");row->addWidget(settings);connect(settings,&QToolButton::clicked,d,[this,d]{d->close();showSettings();});
+        auto *settings=makeDockButton("Paramètres","settings");settings->setFocusPolicy(Qt::StrongFocus);dockButtons.append(settings);row->addWidget(settings);connect(settings,&QToolButton::clicked,d,[this,d]{d->close();showSettings();});
         auto *scroll=new QScrollArea;scroll->setWidgetResizable(false);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);scroll->setFrameShape(QFrame::NoFrame);scroll->setFixedHeight(112);scroll->setStyleSheet("QScrollArea{background:transparent;border:0;}");
         auto *items=new QWidget;auto *icons=new QHBoxLayout(items);icons->setContentsMargins(6,4,6,4);icons->setSpacing(10);
         struct Entry{QString title,key;std::function<void()> action;};
@@ -448,13 +465,13 @@ private:
             const QString appName=QFileInfo(f).completeBaseName();
             entries.append({appName,"mdc",[this,f]{launchMdc(APPS+"/"+f);}});
         }
-        for(const auto &entry:entries){auto*b=makeDockButton(entry.title,entry.key);icons->addWidget(b);connect(b,&QToolButton::clicked,d,[d,action=entry.action]{d->close();action();});}
+        for(const auto &entry:entries){auto*b=makeDockButton(entry.title,entry.key);b->setFocusPolicy(Qt::StrongFocus);dockButtons.append(b);icons->addWidget(b);connect(b,&QToolButton::clicked,d,[d,action=entry.action]{d->close();action();});}
         items->setFixedSize(qMax(icons->sizeHint().width(),int(entries.size()*90+12)),112);scroll->setWidget(items);dockScroll=scroll;row->addWidget(scroll,1);
-        auto *power=makeDockButton("Alimentation","power");row->addWidget(power);connect(power,&QToolButton::clicked,d,[this,d,power]{QMenu m;m.addAction("Veille",this,[]{QProcess::startDetached("systemctl",{"suspend"});});m.addAction("Redémarrer",this,[]{QProcess::startDetached("systemctl",{"reboot"});});m.addAction("Éteindre",this,[]{QProcess::startDetached("systemctl",{"poweroff"});});m.exec(power->mapToGlobal(QPoint(0,-m.sizeHint().height())));d->close();});
+        auto *power=makeDockButton("Alimentation","power");power->setFocusPolicy(Qt::StrongFocus);dockButtons.append(power);row->addWidget(power);connect(power,&QToolButton::clicked,d,[this,d,power]{QMenu m;m.addAction("Veille",this,[]{QProcess::startDetached("systemctl",{"suspend"});});m.addAction("Redémarrer",this,[]{QProcess::startDetached("systemctl",{"reboot"});});m.addAction("Éteindre",this,[]{QProcess::startDetached("systemctl",{"poweroff"});});m.exec(power->mapToGlobal(QPoint(0,-m.sizeHint().height())));d->close();});
         v->addLayout(row);auto *caption=new QLabel("GENIOS  •  NEBULA");caption->setAlignment(Qt::AlignCenter);caption->setStyleSheet("color:#6ccfff;letter-spacing:3px;font-size:10px;");v->addWidget(caption);
         auto *outer=new QVBoxLayout(d);outer->setContentsMargins(0,0,0,0);outer->addWidget(base);
         connect(d,&QDialog::finished,this,[this,d]{if(dockDialog==d)dockDialog=nullptr;});
-        QPoint pos=mapToGlobal(QPoint((width()-d->width())/2,height()-barHeight()-d->height()+10));d->move(pos);d->show();
+        QPoint pos=mapToGlobal(QPoint((width()-d->width())/2,height()-barHeight()-d->height()+10));d->move(pos);d->show();d->activateWindow();if(!dockButtons.isEmpty())dockButtons.first()->setFocus(Qt::PopupFocusReason);
     }
     int barHeight()const{return 48;}
     QToolButton *makeDockButton(const QString &title,const QString &key){
@@ -582,8 +599,12 @@ private:
         const QStringList audio={"mp3","wav","ogg","flac","m4a","aac","opus","wma"};
         const QStringList video={"mp4","mkv","avi","webm","mov","ogv","mpeg","mpg","m4v","3gp"};
         if(audio.contains(ext)||video.contains(ext)){
-            if(!QProcess::startDetached("mpv",{"--player-operation-mode=pseudo-gui","--force-window=yes",path}))
-                QMessageBox::warning(this,"Lecteur multimédia","mpv est absent ou le fichier n’a pas pu être ouvert.");
+            if(!fi.isReadable()){
+                QMessageBox::warning(this,"Lecteur multimédia","Le fichier est introuvable ou illisible : "+path);return;
+            }
+            QStringList args={"--no-config","--force-window=immediate","--keep-open=no","--hwdec=no","--vo=auto","--msg-level=all=warn","--log-file=/opt/genios/Cache/mpv-last.log","--",fi.absoluteFilePath()};
+            if(!QProcess::startDetached("/usr/bin/mpv",args)&&!QProcess::startDetached("mpv",args))
+                QMessageBox::warning(this,"Lecteur multimédia","Impossible de démarrer MPV. Vérifiez /opt/genios/Cache/mpv-last.log.");
             return;
         }
         if(ext=="pdf"){showPdf(path);return;}

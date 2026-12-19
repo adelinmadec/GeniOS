@@ -101,6 +101,17 @@ if ! xset q >/dev/null 2>&1; then
     fail "Le socket X11 existe mais le serveur ne répond pas"
 fi
 log "[GRAPHICS] Xorg prêt"
+# VirtualBox dynamic display sizing: VBoxClient receives host window resize events
+# and updates the guest mode so the fullscreen desktop does not sit inside a
+# smaller 800x600 viewport with VirtualBox scrollbars.
+if command -v VBoxClient >/dev/null 2>&1; then
+    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; VBoxClient --display' >>"$LOG" 2>&1 &
+    log "[GRAPHICS] Client d'affichage dynamique VirtualBox lancé"
+fi
+if command -v xrandr >/dev/null 2>&1; then
+    xrandr --auto >>"$LOG" 2>&1 || log "[WARN] xrandr --auto indisponible"
+    xrandr --current >>"$LOG" 2>&1 || true
+fi
 # A device node alone does not prove that Xorg can use it. Confirm libinput
 # has matched both the keyboard and the pointer classes.
 INPUT_CLASS_WAIT=0
