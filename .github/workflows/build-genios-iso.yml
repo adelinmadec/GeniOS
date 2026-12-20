@@ -108,6 +108,8 @@ jobs:
             openjfx \
             xvfb \
             mpv \
+            virtualbox-guest-utils \
+            virtualbox-guest-x11 \
             poppler-utils \
             network-manager-gnome blueman xfce4-settings xfce4-taskmanager \
             gnome-calculator xarchiver evince \
