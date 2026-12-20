@@ -888,6 +888,18 @@ jobs:
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
           test -s "work/rootfs/opt/genios/Users/Videos/COSTA RICA IN 4K 60fps HDR (ULTRA HD)(360P).mp4"
+          # Test MPV and its shared libraries inside the actual ISO rootfs.
+          sudo chroot work/rootfs /usr/bin/mpv --no-config --vo=null --ao=null --hwdec=no --length=3 --msg-level=all=info -- "/opt/genios/Users/Videos/COSTA RICA IN 4K 60fps HDR (ULTRA HD)(360P).mp4" > work/rootfs-mpv-test.log 2>&1 || {
+            cat work/rootfs-mpv-test.log
+            echo "ERREUR : MPV ne peut pas lire la vidéo depuis le rootfs GeniOS"
+            exit 1
+          }
+          grep -Eiq 'Video --vid=|Video:|h264|hevc|av1|vp9|mpeg' work/rootfs-mpv-test.log || {
+            cat work/rootfs-mpv-test.log
+            echo "ERREUR : MPV n'a pas confirmé le décodage vidéo dans le rootfs"
+            exit 1
+          }
+          echo "MPV embarqué : dépendances et décodage vidéo dans le rootfs : OK"
           echo "Clip audio/vidéo hors ligne présent dans le dossier Vidéos de l'utilisateur : OK"
           test -x work/rootfs/usr/bin/mpv
           test -x work/rootfs/usr/bin/pdftoppm
