@@ -46,6 +46,13 @@ log "[GRAPHICS] Matériel d'affichage :"
 for node in /dev/dri/card* /dev/dri/renderD*; do
     [ -e "$node" ] && log "  $node"
 done
+
+# VirtualBox VMSVGA needs the guest kernel interface and its X11 resize client.
+# Load the optional modules before Xorg probes the graphics device.
+if command -v modprobe >/dev/null 2>&1; then
+    modprobe vboxguest >>"$LOG" 2>&1 && log "[VBOX] Module vboxguest chargé" || log "[VBOX] Module vboxguest non disponible (machine probablement physique)"
+    modprobe vmwgfx >>"$LOG" 2>&1 && log "[VBOX] Pilote vmwgfx chargé" || log "[VBOX] Pilote vmwgfx non disponible"
+fi
 # Refresh input discovery immediately before Xorg starts; this also covers
 # QEMU hotplug and laptops whose PS/2 devices appear after initramfs startup.
 if command -v udevadm >/dev/null 2>&1; then
@@ -101,15 +108,40 @@ if ! xset q >/dev/null 2>&1; then
     fail "Le socket X11 existe mais le serveur ne répond pas"
 fi
 log "[GRAPHICS] Xorg prêt"
-# VirtualBox dynamic display sizing: VBoxClient receives host window resize events
-# and updates the guest mode so the fullscreen desktop does not sit inside a
-# smaller 800x600 viewport with VirtualBox scrollbars.
+# VirtualBox dynamic display sizing. Current Guest Additions use --vmsvga
+# for the VMSVGA controller; --display is retained only for older Additions.
+# Keep the client alive for the whole X11 session so host-window resize events
+# change the guest mode instead of leaving VirtualBox scrollbars visible.
 if command -v VBoxClient >/dev/null 2>&1; then
-    su -s /bin/sh genios -c 'export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; VBoxClient --display' >>"$LOG" 2>&1 &
-    log "[GRAPHICS] Client d'affichage dynamique VirtualBox lancé"
+    VBOX_HELP=$(VBoxClient --help 2>&1 || true)
+    if printf '%s' "$VBOX_HELP" | grep -q -- '--vmsvga'; then
+        VBOX_RESIZE_OPTION=--vmsvga
+    elif printf '%s' "$VBOX_HELP" | grep -q -- '--display'; then
+        VBOX_RESIZE_OPTION=--display
+    else
+        VBOX_RESIZE_OPTION=""
+    fi
+    if [ -n "$VBOX_RESIZE_OPTION" ]; then
+        su -s /bin/sh genios -c "export DISPLAY=:0; export XDG_RUNTIME_DIR=/run/user/1000; export HOME=/opt/genios/Users; exec VBoxClient $VBOX_RESIZE_OPTION --nodaemon" >>"$LOG" 2>&1 &
+        VBOX_PID=$!
+        sleep 2
+        if kill -0 "$VBOX_PID" 2>/dev/null; then
+            log "[VBOX] Service de redimensionnement actif ($VBOX_RESIZE_OPTION)"
+        else
+            log "[WARN] VBoxClient s'est arrêté au démarrage ($VBOX_RESIZE_OPTION)"
+        fi
+    else
+        log "[WARN] VBoxClient présent mais aucune option de redimensionnement reconnue"
+        printf '%s\\n' "$VBOX_HELP" >>"$LOG"
+    fi
+else
+    log "[INFO] VBoxClient absent : affichage dynamique VirtualBox non disponible sur cette machine"
 fi
+# Let the guest driver process the initial host monitor hint before starting Qt.
+sleep 2
 if command -v xrandr >/dev/null 2>&1; then
     xrandr --auto >>"$LOG" 2>&1 || log "[WARN] xrandr --auto indisponible"
+    log "[GRAPHICS] Résolution X11 détectée après initialisation du pilote :"
     xrandr --current >>"$LOG" 2>&1 || true
 fi
 # A device node alone does not prove that Xorg can use it. Confirm libinput
