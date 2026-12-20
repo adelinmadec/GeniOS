@@ -596,15 +596,35 @@ private:
         }
         const QStringList archives={"zip","7z","rar","tar","gz","bz2","xz"};
         if(archives.contains(ext)){if(!QProcess::startDetached("xarchiver",{path})&&!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))QMessageBox::warning(this,"Archive","Aucun gestionnaire d’archives disponible.");return;}
-        const QStringList audio={"mp3","wav","ogg","flac","m4a","aac","opus","wma"};
-        const QStringList video={"mp4","mkv","avi","webm","mov","ogv","mpeg","mpg","m4v","3gp"};
-        if(audio.contains(ext)||video.contains(ext)){
-            if(!fi.isReadable()){
-                QMessageBox::warning(this,"Lecteur multimédia","Le fichier est introuvable ou illisible : "+path);return;
+        const QStringList audio={"mp3","wav","ogg","oga","flac","m4a","aac","opus","wma","aiff","aif","alac","ape","amr","ac3","dts","mid","midi"};
+        const QStringList video={"mp4","m4v","mkv","avi","webm","mov","ogv","ogg","mpeg","mpg","3gp","3g2","wmv","flv","f4v","vob","ts","m2ts","mts","m2v","asf","rm","rmvb","divx","mxf","mjpeg"};
+        QMimeDatabase mimeDatabase;
+        const QString detectedMime=mimeDatabase.mimeTypeForFile(fi,QMimeDatabase::MatchContent).name();
+        const bool isAudio=detectedMime.startsWith("audio/")||audio.contains(ext);
+        const bool isVideo=detectedMime.startsWith("video/")||video.contains(ext)||
+                           detectedMime=="application/ogg"||detectedMime=="application/vnd.rn-realmedia";
+        if(isAudio||isVideo){
+            if(!fi.exists()||!fi.isFile()||!fi.isReadable()){
+                QMessageBox::warning(this,"Lecteur multimédia","Le fichier est introuvable ou illisible : "+fi.absoluteFilePath());return;
             }
-            QStringList args={"--no-config","--force-window=immediate","--keep-open=no","--hwdec=no","--vo=auto","--msg-level=all=warn","--log-file=/opt/genios/Cache/mpv-last.log","--",fi.absoluteFilePath()};
-            if(!QProcess::startDetached("/usr/bin/mpv",args)&&!QProcess::startDetached("mpv",args))
-                QMessageBox::warning(this,"Lecteur multimédia","Impossible de démarrer MPV. Vérifiez /opt/genios/Cache/mpv-last.log.");
+            QDir().mkpath(ROOT+"/Cache");
+            const QString logPath=ROOT+"/Cache/mpv-last.log";
+            QStringList args={"--no-config","--force-window=yes","--keep-open=no","--hwdec=no",
+                              "--vo=auto","--ao=auto","--msg-level=all=warn",
+                              "--log-file="+logPath,"--",fi.absoluteFilePath()};
+            const QString mpv=QStandardPaths::findExecutable("mpv");
+            if(!mpv.isEmpty()&&QProcess::startDetached(mpv,args,fi.absolutePath())){
+                qInfo().noquote()<<"[MEDIA] MPV lancé :"<<fi.absoluteFilePath()<<"MIME:"<<detectedMime;
+                return;
+            }
+            const QString vlc=QStandardPaths::findExecutable("vlc");
+            if(!vlc.isEmpty()&&QProcess::startDetached(vlc,{"--started-from-file",fi.absoluteFilePath()},fi.absolutePath())){
+                qInfo().noquote()<<"[MEDIA] VLC lancé en secours :"<<fi.absoluteFilePath();
+                return;
+            }
+            if(QDesktopServices::openUrl(QUrl::fromLocalFile(fi.absoluteFilePath())))return;
+            QMessageBox::warning(this,"Lecteur multimédia",
+                "Aucun lecteur n’a pu ouvrir ce fichier. Vérifiez le journal : "+logPath);
             return;
         }
         if(ext=="pdf"){showPdf(path);return;}
