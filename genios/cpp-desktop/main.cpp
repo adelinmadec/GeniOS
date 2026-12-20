@@ -197,7 +197,7 @@ public:
         bind(QKeySequence("Ctrl+="),[this]{changeScale(0.05);});
         bind(QKeySequence("Ctrl+-"),[this]{changeScale(-0.05);});
         bind(QKeySequence("Ctrl+0"),[this]{setDisplayScale(1.0,false);});
-        bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Win+E : Explorateur\nWin+I : Paramètres\nWin+D : Bureau\nWin+R : Exécuter\nWin+L : Verrouiller\nWin+X : Menu rapide\nAlt+F4 : Fermer / Alimentation\nCtrl+Shift+Échap : Gestionnaire des tâches\nCtrl+Alt+T : Terminal\nF1 : Aide");});
+        bind(QKeySequence("F1"),[this]{QMessageBox::information(this,"Raccourcis","Win+E : Explorateur\nWin+I : Paramètres\nWin+D : Bureau\nWin+R : Exécuter\nWin+L : Verrouiller\nWin+X : Menu rapide\nWin+← / → : Ancrer la fenêtre sur une moitié de l’écran\nAlt+F4 : Fermer / Alimentation\nCtrl+Shift+Échap : Gestionnaire des tâches\nCtrl+Alt+T : Terminal\nF1 : Aide");});
         setContextMenuPolicy(Qt::NoContextMenu);
     }
 protected:
@@ -228,6 +228,9 @@ private:
                 if(auto *button=qobject_cast<QToolButton*>(QApplication::focusWidget())){button->click();return true;}
             }
         }
+        if(m.testFlag(Qt::MetaModifier)&&(key==Qt::Key_Left||key==Qt::Key_Right)){
+            if(snapActiveWindow(key==Qt::Key_Right)) return true;
+        }
         if(m.testFlag(Qt::AltModifier)&&key==Qt::Key_F4){handleAltF4();return true;}
         if(m.testFlag(Qt::MetaModifier)){
             if(key==Qt::Key_E){showExplorer(HOME);return true;} if(key==Qt::Key_I){showSettings();return true;}
@@ -241,6 +244,24 @@ private:
         if(m.testFlag(Qt::ControlModifier)&&(key==Qt::Key_Minus||key==Qt::Key_Down)){changeScale(-0.05);return true;}
         if(m.testFlag(Qt::ControlModifier)&&key==Qt::Key_0){setDisplayScale(1.0,false);return true;}
         return QMainWindow::eventFilter(watched,event);
+    }
+    bool snapActiveWindow(bool right) {
+        QWidget *target=QApplication::activeWindow();
+        if(!target || target==this) return false;
+        QScreen *screen=target->screen();
+        if(!screen) screen=QGuiApplication::primaryScreen();
+        if(!screen) return false;
+        const QRect area=screen->availableGeometry();
+        if(area.width()<2 || area.height()<1) return false;
+        target->showNormal();
+        const int leftWidth=area.width()/2;
+        const QRect snapped=right
+            ? QRect(area.x()+leftWidth,area.y(),area.width()-leftWidth,area.height())
+            : QRect(area.x(),area.y(),leftWidth,area.height());
+        target->setGeometry(snapped);
+        target->raise();
+        target->activateWindow();
+        return true;
     }
     void closeEvent(QCloseEvent *e) override {e->ignore();showPowerDialog();}
     void handleAltF4(){
